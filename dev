@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+pwsh="/mnt/c/Program Files/PowerShell/7/pwsh.exe"
+exec "$pwsh" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+  -File "$(wslpath -w "$here/tools/dev.ps1")" "$@"

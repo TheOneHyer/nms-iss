@@ -1,0 +1,534 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create the directory layout, ignore files, and per-directory READMEs": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953035
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859962819
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860100989
+      }
+    ],
+    "1.2 Create the `./dev` bash shim and the `tools/dev.ps1` task dispatcher": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953112
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859963543
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860101643
+      }
+    ],
+    "1.3 Initialize Git with Git for Windows and make the scaffold commit": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953170
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860104710
+      }
+    ],
+    "2.1 Create `tools/tools.toml`, the machine-readable tools inventory": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953230
+      }
+    ],
+    "2.2 Create `.vscode/extensions.json` and `.vscode/settings.json`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953291
+      }
+    ],
+    "2.3 Write `tools/install-devtools.ps1` (core tools only)": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953361
+      }
+    ],
+    "2.4 Run the installer and record versions": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953422
+      }
+    ],
+    "2.5 Write Pester tests for bridge argument passing": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953479
+      }
+    ],
+    "2.6 Write Pester tests for `docs/tools.md` generation": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953538
+      }
+    ],
+    "3. Checkpoint - toolchain verified": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953594
+      }
+    ],
+    "4.1 Write the root `Cargo.toml`, `rust-toolchain.toml`, and `deny.toml`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953656
+      }
+    ],
+    "4.2 Create the `iss-logic` crate skeleton": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953718
+      }
+    ],
+    "4.3 Create the `iss-game` crate skeleton": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953774
+      }
+    ],
+    "4.4 Create the `iss-dll` crate skeleton": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953836
+      }
+    ],
+    "4.5 Create the `iss-tools` binary skeleton": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953898
+      }
+    ],
+    "4.6 Build and test the workspace with both profiles": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859953971
+      }
+    ],
+    "5.1 Write the property test for the winhttp artifact scanner (test-first)": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954032
+      }
+    ],
+    "5.2 Implement the scanner and wire it into `iss-tools` and `dev check`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954091
+      }
+    ],
+    "6. Checkpoint - workspace and guard": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954151
+      }
+    ],
+    "7.1 Write the property test for version comparison and the doctor fail rule": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954210
+      }
+    ],
+    "7.2 Implement version parsing, comparison, and classification": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954272
+      }
+    ],
+    "7.3 Write the property test for the VDF KeyValues parser": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954335
+      }
+    ],
+    "7.4 Implement the tolerant KeyValues parser": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954393
+      }
+    ],
+    "7.5 Write the property test for the game-build marker extractor": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954450
+      }
+    ],
+    "7.6 Implement the marker extractor and the build decision rule": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954506
+      }
+    ],
+    "7.7 Write the property test for the PE export-name reader": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954563
+      }
+    ],
+    "7.8 Implement the PE reader, version-resource reader, and loader identification": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954623
+      }
+    ],
+    "8.1 Implement the doctor": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954683
+      }
+    ],
+    "8.2 Write doctor fixture integration tests": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954738
+      }
+    ],
+    "8.3 Write a snapshot test for the human-readable report": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954795
+      }
+    ],
+    "8.4 Run the doctor on this machine (read-only)": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954851
+      }
+    ],
+    "9. Checkpoint - doctor": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954913
+      }
+    ],
+    "10.1 Write the property test for backup-name generation (test-first)": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859954993
+      }
+    ],
+    "10.2 Implement backup-name generation in `iss-logic`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955058
+      }
+    ],
+    "10.3 Write `tools/backup-saves.ps1`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955117
+      }
+    ],
+    "10.4 Write `tools/restore-saves.ps1`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955173
+      }
+    ],
+    "10.5 Write Pester tests for the backup script": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955231
+      }
+    ],
+    "10.6 Write Pester tests for the restore script": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955291
+      }
+    ],
+    "11. Checkpoint - save scripts": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955349
+      }
+    ],
+    "12.1 Write the property test for the path-guard classifier (test-first)": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955406
+      }
+    ],
+    "12.2 Implement the classifier in `iss-logic`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955463
+      }
+    ],
+    "12.3 Write `tools/guard/path-guard.ps1`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955518
+      }
+    ],
+    "12.4 Write Pester tests for the path guard": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955577
+      }
+    ],
+    "12.5 Create the two Kiro hooks with the IDE hook tool": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955631
+      }
+    ],
+    "13. Checkpoint - guardrails": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955711
+      }
+    ],
+    "14.1 Write `product.md`, `structure.md`, and `safety.md` (all `inclusion: always`)": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955765
+      }
+    ],
+    "14.2 Write `tech.md` and `testing.md` (both `inclusion: always`)": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955824
+      }
+    ],
+    "14.3 Write the fileMatch steering documents": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955880
+      }
+    ],
+    "14.4 Write `game-update-procedure.md` (`inclusion: manual`)": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859955940
+      }
+    ],
+    "15.1 Write the licensing and status documents": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956001
+      }
+    ],
+    "15.2 Write the roadmap and decision records": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956059
+      }
+    ],
+    "15.3 Write the RE notes conventions": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956115
+      }
+    ],
+    "15.4 Write the in-game checklist template and the test-save procedure": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956178
+      }
+    ],
+    "16. Checkpoint - documents": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956236
+      }
+    ],
+    "17.1 Write `tools/setup-probe-env.ps1`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956299
+      }
+    ],
+    "17.2 Write Pester tests for probe-env pin selection": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956357
+      }
+    ],
+    "17.3 Run the probe environment setup": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956417
+      }
+    ],
+    "18.1 Write `reference/manifest.toml` and `tools/sync-reference.ps1`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956479
+      }
+    ],
+    "18.2 Run and verify the reference sync": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956547
+      }
+    ],
+    "18.3 Write Pester tests for the sync script": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956607
+      }
+    ],
+    "19. Seed the RE notes baseline from the reference sources": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956665
+      }
+    ],
+    "20. Checkpoint - probes and references": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956728
+      }
+    ],
+    "21.1 Extend `tools/install-devtools.ps1` with Temurin JDK 25, Ghidra, and x64dbg": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956785
+      }
+    ],
+    "21.2 Write Pester tests for checksum handling": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956844
+      }
+    ],
+    "21.3 Run the RE tool install and the headless Ghidra smoke test": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956905
+      }
+    ],
+    "22. Checkpoint - RE tools": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859956963
+      }
+    ],
+    "23.1 Write `.github/workflows/ci.yml`": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859957027
+      }
+    ],
+    "23.2 Pre-flight GitHub authentication and git identity": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859957082
+      }
+    ],
+    "23.3 Run the full CI locally and commit": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859957140
+      }
+    ],
+    "23.4 Create the public repository and push": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859957225
+      }
+    ],
+    "23.5 Confirm the first CI run is green": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859957288
+      }
+    ],
+    "24. Final verification": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795859957348
+      }
+    ]
+  }
+}

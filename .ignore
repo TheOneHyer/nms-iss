@@ -1,0 +1,3 @@
+# Re-include read-only reference clones for ripgrep-based search tools only.
+# Clones stay out of git via .gitignore; this affects search, not version control.
+!/reference/*

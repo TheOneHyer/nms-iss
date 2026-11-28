@@ -1,0 +1,21 @@
+# Normalize all text to LF in the repository and working tree,
+# independent of each Git's core.autocrlf setting.
+* text=auto eol=lf
+
+# The bash shim must stay LF to run under WSL.
+dev text eol=lf
+
+# Binary files: no line-ending conversion, no textual diff.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.webp binary
+*.bmp  binary
+*.zip  binary
+*.7z   binary
+*.gz   binary
+*.tar  binary
+*.xz   binary
+*.pdf  binary
