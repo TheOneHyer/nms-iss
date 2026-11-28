@@ -1,13 +1,11 @@
 //! `iss-tools`: the ISS environment doctor and build-artifact scanner.
 
 mod cli;
+mod scan;
 
 use std::process::ExitCode;
 
 use clap::Parser;
-// The doctor will call iss-logic's pure parsers; link it now so the
-// dependency is real (and not flagged unused) before that code lands.
-use iss_logic as _;
 
 use crate::cli::{Cli, Command};
 
@@ -21,12 +19,6 @@ fn main() -> ExitCode {
             eprintln!("iss-tools doctor: not implemented");
             ExitCode::from(EXIT_NOT_IMPLEMENTED)
         }
-        Command::ScanArtifacts { dir } => {
-            eprintln!(
-                "iss-tools scan-artifacts {}: not implemented",
-                dir.display()
-            );
-            ExitCode::from(EXIT_NOT_IMPLEMENTED)
-        }
+        Command::ScanArtifacts { dir } => scan::run(&dir),
     }
 }

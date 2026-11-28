@@ -1,5 +1,10 @@
 {
-  "pbtResults": {},
+  "pbtResults": {
+    "5.1 Write the property test for the winhttp artifact scanner (test-first)": {
+      "status": "passed",
+      "lastRunTimestamp": 1795871366023
+    }
+  },
   "executionHistory": {
     "1.1 Create the directory layout, ignore files, and per-directory READMEs": [
       {
@@ -271,6 +276,11 @@
         "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795871023153
+      },
+      {
+        "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795871151108
       }
     ],
     "5.1 Write the property test for the winhttp artifact scanner (test-first)": [
@@ -278,6 +288,16 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859954032
+      },
+      {
+        "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795871154811
+      },
+      {
+        "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795871247704
       }
     ],
     "5.2 Implement the scanner and wire it into `iss-tools` and `dev check`": [
@@ -285,6 +305,16 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859954091
+      },
+      {
+        "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795871250930
+      },
+      {
+        "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795871387381
       }
     ],
     "6. Checkpoint - workspace and guard": [
@@ -292,6 +322,11 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859954151
+      },
+      {
+        "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795871390672
       }
     ],
     "7.1 Write the property test for version comparison and the doctor fail rule": [
@@ -677,6 +712,20 @@
         "executionId": "1cd211b6-79be-4c95-b439-ed4910076aa5",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795863941860
+      }
+    ],
+    "4. Create the Cargo workspace and crate skeletons": [
+      {
+        "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795871151207
+      }
+    ],
+    "5. Implement the winhttp.dll artifact guard": [
+      {
+        "executionId": "0120f632-ba80-4f19-a2cc-8e1413b0f182",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795871387470
       }
     ]
   }

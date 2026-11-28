@@ -79,19 +79,11 @@ function Invoke-Cargo([string]$Name, [string[]]$ArgList) {
     Invoke-Step $Name (Get-Cargo) $ArgList
 }
 
-# winhttp.dll artifact scan over target/. Task 5.2 replaces this body with
-# `cargo run -q -p iss-tools -- scan-artifacts target`.
+# winhttp.dll artifact scan over target/ (iss-tools scan-artifacts). Runs from the
+# repo root (the dispatcher pushes there), so `target` is the workspace target dir.
+# A missing target/ passes with a note; any hit or unreadable entry fails the step.
 function Invoke-ArtifactScan {
-    Write-Host '==> winhttp artifact scan' -ForegroundColor Cyan
-    $target = Join-Path -Path $RepoRoot -ChildPath 'target'
-    if (-not (Test-Path -LiteralPath $target)) { return }
-    $hits = @(Get-ChildItem -LiteralPath $target -Recurse -File -Force -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -ieq 'winhttp.dll' })
-    if ($hits.Count -gt 0) {
-        foreach ($h in $hits) { [Console]::Error.WriteLine("forbidden artifact: $($h.FullName)") }
-        [Console]::Error.WriteLine("step 'winhttp artifact scan' failed (exit 1)")
-        exit 1
-    }
+    Invoke-Cargo 'winhttp artifact scan' @('run', '-q', '-p', 'iss-tools', '--', 'scan-artifacts', 'target')
 }
 
 # Runs a tools/*.ps1 script in a child pwsh so its parameters bind normally.

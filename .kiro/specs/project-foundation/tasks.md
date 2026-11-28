@@ -85,7 +85,7 @@ Rules for every task:
     - Run `./dev test-scripts`; confirm `cargo --version`, `rustc -vV`, `cargo deny --version`, `py -3.13 --version` all succeed through the bridge
     - Commit with `git.exe` (`chore: tools inventory and workspace config`)
 
-- [ ]   4. Create the Cargo workspace and crate skeletons
+- [x]   4. Create the Cargo workspace and crate skeletons
     - [x] 4.1 Write the root `Cargo.toml`, `rust-toolchain.toml`, and `deny.toml`
         - Content as in the design: resolver 3, four members, `[workspace.package]` edition 2024 and `license = "GPL-3.0-or-later"`, workspace lints, workspace dependencies, `[profile.release]` and `[profile.dist]`
         - `rust-toolchain.toml`: channel = the Rust pin from `tools/tools.toml`, components `rustfmt`, `clippy`, target `x86_64-pc-windows-msvc`
@@ -115,26 +115,26 @@ Rules for every task:
         - One passing test that parses the CLI (`Cli::command().debug_assert()`)
         - _Requirements: 6.1, 6.3_
 
-    - [-] 4.6 Build and test the workspace with both profiles
+    - [x] 4.6 Build and test the workspace with both profiles
         - Run `./dev build`, `./dev build -Dist`, `./dev test`; every crate compiles and each crate runs at least one passing test
         - Commit `Cargo.lock`
         - _Requirements: 5.5, 6.3, 10.2_
 
-- [ ]   5. Implement the winhttp.dll artifact guard
-    - [ ] 5.1 Write the property test for the winhttp artifact scanner (test-first)
+- [x]   5. Implement the winhttp.dll artifact guard
+    - [x] 5.1 Write the property test for the winhttp artifact scanner (test-first)
         - In `crates/iss-logic/src/artifact_scan.rs` add the signature `pub fn find_forbidden(names: &[&str]) -> Vec<String>` (body `unimplemented!()`); in `crates/iss-logic/tests/artifact_scan_props.rs` write the proptest with ≥100 cases over random file-name sets with and without `winhttp.dll` in random case
         - Tag: `// Feature: project-foundation, Property 5: The winhttp artifact scanner fails exactly when a winhttp.dll is present`
         - **Property 5: The winhttp artifact scanner fails exactly when a winhttp.dll is present**
         - **Validates: Requirements 10.2, 10.3**
 
-    - [ ] 5.2 Implement the scanner and wire it into `iss-tools` and `dev check`
+    - [x] 5.2 Implement the scanner and wire it into `iss-tools` and `dev check`
         - Implement `find_forbidden` (case-insensitive file-name match on `winhttp.dll`); make 5.1 pass
         - Implement `iss-tools scan-artifacts <dir>`: walk the directory recursively, collect file names, exit 1 with `forbidden artifact: <full path>` for each hit, exit 0 otherwise
         - In `tools/dev.ps1`, make the scan step of `check` and `ci` run `cargo run -q -p iss-tools -- scan-artifacts target`
         - Add an `iss-tools` integration test using a `tempfile` tree that contains `sub/WinHttp.DLL` and asserts exit 1 and the path in the message
         - _Requirements: 10.1, 10.2, 10.3_
 
-- [ ]   6. Checkpoint - workspace and guard
+- [-]   6. Checkpoint - workspace and guard
     - Ensure all tests pass, ask the user if questions arise.
     - Run `./dev check`; it passes. Confirm no file named `winhttp.dll` exists under `target/`
     - Commit with `git.exe` (`feat: cargo workspace and winhttp guard`)
