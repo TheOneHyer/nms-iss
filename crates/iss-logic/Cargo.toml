@@ -1,0 +1,18 @@
+[package]
+name = "iss-logic"
+version.workspace = true
+description = "Pure, portable ISS logic with no Windows or game dependencies"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No runtime dependencies: this crate must stay free of Windows and game crates.
+[dependencies]
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

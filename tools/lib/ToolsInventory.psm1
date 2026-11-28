@@ -116,7 +116,8 @@ function Set-ToolsTomlValue {
         [Parameter(Mandatory)][string]$Key,
         [Parameter(Mandatory)][AllowEmptyString()][string]$Value
     )
-    $newline = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    # Always emit LF: .gitattributes sets eol=lf, so CRLF input is normalized.
+    $newline = "`n"
     $lines = [System.Collections.Generic.List[string]]::new()
     foreach ($l in ($Text -split "`r?`n")) { $lines.Add($l) }
 
@@ -159,6 +160,7 @@ function Set-ToolRecordedVersion {
     $text = [System.IO.File]::ReadAllText($Path)
     $updated = Set-ToolsTomlValue -Text $text -Table "tool.$Tool" -Key 'recorded' -Value $Version
     if ($updated -ne $text -and $PSCmdlet.ShouldProcess($Path, "record $Tool = $Version")) {
+        # LF-only, UTF-8 without BOM (matches .gitattributes eol=lf).
         [System.IO.File]::WriteAllText($Path, $updated, [System.Text.UTF8Encoding]::new($false))
     }
 }
@@ -234,6 +236,8 @@ function Update-ToolsMarkdown {
     if ($PSCmdlet.ShouldProcess($OutPath, 'write tools inventory markdown')) {
         $dir = Split-Path -Parent $OutPath
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
+        # LF-only, UTF-8 without BOM (matches .gitattributes eol=lf).
+        $md = $md.Replace("`r`n", "`n")
         [System.IO.File]::WriteAllText($OutPath, $md, [System.Text.UTF8Encoding]::new($false))
     }
     return $md

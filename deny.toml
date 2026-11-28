@@ -1,0 +1,29 @@
+# cargo-deny configuration: advisories, licenses, bans, sources (Req 25.2).
+# Run with `./dev deny` (cargo deny check).
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+# GPL-3.0-or-later is the project license; the rest are permissive licenses
+# that GPL-3.0 can incorporate.
+allow = [
+    "GPL-3.0-or-later",
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "BSD-2-Clause",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

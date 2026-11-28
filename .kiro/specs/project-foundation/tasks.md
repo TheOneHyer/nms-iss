@@ -80,13 +80,13 @@ Rules for every task:
         - Feed a temp `tools.toml` to the generator function and assert every tool row and the recorded version appear
         - _Requirements: 2.1, 2.3_
 
-- [-]   3. Checkpoint - toolchain verified
+- [x]   3. Checkpoint - toolchain verified
     - Ensure all tests pass, ask the user if questions arise.
     - Run `./dev test-scripts`; confirm `cargo --version`, `rustc -vV`, `cargo deny --version`, `py -3.13 --version` all succeed through the bridge
     - Commit with `git.exe` (`chore: tools inventory and workspace config`)
 
 - [ ]   4. Create the Cargo workspace and crate skeletons
-    - [ ] 4.1 Write the root `Cargo.toml`, `rust-toolchain.toml`, and `deny.toml`
+    - [x] 4.1 Write the root `Cargo.toml`, `rust-toolchain.toml`, and `deny.toml`
         - Content as in the design: resolver 3, four members, `[workspace.package]` edition 2024 and `license = "GPL-3.0-or-later"`, workspace lints, workspace dependencies, `[profile.release]` and `[profile.dist]`
         - `rust-toolchain.toml`: channel = the Rust pin from `tools/tools.toml`, components `rustfmt`, `clippy`, target `x86_64-pc-windows-msvc`
         - Re-check each workspace dependency version on crates.io at implementation time and use the current compatible release
@@ -94,28 +94,28 @@ Rules for every task:
         - `deny.toml` as in the design
         - _Requirements: 5.1, 5.2, 5.3, 5.4, 25.2_
 
-    - [ ] 4.2 Create the `iss-logic` crate skeleton
+    - [x] 4.2 Create the `iss-logic` crate skeleton
         - `crates/iss-logic/Cargo.toml` with `edition.workspace = true`, `[lints] workspace = true`, `proptest` as a dev-dependency, and no Windows or game dependencies
         - `src/lib.rs` declares all modules up front so later tasks never edit it: `artifact_scan`, `version`, `vdf`, `build_marker`, `pe`, `backup_name`, `path_guard` (each an empty module file with a doc comment)
         - Add one passing proptest smoke test in `tests/smoke_props.rs` (for example, a string round-trip)
         - Verify `cargo tree -p iss-logic` shows no `windows*` or `winapi` crate
         - _Requirements: 5.1, 6.1, 6.2, 6.3, 6.4_
 
-    - [ ] 4.3 Create the `iss-game` crate skeleton
+    - [x] 4.3 Create the `iss-game` crate skeleton
         - Library crate, workspace lints and edition, Windows-specific items gated with `#[cfg(windows)]`, one passing `#[test]`
         - _Requirements: 6.1, 6.3_
 
-    - [ ] 4.4 Create the `iss-dll` crate skeleton
+    - [x] 4.4 Create the `iss-dll` crate skeleton
         - `[lib] name = "iss_dll"`, `crate-type = ["cdylib", "rlib"]`; output is `iss_dll.dll`
         - Add a test asserting the configured library name (read from the crate's `Cargo.toml` via `env!("CARGO_MANIFEST_DIR")`) is not `winhttp` in any case
         - _Requirements: 6.1, 6.3, 6.5, 10.1_
 
-    - [ ] 4.5 Create the `iss-tools` binary skeleton
+    - [x] 4.5 Create the `iss-tools` binary skeleton
         - Binary `iss-tools` using `clap` derive with subcommands `doctor` and `scan-artifacts <dir>` (stubs returning exit code 2 "not implemented"); depends on `iss-logic`
         - One passing test that parses the CLI (`Cli::command().debug_assert()`)
         - _Requirements: 6.1, 6.3_
 
-    - [ ] 4.6 Build and test the workspace with both profiles
+    - [-] 4.6 Build and test the workspace with both profiles
         - Run `./dev build`, `./dev build -Dist`, `./dev test`; every crate compiles and each crate runs at least one passing test
         - Commit `Cargo.lock`
         - _Requirements: 5.5, 6.3, 10.2_

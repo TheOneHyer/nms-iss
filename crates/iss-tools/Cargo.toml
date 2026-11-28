@@ -1,0 +1,20 @@
+[package]
+name = "iss-tools"
+version.workspace = true
+description = "ISS developer tools: environment doctor and build-artifact scanner"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "iss-tools"
+path = "src/main.rs"
+
+[dependencies]
+iss-logic = { path = "../iss-logic" }
+clap.workspace = true
+
+[lints]
+workspace = true
