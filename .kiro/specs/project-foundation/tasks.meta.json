@@ -45,6 +45,11 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795860104710
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860144831
       }
     ],
     "2.1 Create `tools/tools.toml`, the machine-readable tools inventory": [
@@ -52,6 +57,16 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859953230
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860148630
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860306109
       }
     ],
     "2.2 Create `.vscode/extensions.json` and `.vscode/settings.json`": [
@@ -59,6 +74,16 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859953291
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860149073
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860306352
       }
     ],
     "2.3 Write `tools/install-devtools.ps1` (core tools only)": [
@@ -66,6 +91,21 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859953361
+      },
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860311741
+      },
+      {
+        "executionId": "a0b3c902-01d5-4d89-bed0-4962e9697d09",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860953739
+      },
+      {
+        "executionId": "e265eb0c-e938-409d-b004-a5b7f6511751",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795862411992
       }
     ],
     "2.4 Run the installer and record versions": [
@@ -73,6 +113,16 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859953422
+      },
+      {
+        "executionId": "e265eb0c-e938-409d-b004-a5b7f6511751",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795862423406
+      },
+      {
+        "executionId": "1cd211b6-79be-4c95-b439-ed4910076aa5",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795863770550
       }
     ],
     "2.5 Write Pester tests for bridge argument passing": [
@@ -80,6 +130,16 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859953479
+      },
+      {
+        "executionId": "1cd211b6-79be-4c95-b439-ed4910076aa5",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795863774850
+      },
+      {
+        "executionId": "1cd211b6-79be-4c95-b439-ed4910076aa5",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795863864347
       }
     ],
     "2.6 Write Pester tests for `docs/tools.md` generation": [
@@ -87,6 +147,16 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859953538
+      },
+      {
+        "executionId": "1cd211b6-79be-4c95-b439-ed4910076aa5",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795863865026
+      },
+      {
+        "executionId": "1cd211b6-79be-4c95-b439-ed4910076aa5",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795863941784
       }
     ],
     "3. Checkpoint - toolchain verified": [
@@ -94,6 +164,11 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859953594
+      },
+      {
+        "executionId": "1cd211b6-79be-4c95-b439-ed4910076aa5",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795863944894
       }
     ],
     "4.1 Write the root `Cargo.toml`, `rust-toolchain.toml`, and `deny.toml`": [
@@ -528,6 +603,20 @@
         "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
         "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
         "timestamp": 1795859957348
+      }
+    ],
+    "1. Bootstrap the repository and the Windows tool bridge": [
+      {
+        "executionId": "7954967c-cc48-4e40-9f70-93ab80524e9c",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795860144922
+      }
+    ],
+    "2. Install and verify the developer toolchain": [
+      {
+        "executionId": "1cd211b6-79be-4c95-b439-ed4910076aa5",
+        "chatSessionId": "sess_aaee8654-90f2-4d89-9c09-0e1bc0166221",
+        "timestamp": 1795863941860
       }
     ]
   }

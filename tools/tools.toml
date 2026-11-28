@@ -1,0 +1,120 @@
+# ISS developer tools inventory (machine-readable).
+#
+# Source of truth for minimum and recorded tool versions. The doctor
+# (`iss-tools doctor`) reads `min` to decide pass/fail; the installer
+# (`tools/install-devtools.ps1`) writes `recorded` and regenerates docs/tools.md.
+#
+# Fields per tool:
+#   purpose    - why the project needs the tool
+#   min        - lowest acceptable version (doctor fails below this)
+#   recorded   - version recorded on the developer machine ("" = not yet recorded)
+#   source     - official first-party source: <channel>:<id>
+#                winget:<vendor package id> | rustup:<toolchain> | psgallery:<module>
+#                | crates.io:<crate> | github:<owner>/<repo> (official releases)
+#   first_spec - the spec that first requires the tool
+#
+# Pins re-checked 2026-11-28:
+#   - Rust stable 1.100.1 (static.rust-lang.org channel-rust-stable.toml, 2026-11-25)
+#   - Python 3.13.17 is the newest 3.13 with a Windows installer
+#     (python-3.13.17-amd64.exe present; 3.13.18 has no Windows installer)
+#   - cargo-deny 0.22.2 (crates.io max_stable_version)
+#   - Pester: newest 5.x seen on PSGallery is 5.9.1; PSGallery's latest is 6.x,
+#     but this project uses Pester 5 (min 5.5). The installer records the
+#     exact version it finds.
+#   - winget IDs as verified in design.md on 2026-11-28.
+#   - vs_buildtools `recorded` is left empty until the installer detects an
+#     MSVC instance with vswhere (any instance that links satisfies Req 1.2).
+#   - jdk, ghidra, x64dbg `recorded` values are the design pins; the installer
+#     confirms them when task 21 installs those tools.
+
+schema = 1
+
+[tool.rustup]
+purpose = "Rust toolchain installer"
+min = "1.28.0"
+recorded = "1.29.3"
+source = "winget:Rustlang.Rustup"
+first_spec = "project-foundation"
+
+[tool.rust]
+purpose = "Rust compiler and cargo (x86_64-pc-windows-msvc host, rustfmt, clippy)"
+min = "1.100.1"
+recorded = "1.100.1"
+source = "rustup:stable-x86_64-pc-windows-msvc"
+first_spec = "project-foundation"
+
+[tool.vs_buildtools]
+purpose = "MSVC C++ toolchain and Windows SDK (linker, C compiler)"
+min = "17.0"
+recorded = "18.11.12402.416"
+source = "winget:Microsoft.VisualStudio.2022.BuildTools"
+first_spec = "project-foundation"
+
+[tool.git]
+purpose = "Git for Windows, the single Git used from Windows and WSL"
+min = "2.50"
+recorded = "2.53.0"
+source = "winget:Git.Git"
+first_spec = "project-foundation"
+
+[tool.gh]
+purpose = "GitHub CLI (repository creation, auth, CI runs)"
+min = "2.90"
+recorded = "2.97.0"
+source = "winget:GitHub.cli"
+first_spec = "project-foundation"
+
+[tool.python]
+purpose = "python.org Python 3.13 for the probe virtual environment"
+min = "3.13.0"
+recorded = "3.13.17"
+source = "winget:Python.Python.3.13"
+first_spec = "project-foundation"
+
+[tool.pwsh]
+purpose = "PowerShell 7 (Windows tool bridge and scripts)"
+min = "7.4"
+recorded = "7.6.10"
+source = "winget:Microsoft.PowerShell"
+first_spec = "project-foundation"
+
+[tool.pester]
+purpose = "PowerShell test runner (Pester 5) for the script test suite"
+min = "5.5"
+recorded = "5.9.1"
+source = "psgallery:Pester"
+first_spec = "project-foundation"
+
+[tool.cargo_deny]
+purpose = "License and advisory check"
+min = "0.18"
+recorded = "0.22.2"
+source = "crates.io:cargo-deny"
+first_spec = "project-foundation"
+
+[tool.jdk]
+purpose = "Eclipse Temurin JDK 25, required by Ghidra 12.2"
+min = "25"
+recorded = "25.0.5"
+source = "winget:EclipseAdoptium.Temurin.25.JDK"
+first_spec = "project-foundation"
+
+[tool.ghidra]
+purpose = "Static reverse engineering"
+min = "12.2"
+recorded = "12.2"
+source = "github:NationalSecurityAgency/ghidra"
+first_spec = "project-foundation"
+
+[tool.x64dbg]
+purpose = "Dynamic reverse engineering (portable build)"
+min = "2026-05-27"
+recorded = "2026-05-27"
+source = "github:x64dbg/x64dbg"
+first_spec = "project-foundation"
+
+[python_probe]
+# Used only when the installed Game_Build is Unknown or has no matching nmspy release (Req 21.3, 21.7).
+nmspy_default = "187080.0"
+# The pymhf version that nmspy requires.
+pymhf = "0.2.5"
