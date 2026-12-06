@@ -11,17 +11,24 @@
 
     Core tools handled here: rustup, rust (MSVC host + rustfmt + clippy),
     vs_buildtools (MSVC C++ toolchain + Windows SDK), git, gh, python
-    (python.org 3.13), pwsh, pester (5.x), cargo_deny. It also installs the
-    recommended Kiro extensions from .vscode/extensions.json.
+    (python.org 3.13), pwsh, pester (5.x), cargo_deny. Reverse-engineering
+    tools: Temurin JDK 25 (Ghidra's runtime), Ghidra, and the x64dbg portable
+    snapshot. It also installs the recommended Kiro extensions from
+    .vscode/extensions.json.
 
     Installs that may raise a UAC prompt are announced first as a USER STEP
     with the exact command.
 
-    This script never installs Cheat Engine and never changes global or system
-    Git configuration.
+    Ghidra and x64dbg are downloaded only from their official GitHub releases
+    into %TEMP%. Each download is verified against the SHA-256 published on the
+    release before it is extracted; a mismatch deletes the download and fails
+    the install. Ghidra is extracted under %LOCALAPPDATA%\ISS-DevTools\ghidra
+    (with its application.properties intact for the doctor) and x64dbg under
+    %LOCALAPPDATA%\ISS-DevTools\x64dbg with an iss-version.txt marker.
 
-    Extension point: add a spec to $ToolSpecs (see "Tool specs" below). Task
-    21.1 adds jdk, ghidra, and x64dbg there.
+    This script never installs Cheat Engine and never changes global or system
+    Git configuration. It never writes to the game installation or the saves
+    folder.
 
 .PARAMETER DryRun
     Detect and report only. Installs nothing and writes no file. Exits 0.
@@ -68,6 +75,26 @@ $ExtensionsPath = Join-Path -Path $RepoRoot -ChildPath '.vscode\extensions.json'
 $MsvcHost = 'x86_64-pc-windows-msvc'
 
 Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath 'lib\ToolsInventory.psm1') -Force
+Import-Module -Name (Join-Path -Path $PSScriptRoot -ChildPath 'lib\ReTools.psm1') -Force
+
+# Reverse-engineering release artifacts, verified against the official GitHub
+# releases on 2026-12-06. The version itself is pinned in tools/tools.toml
+# (`min` and `recorded`); these are the matching assets and their published
+# SHA-256 digests:
+#   Ghidra 12.2:      https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build
+#   x64dbg 2026-05-27: https://github.com/x64dbg/x64dbg/releases/tag/2026.05.27
+$ReReleases = @{
+    ghidra = @{
+        Tag    = 'Ghidra_12.2_build'
+        Asset  = 'ghidra_12.2_PUBLIC_20261016.zip'
+        Sha256 = '2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67'
+    }
+    x64dbg = @{
+        Tag    = '2026.05.27'
+        Asset  = 'snapshot_2026-05-27_12-11.zip'
+        Sha256 = 'd41966dfc5b435a372798245300ca0ab7bb8e48bdbf48512c6fb20fcca427697'
+    }
+}
 
 # ---------------------------------------------------------------- helpers ---
 
@@ -105,10 +132,12 @@ function Find-Exe([string[]]$Names, [string[]]$Fallbacks = @()) {
 }
 
 # Runs an executable with an argument array and captures stdout. Never throws.
-function Invoke-Capture([string]$Exe, [string[]]$ArgList = @()) {
+# -MergeError also captures stderr (needed for `java -version`).
+function Invoke-Capture([string]$Exe, [string[]]$ArgList = @(), [switch]$MergeError) {
     $ErrorActionPreference = 'Continue'
     try {
-        $out = & $Exe @ArgList 2>$null
+        if ($MergeError) { $out = & $Exe @ArgList 2>&1 }
+        else { $out = & $Exe @ArgList 2>$null }
         $code = $LASTEXITCODE
     }
     catch {
@@ -212,10 +241,192 @@ function Get-Pwsh {
     return Find-Exe @('pwsh.exe', 'pwsh')
 }
 
+# ------------------------------------------------------ RE tool helpers ---
+
+function Get-GitHubReleaseUrl([System.Collections.IDictionary]$Tool, [string]$Tag, [string]$Asset) {
+    $source = [string]$Tool['source']
+    if (-not $source.StartsWith('github:')) {
+        throw "tools.toml source for $($Tool['purpose']) is not an official GitHub release: $source"
+    }
+    return "https://github.com/$($source.Substring(7))/releases/download/$Tag/$Asset"
+}
+
+function Invoke-FileDownload([string]$Url, [string]$Destination) {
+    Write-Info "  downloading $Url"
+    Write-Info "             -> $Destination"
+    $oldProgress = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        Invoke-WebRequest -Uri $Url -OutFile $Destination -TimeoutSec 900
+    }
+    finally {
+        $ProgressPreference = $oldProgress
+    }
+    if (-not (Test-Path -LiteralPath $Destination -PathType Leaf)) {
+        throw "download produced no file: $Destination"
+    }
+    Write-Info ("  downloaded {0:N1} MiB" -f ((Get-Item -LiteralPath $Destination).Length / 1MB))
+}
+
+# Downloads to %TEMP%, verifies the published SHA-256, and returns the path.
+# A mismatch deletes the download (Confirm-DownloadedFile) and throws, which
+# makes the caller's install fail and the script exit non-zero.
+function Get-VerifiedDownload([string]$Url, [string]$Asset, [string]$ExpectedSha256) {
+    $destination = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ("iss-" + $Asset)
+    if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Force }
+    Invoke-FileDownload $Url $destination
+    $check = Confirm-DownloadedFile -Path $destination -ExpectedSha256 $ExpectedSha256
+    if (-not $check.Verified) {
+        throw ("SHA-256 mismatch for {0}: expected {1}, actual {2}; download deleted" -f $Asset, $check.Expected, $check.Actual)
+    }
+    Write-Info "  SHA-256 verified: $($check.Actual)"
+    return $destination
+}
+
+function Get-JavaCandidates {
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    $add = {
+        param($Path)
+        if ($Path -and (Test-Path -LiteralPath $Path -PathType Leaf) -and -not $candidates.Contains($Path)) {
+            $candidates.Add($Path)
+        }
+    }
+    if ($env:JAVA_HOME) { & $add (Join-Path -Path $env:JAVA_HOME -ChildPath 'bin\java.exe') }
+    $onPath = Find-Exe @('java.exe', 'java')
+    if ($onPath) { & $add $onPath }
+    foreach ($root in @((Join-Path -Path $env:ProgramFiles -ChildPath 'Eclipse Adoptium'),
+            (Join-Path -Path $env:ProgramFiles -ChildPath 'Java'))) {
+        if (Test-Path -LiteralPath $root -PathType Container) {
+            Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+                Sort-Object -Property Name -Descending |
+                ForEach-Object { & $add (Join-Path -Path $_.FullName -ChildPath 'bin\java.exe') }
+        }
+    }
+    return @($candidates)
+}
+
+function Find-GhidraProperties([string]$Root) {
+    if ([string]::IsNullOrWhiteSpace($Root) -or -not (Test-Path -LiteralPath $Root -PathType Container)) {
+        return $null
+    }
+    return Get-ChildItem -LiteralPath $Root -Recurse -Depth 5 -File -Filter 'application.properties' -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+}
+
+function Get-GhidraVersionFromProperties([string]$Path) {
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        if ($line -match '^\s*application\.version\s*=\s*(\S+)') { return $Matches[1] }
+    }
+    return $null
+}
+
+function Get-GhidraRoots {
+    $roots = @()
+    if ($env:GHIDRA_INSTALL_DIR) { $roots += $env:GHIDRA_INSTALL_DIR }
+    $roots += (Get-ReToolPath 'ghidra')
+    return $roots
+}
+
+function Get-X64DbgMarkerVersion {
+    $root = Get-ReToolPath 'x64dbg'
+    foreach ($name in @('iss-version.txt', 'version.txt')) {
+        $path = Join-Path -Path $root -ChildPath $name
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            $line = [IO.File]::ReadAllLines($path) | Where-Object { $_.Trim() } | Select-Object -First 1
+            if ($line) { return [pscustomobject]@{ Version = $line.Trim(); Path = $path } }
+        }
+    }
+    return $null
+}
+
+function Install-GhidraFromRelease([System.Collections.IDictionary]$Tool) {
+    $release = $ReReleases['ghidra']
+    $expected = [string]$Tool['min']
+    if ($release.Asset -notlike "*$expected*") {
+        throw "Ghidra asset '$($release.Asset)' does not match tools.toml min '$expected'; re-verify the release pin"
+    }
+    $url = Get-GitHubReleaseUrl $Tool $release.Tag $release.Asset
+    $zip = Get-VerifiedDownload $url $release.Asset $release.Sha256
+    $staging = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ("iss-ghidra-" + [guid]::NewGuid().ToString('N'))
+    try {
+        Write-Info "  extracting Ghidra"
+        [void](Expand-ZipArchive -ZipPath $zip -Destination $staging)
+        $properties = Find-GhidraProperties $staging
+        if (-not $properties) { throw "Ghidra archive has no application.properties" }
+        $version = Get-GhidraVersionFromProperties $properties.FullName
+        if ($version -ne $expected) {
+            throw "Ghidra archive application.version is '$version', expected '$expected'"
+        }
+        $target = Get-ReToolPath 'ghidra'
+        $parent = Split-Path -Parent $target
+        if (-not (Test-Path -LiteralPath $parent)) { [void](New-Item -ItemType Directory -Path $parent -Force) }
+        if (Test-Path -LiteralPath $target) {
+            Write-Info "  removing previous Ghidra install at $target"
+            Remove-Item -LiteralPath $target -Recurse -Force
+        }
+        Move-Item -LiteralPath $staging -Destination $target
+        $staging = $null
+        Write-Info "  Ghidra $version installed to $target (application.properties preserved)"
+        return $true
+    }
+    finally {
+        if (Test-Path -LiteralPath $zip -PathType Leaf) { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+        if ($staging -and (Test-Path -LiteralPath $staging)) {
+            Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Install-X64DbgFromRelease([System.Collections.IDictionary]$Tool) {
+    $release = $ReReleases['x64dbg']
+    $expected = [string]$Tool['min']
+    if ($release.Asset -notlike "*$expected*") {
+        throw "x64dbg asset '$($release.Asset)' does not match tools.toml min '$expected'; re-verify the release pin"
+    }
+    $url = Get-GitHubReleaseUrl $Tool $release.Tag $release.Asset
+    $zip = Get-VerifiedDownload $url $release.Asset $release.Sha256
+    $staging = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ("iss-x64dbg-" + [guid]::NewGuid().ToString('N'))
+    try {
+        Write-Info "  extracting x64dbg"
+        [void](Expand-ZipArchive -ZipPath $zip -Destination $staging)
+        $exe = Get-ChildItem -LiteralPath $staging -Recurse -File -Filter 'x64dbg.exe' -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if (-not $exe) { throw "x64dbg archive has no x64dbg.exe" }
+        $target = Get-ReToolPath 'x64dbg'
+        $parent = Split-Path -Parent $target
+        if (-not (Test-Path -LiteralPath $parent)) { [void](New-Item -ItemType Directory -Path $parent -Force) }
+        if (Test-Path -LiteralPath $target) {
+            Write-Info "  removing previous x64dbg install at $target"
+            Remove-Item -LiteralPath $target -Recurse -Force
+        }
+        Move-Item -LiteralPath $staging -Destination $target
+        $staging = $null
+        # The doctor reads the first non-empty line of this marker (task 8.1).
+        $marker = @(
+            $expected
+            "asset=$($release.Asset)"
+            "sha256=$($release.Sha256)"
+            "source=$url"
+            "installed_at=$((Get-Date).ToString('o'))"
+        )
+        [IO.File]::WriteAllText(
+            (Join-Path -Path $target -ChildPath 'iss-version.txt'),
+            (($marker -join "`n") + "`n"),
+            [Text.UTF8Encoding]::new($false))
+        Write-Info "  x64dbg $expected installed to $target (iss-version.txt written)"
+        return $true
+    }
+    finally {
+        if (Test-Path -LiteralPath $zip -PathType Leaf) { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+        if ($staging -and (Test-Path -LiteralPath $staging)) {
+            Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 # ------------------------------------------------------------- tool specs ---
 # Each spec: Name (tools.toml name), Detect { param($tool) -> New-Detection },
 # Install { param($tool) -> $true/$false }. Detect must be read-only.
-# Task 21.1: append specs for jdk, ghidra, and x64dbg to this list.
 
 $ToolSpecs = [System.Collections.Generic.List[object]]::new()
 
@@ -436,6 +647,64 @@ $ToolSpecs.Add(@{
             if (-not $cargo) { Write-Warning 'cargo is required to install cargo-deny'; return $false }
             $code = Invoke-Live $cargo @('install', '--locked', 'cargo-deny')
             return ($code -eq 0)
+        }
+    })
+
+$ToolSpecs.Add(@{
+        Name    = 'jdk'
+        Detect  = {
+            param($tool)
+            $best = $null
+            foreach ($java in @(Get-JavaCandidates)) {
+                $r = Invoke-Capture $java @('-version') -MergeError
+                if ($r.Code -ne 0) { continue }
+                $version = Get-VersionFromText $r.Out
+                if (-not $version) { continue }
+                if ($null -eq $best -or (Compare-ToolVersion $version $best.Version) -gt 0) {
+                    $best = [pscustomobject]@{ Exe = $java; Version = $version; Out = $r.Out }
+                }
+            }
+            if ($null -eq $best) { return New-Detection $false $null }
+            $problem = if ($best.Out -notmatch '64-Bit') { 'not a 64-bit JDK; Ghidra 12.2 requires Java 25 64-bit' } else { $null }
+            return New-Detection $true $best.Version $problem $best.Exe
+        }
+        Install = {
+            param($tool)
+            # Temurin's MSI is machine-wide and normally raises a UAC prompt.
+            return Install-Winget (Get-WingetId $tool) $true
+        }
+    })
+
+$ToolSpecs.Add(@{
+        Name    = 'ghidra'
+        Detect  = {
+            param($tool)
+            foreach ($root in @(Get-GhidraRoots)) {
+                $properties = Find-GhidraProperties $root
+                if (-not $properties) { continue }
+                $version = Get-GhidraVersionFromProperties $properties.FullName
+                if ($version) { return New-Detection $true $version $null $properties.FullName }
+                return New-Detection $false $null "$($properties.FullName) has no application.version"
+            }
+            return New-Detection $false $null
+        }
+        Install = {
+            param($tool)
+            return Install-GhidraFromRelease $tool
+        }
+    })
+
+$ToolSpecs.Add(@{
+        Name    = 'x64dbg'
+        Detect  = {
+            param($tool)
+            $marker = Get-X64DbgMarkerVersion
+            if ($marker) { return New-Detection $true $marker.Version $null $marker.Path }
+            return New-Detection $false $null
+        }
+        Install = {
+            param($tool)
+            return Install-X64DbgFromRelease $tool
         }
     })
 

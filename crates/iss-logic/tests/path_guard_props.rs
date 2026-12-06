@@ -87,6 +87,15 @@ fn outside_root_case() -> impl Strategy<Value = (String, String)> {
             "escape-two",
         ]),
     )
+        // Both escape shapes resolve to the root's parent followed by `leaf`.
+        // Reject the rare case where `leaf` climbs straight back into the root.
+        .prop_filter(
+            "escaping leaf must not resolve below the root",
+            |(root, leaf, shape)| match *shape {
+                "escape-one" | "escape-two" => root.rsplit('\\').next() != leaf.split('\\').next(),
+                _ => true,
+            },
+        )
         .prop_map(|(root, leaf, shape)| {
             let raw = match shape {
                 "different-drive" => format!("Z:\\outside\\{leaf}"),

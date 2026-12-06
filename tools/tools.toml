@@ -26,6 +26,12 @@
 #     MSVC instance with vswhere (any instance that links satisfies Req 1.2).
 #   - jdk, ghidra, x64dbg `recorded` values are the design pins; the installer
 #     confirms them when task 21 installs those tools.
+#   - RE pins re-checked 2026-12-06 for task 21.1: Ghidra 12.2
+#     (ghidra_12.2_PUBLIC_20261016.zip), x64dbg snapshot 2026-05-27
+#     (snapshot_2026-05-27_12-11.zip), and Ghidra 12.2 requires a Java 25
+#     64-bit JDK (Ghidra GettingStarted.md). winget offers Temurin
+#     EclipseAdoptium.Temurin.25.JDK 25.0.5.102. Release assets and their
+#     published SHA-256 digests are recorded in tools/install-devtools.ps1.
 
 schema = 1
 
