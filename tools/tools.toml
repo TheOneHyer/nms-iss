@@ -101,7 +101,7 @@ first_spec = "project-foundation"
 [tool.jdk]
 purpose = "Eclipse Temurin JDK 25, required by Ghidra 12.2"
 min = "25"
-recorded = "25.0.5"
+recorded = "25.0.5.1"
 source = "winget:EclipseAdoptium.Temurin.25.JDK"
 first_spec = "project-foundation"
 
