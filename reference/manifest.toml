@@ -1,0 +1,38 @@
+# Reference repositories ISS may search.
+#
+# Clones are read-only reference material and stay out of Git history; only
+# this manifest and reference/README.md are committed. The .gitignore file
+# excludes every clone, while .ignore re-includes them for ripgrep-based
+# workspace search.
+#
+# Re-pin with: git.exe ls-remote <url> HEAD
+# ./dev sync-reference clones or updates each entry to its pinned commit and
+# verifies that its search_probe is found through the workspace search path.
+#
+# Pins re-checked 2026-12-06 with git.exe ls-remote <url> HEAD.
+
+schema = 1
+
+[repo.nmsrs]
+name = "NMS.rs"
+url = "https://github.com/skythebro/NMS.rs"
+path = "reference/NMS.rs"
+pinned_commit = "9ebeada9bb78a0d370714909fef8481f113e3e80"  # main @ 2026-12-06
+license = "GPL-3.0-or-later"
+search_probe = "svn.hellogames.dev"
+
+[repo.nmspy]
+name = "NMS.py"
+url = "https://github.com/monkeyman192/NMS.py"
+path = "reference/NMS.py"
+pinned_commit = "c6aa9494d0e10b43f3a0144fc87bd8f20934a448"  # main @ 2026-12-06
+license = "MIT"
+search_probe = "nmspy"
+
+[repo.kismet]
+name = "nms-inventar-mods"
+url = "https://github.com/Kismet23/nms-inventar-mods"
+path = "reference/nms-inventar-mods"
+pinned_commit = "cad0470249e1ef75f11507072186c4a309474061"  # main @ 2026-12-06
+license = "MIT"
+search_probe = "inventar"
