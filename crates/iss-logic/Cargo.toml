@@ -8,8 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# No runtime dependencies: this crate must stay free of Windows and game crates.
+# This crate must stay free of Windows and game crates.
 [dependencies]
+# PE parsing (export table, resources). Read-only; `object` is portable pure Rust.
+object = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
