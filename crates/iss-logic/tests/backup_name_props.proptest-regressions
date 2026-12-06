@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f6958179e43a0eb0b084d4fe2be5cb45c782bdce065e2fdcffa786e5661371fd # shrinks to (base, existing) = ("NMS-20200101-000000", {"NMS-20200101-000000"})
