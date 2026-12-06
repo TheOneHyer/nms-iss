@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "save-game-guard",
+      "trigger": "PreToolUse",
+      "description": "Asks before tool calls that could write to the NMS game folder, saves, or save backups.",
+      "matcher": "^(execute_bash|execute_pwsh|fs_write|str_replace|fs_append|delete_file|smart_relocate|semantic_rename)$",
+      "action": {
+        "type": "command",
+        "command": "C:\\PROGRA~1\\PowerShell\\7\\pwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"C:\\Repos\\NMS Mods\\ISS - Inventory Search and Sort\\tools\\guard\\path-guard.ps1\""
+      }
+    }
+  ]
+}

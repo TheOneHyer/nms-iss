@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "fast-checks-after-task",
+      "trigger": "PostTaskExec",
+      "description": "Runs the project's single fast-check command after each completed task.",
+      "action": {
+        "type": "command",
+        "command": "C:\\PROGRA~1\\PowerShell\\7\\pwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"C:\\Repos\\NMS Mods\\ISS - Inventory Search and Sort\\tools\\dev.ps1\" check"
+      }
+    }
+  ]
+}

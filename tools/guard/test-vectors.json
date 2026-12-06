@@ -1,0 +1,244 @@
+{
+  "schema": 1,
+  "description": "Shared path-guard vectors. Both the Rust classifier tests and the PowerShell guard tests consume this file. Paths are Windows-style unless a case explicitly checks forward slashes.",
+  "vectors": [
+    {
+      "name": "saves root exact",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "game root exact",
+      "path": "D:\\Steam\\steamapps\\common\\No Man's Sky",
+      "roots": [
+        "D:\\Steam\\steamapps\\common\\No Man's Sky"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "case and mixed separators",
+      "path": "d:/steam/STEAMAPPS/common/no man's sky/Binaries/NMS.exe",
+      "roots": [
+        "D:\\Steam\\steamapps\\common\\No Man's Sky"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "double-quoted saves child",
+      "path": "\"C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS\\st_123\\save.hg\"",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "single-quoted backup child",
+      "path": "'C:\\Users\\tester\\NMS-Save-Backups\\NMS-20261128-120000'",
+      "roots": [
+        "C:\\Users\\tester\\NMS-Save-Backups"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "trailing backslash",
+      "path": "D:\\Steam\\steamapps\\common\\No Man's Sky\\Binaries\\",
+      "roots": [
+        "D:\\Steam\\steamapps\\common\\No Man's Sky"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "trailing forward slash",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS/st_123/",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "trailing separator on protected root",
+      "path": "D:\\Steam\\steamapps\\common\\No Man's Sky\\Binaries\\NMS.exe",
+      "roots": [
+        "D:\\Steam\\steamapps\\common\\No Man's Sky\\"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "dot segment inside protected root",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS\\st_1\\.\\save.hg",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "dot-dot segment collapses inside root",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS\\st_1\\scratch\\..\\save.hg",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "dot-dot returns to protected child",
+      "path": "D:\\Steam\\steamapps\\common\\No Man's Sky\\Binaries\\scratch\\..\\NMS.exe",
+      "roots": [
+        "D:\\Steam\\steamapps\\common\\No Man's Sky"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "dot-dot escapes protected root",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS\\st_1\\scratch\\..\\..\\..\\outside\\save.hg",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [],
+      "expected": "allow"
+    },
+    {
+      "name": "look-alike HelloGamesX prefix",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGamesX\\NMS\\st_1\\save.hg",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [
+        "HelloGames"
+      ],
+      "expected": "allow"
+    },
+    {
+      "name": "look-alike backup suffix",
+      "path": "C:\\Users\\tester\\NMS-Save-Backups-Old\\NMS-20261128-120000\\save.hg",
+      "roots": [
+        "C:\\Users\\tester\\NMS-Save-Backups"
+      ],
+      "name_patterns": [
+        "NMS-Save-Backups"
+      ],
+      "expected": "allow"
+    },
+    {
+      "name": "look-alike game name suffix",
+      "path": "D:\\Steam\\steamapps\\common\\No Man's Sky Backup\\file.txt",
+      "roots": [
+        "D:\\Steam\\steamapps\\common\\No Man's Sky"
+      ],
+      "name_patterns": [
+        "No Man's Sky"
+      ],
+      "expected": "allow"
+    },
+    {
+      "name": "name pattern relocated saves",
+      "path": "E:\\relocated\\HelloGames\\NMS\\st_1\\save.hg",
+      "roots": [],
+      "name_patterns": [
+        "HelloGames"
+      ],
+      "expected": "ask"
+    },
+    {
+      "name": "name pattern game forward slashes and case",
+      "path": "e:/games/no man's sky/Binaries/NMS.exe",
+      "roots": [],
+      "name_patterns": [
+        "No Man's Sky"
+      ],
+      "expected": "ask"
+    },
+    {
+      "name": "name pattern backups",
+      "path": "E:\\backups\\NMS-Save-Backups\\NMS-20261128-120000\\save.hg",
+      "roots": [],
+      "name_patterns": [
+        "NMS-Save-Backups"
+      ],
+      "expected": "ask"
+    },
+    {
+      "name": "environment style path caught by name pattern",
+      "path": "%APPDATA%\\HelloGames\\NMS\\st_1\\save.hg",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [
+        "HelloGames"
+      ],
+      "expected": "ask"
+    },
+    {
+      "name": "second root matches",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS\\st_1\\save.hg",
+      "roots": [
+        "C:\\Repos\\ISS",
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "unrelated repository path",
+      "path": "C:\\Repos\\ISS\\crates\\iss-logic\\src\\path_guard.rs",
+      "roots": [
+        "D:\\Steam\\steamapps\\common\\No Man's Sky",
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS",
+        "C:\\Users\\tester\\NMS-Save-Backups"
+      ],
+      "name_patterns": [],
+      "expected": "allow"
+    },
+    {
+      "name": "sibling sharing root prefix",
+      "path": "D:\\Games\\NMS2\\file.txt",
+      "roots": [
+        "D:\\Games\\NMS"
+      ],
+      "name_patterns": [],
+      "expected": "allow"
+    },
+    {
+      "name": "forward slash protected root",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS\\st_1\\save.hg",
+      "roots": [
+        "C:/Users/tester/AppData/Roaming/HelloGames/NMS"
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "quoted protected root",
+      "path": "D:\\Steam\\steamapps\\common\\No Man's Sky\\Binaries\\NMS.exe",
+      "roots": [
+        "\"D:\\Steam\\steamapps\\common\\No Man's Sky\""
+      ],
+      "name_patterns": [],
+      "expected": "ask"
+    },
+    {
+      "name": "look-alike HelloGamesX with trailing separator",
+      "path": "C:\\Users\\tester\\AppData\\Roaming\\HelloGamesX\\",
+      "roots": [
+        "C:\\Users\\tester\\AppData\\Roaming\\HelloGames\\NMS"
+      ],
+      "name_patterns": [
+        "HelloGames"
+      ],
+      "expected": "allow"
+    }
+  ]
+}
