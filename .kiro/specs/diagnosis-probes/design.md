@@ -277,7 +277,7 @@ The precondition order follows Requirement 10. Every external result goes throug
    class InventoryLayout(InventoryLayoutProbe): pass
    ```
 
-   Also write `mods/pymhf.toml` with `[pymhf] mod_dir = "{CURR_DIR}"` so `pymhf run <mods folder>` treats it as a mod folder and loads the stubs (task 9.1).
+   Also write `mods/pymhf.toml` with `[pymhf] mod_dir = "{CURR_DIR}"` so `pymhf run <mods folder>` treats it as a mod folder and loads the stubs (task 9.1). It also sets `[pymhf.logging] shown = false` with `log_dir` set to the session directory, so logs stay in the git-ignored `probes/output/` tree and no log console window opens, and `[pymhf.gui] shown = false`, so pyMHF's GUI cannot take focus from NMS (pyMHF only calls hotkeys while NMS is foreground).
 
 8. Print the backup directory, session directory, Test_Save marker reminder, and Build_Mismatch state. Then print `USER STEP:` with the exact `pymhf run` command for the session `mods` folder, which the user runs. Under `-DryRun`, print the plan and stop before step 6 writes anything.
 

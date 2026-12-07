@@ -26,6 +26,8 @@
       Get-ProbeTopicClassName          find the topic class a stub subclasses
       New-ProbeRunSessionId            allocate a UTC timestamp + 4 hex id
       ConvertTo-ProbeRunPythonLiteral  quote a path for a generated stub
+      ConvertTo-ProbeRunTomlString     quote a path as a TOML string
+      New-ProbeRunPymhfConfig          build mods/pymhf.toml content
 #>
 
 Set-StrictMode -Version Latest
@@ -865,6 +867,55 @@ function ConvertTo-ProbeRunPythonLiteral {
     return 'r"' + $Path.Replace('"', '\"') + '"'
 }
 
+function ConvertTo-ProbeRunTomlString {
+    <#
+    .SYNOPSIS
+        Emits a TOML string for a Windows path.
+    .DESCRIPTION
+        Uses a TOML literal string (single quotes) so backslashes need no
+        escaping. A literal string cannot contain an apostrophe, so such a
+        path falls back to a basic string with backslashes and double quotes
+        escaped. Windows paths cannot contain a double quote, but synthetic
+        test paths are escaped too.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Value)
+
+    if (-not $Value.Contains("'")) {
+        return "'" + $Value + "'"
+    }
+    $escaped = $Value.Replace('\', '\\').Replace('"', '\"')
+    return '"' + $escaped + '"'
+}
+
+function New-ProbeRunPymhfConfig {
+    <#
+    .SYNOPSIS
+        Builds the session mods/pymhf.toml content.
+    .DESCRIPTION
+        Keeps pyMHF from writing logs into the game installation or opening
+        focus-stealing windows: log output goes to the session directory, the
+        log console is disabled, and the pyMHF GUI is disabled. pyMHF only
+        processes hotkeys while NMS is foreground, so a GUI window holding
+        focus would suppress them.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$SessionDirectory)
+
+    $logDir = ConvertTo-ProbeRunTomlString -Value $SessionDirectory
+    return (
+        "[pymhf]`n" +
+        "mod_dir = `"{CURR_DIR}`"`n" +
+        "`n" +
+        "[pymhf.logging]`n" +
+        "shown = false`n" +
+        "log_dir = $logDir`n" +
+        "`n" +
+        "[pymhf.gui]`n" +
+        "shown = false`n"
+    )
+}
+
 function New-ProbeRunSessionId {
     <#
     .SYNOPSIS
@@ -978,7 +1029,7 @@ function New-ProbeRunSession {
             -TopicClass ([string]$topicClasses[$probe]) -ProbesRoot $ProbesRoot `
             -SessionDirectory $SessionDirectory
     }
-    $pyMhfConfig = "[pymhf]`nmod_dir = `"{CURR_DIR}`"`n"
+    $pyMhfConfig = New-ProbeRunPymhfConfig -SessionDirectory $SessionDirectory
 
     $result = [pscustomobject]@{
         SessionDirectory = $SessionDirectory
@@ -1450,5 +1501,6 @@ function Invoke-ProbeRun {
 Export-ModuleMember -Function Invoke-ProbeRun, New-ProbeRunSession,
     Get-ProbeRunSessionEligibility, Read-ProbeRunSignatureCatalog,
     Get-ProbeTopicClassName, New-ProbeRunSessionId,
-    ConvertTo-ProbeRunPythonLiteral, Get-ProbeRunPymhfCommand,
+    ConvertTo-ProbeRunPythonLiteral, ConvertTo-ProbeRunTomlString,
+    New-ProbeRunPymhfConfig, Get-ProbeRunPymhfCommand,
     Get-ProbeRunNonDryUserStep

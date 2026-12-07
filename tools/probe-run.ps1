@@ -11,8 +11,10 @@
 
     After those gates pass it creates probes/output/<session-id>/ with
     session.json, mods/<probe>.py stubs, and mods/pymhf.toml (mod_dir =
-    "{CURR_DIR}"). It then prints the backup/session details and a USER STEP
-    with the exact pyMHF command. The runner never launches NMS.
+    "{CURR_DIR}", log output directed to the session directory with the log
+    console disabled, and the pyMHF GUI disabled). It then prints the
+    backup/session details and a USER STEP with the exact pyMHF command. The
+    runner never launches NMS.
 
     Every external result is injectable. The scriptblock parameters are
     intended for Pester and receive a context object with the paths they need:

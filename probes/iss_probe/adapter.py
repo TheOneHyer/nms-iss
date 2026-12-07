@@ -172,6 +172,24 @@ class ProbeMod(Mod):
 
         super().__init__()
 
+        # pyMHF has now populated the hook and callback collections.  Record
+        # that this probe was instantiated so a hotkey failure can be told
+        # apart from a probe that never loaded.  This is log-only: it calls no
+        # game function and writes nowhere except the Session_Log.
+        self.write_record(
+            "observation",
+            {
+                "event": "probe-started",
+                "probe": str(self.probe_name),
+                "hotkeys": sorted(
+                    f"{func._hotkey}:{func._hotkey_press}"
+                    for func in self._hotkey_funcs
+                ),
+                "function_hooks": len(self.hooks),
+                "custom_callbacks": len(self._custom_callbacks),
+            },
+        )
+
     @property
     def game_thread_id(self) -> int | None:
         """Native thread id first seen in the ``nmspy`` MAIN_LOOP callback."""

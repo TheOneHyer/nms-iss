@@ -501,10 +501,28 @@ Describe 'Probe runner happy path' {
         [IO.File]::ReadAllText($stubPath) | Should -Be $expected
     }
 
-    It 'writes the pyMHF mod-folder configuration' {
+    It 'writes mod_dir, session log output, and disables the log console and GUI' {
         $configPath = Join-Path -Path $script:HappyMods -ChildPath 'pymhf.toml'
         Test-Path -LiteralPath $configPath -PathType Leaf | Should -BeTrue
-        [IO.File]::ReadAllText($configPath) | Should -Be "[pymhf]`nmod_dir = `"{CURR_DIR}`"`n"
+        $sessionDirectory = $script:HappySessionDir
+        $logDirValue = if ($sessionDirectory.Contains("'")) {
+            '"' + $sessionDirectory.Replace('\', '\\').Replace('"', '\"') + '"'
+        }
+        else {
+            "'$sessionDirectory'"
+        }
+        $expected = (
+            "[pymhf]`n" +
+            "mod_dir = `"{CURR_DIR}`"`n" +
+            "`n" +
+            "[pymhf.logging]`n" +
+            "shown = false`n" +
+            "log_dir = $logDirValue`n" +
+            "`n" +
+            "[pymhf.gui]`n" +
+            "shown = false`n"
+        )
+        [IO.File]::ReadAllText($configPath) | Should -Be $expected
     }
 
     It 'prints the backup, session, marker reminder, Build_Mismatch, and USER STEP' {
@@ -518,6 +536,35 @@ Describe 'Probe runner happy path' {
         $expectedCommand = "pymhf run '$script:HappySessionDir\mods'"
         $userSteps[0] | Should -Be "USER STEP: $expectedCommand"
         $script:HappyRun.Result.UserStep | Should -Be $expectedCommand
+    }
+}
+
+Describe 'Probe runner pyMHF config generation' {
+    It 'writes the session config for <Name>' -ForEach @(
+        @{
+            Name             = 'a session path without an apostrophe'
+            SessionDirectory = 'C:\Repos\NMS Mods\ISS - Inventory Search and Sort\probes\output\20261206T010203Z-ab12'
+            ExpectedLogDir   = "'C:\Repos\NMS Mods\ISS - Inventory Search and Sort\probes\output\20261206T010203Z-ab12'"
+        }
+        @{
+            Name             = 'a session path with an apostrophe'
+            SessionDirectory = "C:\Repos\O'Brien\probes\output\20261206T010203Z-ab12"
+            ExpectedLogDir   = '"C:\\Repos\\O''Brien\\probes\\output\\20261206T010203Z-ab12"'
+        }
+    ) {
+        $case = $_
+        $expected = (
+            "[pymhf]`n" +
+            "mod_dir = `"{CURR_DIR}`"`n" +
+            "`n" +
+            "[pymhf.logging]`n" +
+            "shown = false`n" +
+            "log_dir = $($case.ExpectedLogDir)`n" +
+            "`n" +
+            "[pymhf.gui]`n" +
+            "shown = false`n"
+        )
+        New-ProbeRunPymhfConfig -SessionDirectory $case.SessionDirectory | Should -Be $expected
     }
 }
 
