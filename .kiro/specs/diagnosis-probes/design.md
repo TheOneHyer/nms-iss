@@ -277,13 +277,15 @@ The precondition order follows Requirement 10. Every external result goes throug
    class InventoryLayout(InventoryLayoutProbe): pass
    ```
 
+   Also write `mods/pymhf.toml` with `[pymhf] mod_dir = "{CURR_DIR}"` so `pymhf run <mods folder>` treats it as a mod folder and loads the stubs (task 9.1).
+
 8. Print the backup directory, session directory, Test_Save marker reminder, and Build_Mismatch state. Then print `USER STEP:` with the exact `pymhf run` command for the session `mods` folder, which the user runs. Under `-DryRun`, print the plan and stop before step 6 writes anything.
 
    The runner does not launch the game itself. It prints the command, which keeps the agent rule (Requirement 10.14) structural.
 
 Exit codes: 0 = ready (USER STEP printed), 1 = precondition failed, 2 = user step required.
 
-**Open item, verified in task 9.1:** this design assumes pyMHF loads a `Mod` subclass defined in a stub whose base class comes from another module, and that `pymhf run <folder>` loads every `.py` in that folder. `mod_loader._is_mod_predicate` checks `inspect.getmodule(obj) == module`, which a stub-defined subclass satisfies. `_mod_infos_from_file` parses without importing and must still find the subclass. If either assumption fails, the fallback is one probe per session through a generated single-file mod with inline metadata.
+**Open item, verified in task 9.1 (pyMHF 0.2.5, 2026-12-06):** the stub approach works, with one correction to the static-discovery assumption. `_mod_infos_from_file` returned `[]` for a generated stub `from base_mod import BaseProbe; class StubProbe(BaseProbe): pass` where `BaseProbe` subclasses `Mod`: `get_mod_infos` (`pymhf/core/importing.py`) only matches a class base whose name was imported directly as `Mod` from `pymhf` or `pymhf.core.mod_loader`, and it does not follow an imported subclass chain. That does not block loading. `load_mod_folder` (`pymhf/core/mod_loader.py`) uses `_mod_infos_from_file` only to skip disabled mods, and an empty result means the file is imported normally. After import, `_is_mod_predicate` found exactly `['StubProbe']`: `inspect.getmodule(StubProbe)` is the stub module, while the imported `BaseProbe` fails the same module check. `mod_manager.load_mod` registered the stub. `pymhf run <folder>` requires a `pymhf.toml` or `pyproject.toml` in the folder (CLI in `pymhf/__init__.py`). For a mod folder, `load_module` passes the folder basename as `plugin_name`, so `run_module` (`pymhf/main.py`) keeps the LIBRARY load type and `pymhf/injected.py` loads `mod_dir` from the merged config, canonicalized against the session folder. The session `mods` folder therefore needs a generated `pymhf.toml` with `[pymhf] mod_dir = "{CURR_DIR}"`; then `load_mod_folder` loads every `.py` directly in it (and, with `deep_search=True`, `.py` files in immediate subfolders). Without `mod_dir`, no mods load. No single-file fallback is needed; keep the per-probe stubs, and note that the `disabled_mods` skip cannot see them.
 
 ### 7. Dev_Tasks changes (`tools/dev.ps1`)
 

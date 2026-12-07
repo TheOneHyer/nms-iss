@@ -35,4 +35,10 @@ Run Rust tests with `./dev test`; `./dev check` runs them as part of the fast ch
 - Tests must not depend on the real game, real saves, or installed developer tools. Inject tool results and mock external lookups such as PyPI; keep test paths under temporary directories.
 - Preserve the safety guards in existing suites, including the checks that reject paths under the real saves folder.
 
-In-game and other manual checks are separate from the automated suites and always use a backed-up test save.
+## Python probe tests
+
+- The Probe_Test_Suite is the standard-library `unittest` suite for the Probe_Library under `probes/tests/`. Run it with `./dev test-probes`, which uses `probes/.venv/Scripts/python.exe -m unittest discover -s probes/tests -t probes -v`, passes its exit code through, and exits 4 with a message when the virtual environment is missing.
+- These tests need no game, saves, or `nmspy` import: they inject clocks, memory queries, and readers, and scan the probe sources for forbidden write and game-call APIs. Keep them that way.
+- `./dev ci` runs `./dev probe-env` when `probes/.venv` is missing, then runs `test-probes`.
+
+In-game and other manual checks are separate from the automated suites and always use a backed-up test save. Probe sessions are user-run checks on a backed-up Test_Save; the agent runs `probe-run` only with `-DryRun`.

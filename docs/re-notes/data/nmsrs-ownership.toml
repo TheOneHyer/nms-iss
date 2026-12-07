@@ -1,0 +1,1209 @@
+schema = 1
+nmsrs_commit = "9ebeada9bb78a0d370714909fef8481f113e3e80"
+
+# Hook entries are the `SigUse::Hook` rows in the pinned sigs tables. Each
+# detour owns the 16 bytes from its resolved signature.
+
+[[entry]]
+owner = "NMS.rs core"
+name = "UPDATE"
+function = "cGcApplication::Update"
+kind = "hook"
+pattern = "40 53 48 83 EC 20 E8 ? ? ? ? 48 89 05 ? ? ? ? E8 ? ? ? ? 80 3D"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/loader.rs:24"
+note = ""
+
+[[entry]]
+owner = "HideEmptyHover"
+name = "NMSPY_DoEmptySlotPopup"
+function = "DoEmptySlotPopup"
+kind = "hook"
+pattern = "4C 89 4C 24 ? 4C 89 44 24 ? 48 89 54 24 ? 48 89 4C 24 ? 55 53 56 57 41 55 41 56 41 57 48 8D AC 24"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/hide_empty_hover.rs:28"
+note = ""
+
+[[entry]]
+owner = "HideEmptyHover"
+name = "NMSPY_SetPopupBasics"
+function = "SetPopupBasics"
+kind = "hook"
+pattern = "48 89 5C 24 ? 48 89 74 24 ? 48 89 7C 24 ? 4C 89 44 24 ? 55 41 54 41 55 41 56 41 57 48 8D 6C 24 ? 48 81 EC ? ? ? ? 48 8B 85 ? ? ? ? 4D 8B E1 4C 8B FA 4C 8B E9 48 83 38 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/hide_empty_hover.rs:29"
+note = ""
+
+[[entry]]
+owner = "SphereSizedMining"
+name = "STROKE"
+function = "cGcTerrainEditorBeam::ApplyTerrainEditStroke"
+kind = "hook"
+pattern = "4C 89 44 24 ? 55 53 56 57 41 54 41 55 41 56 48 8D AC 24 ? ? ? ? 48 81 EC"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/sphere_sized_mining.rs:21"
+note = ""
+
+[[entry]]
+owner = "SphereSizedMining"
+name = "STROKE_AWARD"
+function = "Terrain edit resource award"
+kind = "hook"
+pattern = "40 55 53 56 57 48 8D AC 24 ? ? ? ? 48 81 EC ? ? ? ? 48 8B D9 48 8B F2 B9 0B 00 00 00 33 FF 48 8B C2 03 38 48 8D 40 04 48 83 E9 01 75 F4"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/sphere_sized_mining.rs:22"
+note = ""
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "SORT"
+function = "Inventory sort"
+kind = "hook"
+pattern = "48 8B C4 55 41 57 48 8D 68 A8 48 81 EC 48 01 00 00 48 89 58 10 48 89 70 18 8B F2"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:41"
+note = ""
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "NMSPY_DoInventorySlots"
+function = "cGcFrontendPageFunctions::DoInventorySlots"
+kind = "hook"
+pattern = "48 85 D2 0F 84 ? ? ? ? 48 8B C4 4C 89 48 ? 4C 89 40"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:42"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_Q"
+function = "Shop quantity"
+kind = "hook"
+pattern = "44 88 4C 24 20 4C 89 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 53 56 57 41 54 41 55 41 56 41 57"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:88"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_PAGE"
+function = "Shop page"
+kind = "hook"
+pattern = "48 89 5C 24 08 48 89 6C 24 10 4C 89 44 24 18 56 57 41 56 48 83 EC 40 65 48 8B 04 25 58 00 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:92"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_CONFIRM"
+function = "Shop confirm"
+kind = "hook"
+pattern = "48 89 6C 24 20 41 54 41 56 41 57 48 83 EC 40 80 B9 84 4C 01 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:97"
+note = ""
+
+[[entry]]
+owner = "QuickRecharge"
+name = "TRIGGER"
+function = "Quick menu trigger action"
+kind = "hook"
+pattern = "44 88 44 24 ? 48 89 4C 24 ? 55 53 56 57 41 54 41 57"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_recharge.rs:36"
+note = ""
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "TRANSFER"
+function = "Inventory transfer"
+kind = "hook"
+pattern = "48 89 5C 24 ? 48 89 74 24 ? 55 41 56 41 57 48 8B EC 48 81 EC ? ? ? ? 48 8B DA 4C 8B F9 49 8B D1 49 8B C8 49 8B F1 4D 8B F0 E8"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:68"
+note = ""
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "SORT"
+function = "Inventory sort"
+kind = "hook"
+pattern = "48 8B C4 55 41 57 48 8D 68 A8 48 81 EC 48 01 00 00 48 89 58 10 48 89 70 18 8B F2"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:69"
+note = ""
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "ADD"
+function = "cGcInventoryStore::Add"
+kind = "hook"
+pattern = "48 89 5C 24 ? 48 89 74 24 ? 55 57 41 56 48 8D 6C 24 ? 48 81 EC ? ? ? ? 41 0F 10 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:70"
+note = ""
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "TAKE"
+function = "Inventory take"
+kind = "hook"
+pattern = "48 83 EC 48 44 8B D2 41 BB FF FF FF FF 41 83 EA 04 74"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:71"
+note = ""
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "AWARD_UNITS"
+function = "Award units"
+kind = "hook"
+pattern = "48 89 5C 24 ? 57 48 83 EC ? 44 8B 81 ? ? ? ? 48 8B D9 66 0F 6F 05 ? ? ? ? 41 8B C0 F7 D0 48 C7 44 24 ? ? ? ? ? 3B D0 8B FA F3 0F 7F 44 24 ? 0F 42 C2 45 33 C9 44 03 C0 48 8D 54 24 ? 44 89 81 ? ? ? ? 48 8B 0D ? ? ? ? 48 81 C1 ? ? ? ? E8 ? ? ? ? 85 FF 7E ? 48 8B 0D"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:72"
+note = ""
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "AWARD_NANITES"
+function = "Award nanites"
+kind = "hook"
+pattern = "48 89 5C 24 ? 57 48 83 EC ? 44 8B 81 ? ? ? ? 48 8B D9 66 0F 6F 05 ? ? ? ? 41 8B C0 F7 D0 48 C7 44 24 ? ? ? ? ? 3B D0 8B FA F3 0F 7F 44 24 ? 0F 42 C2 45 33 C9 44 03 C0 48 8D 54 24 ? 44 89 81 ? ? ? ? 48 8B 0D ? ? ? ? 48 81 C1 ? ? ? ? E8 ? ? ? ? 85 FF 7E ? 4C 8B 15"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:73"
+note = ""
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "SELL_DEMAND"
+function = "Sell demand"
+kind = "hook"
+pattern = "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 50 80 3D"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:74"
+note = ""
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "NMSPY_DoInventorySlots"
+function = "cGcFrontendPageFunctions::DoInventorySlots"
+kind = "hook"
+pattern = "48 85 D2 0F 84 ? ? ? ? 48 8B C4 4C 89 48 ? 4C 89 40"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:89"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "CHOICES"
+function = "Craft recipe choices"
+kind = "hook"
+pattern = "89 54 24 10 48 89 4C 24 08 55 53 56 57 41 57 48 8B EC 48 81 EC 80 00 00 00 49 8B 40 08 49 8D 70 08 49 8B D8 41 0F B6 F9"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:121"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "BUILD_AFFORD"
+function = "Craft build affordability"
+kind = "hook"
+pattern = "48 8B C4 55 56 48 8D A8 D8 FA FF FF 48 81 EC 18 06 00 00 48 89 58 08 41 B9 04 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:122"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "BUILD_PAY"
+function = "Craft build payment"
+kind = "hook"
+pattern = "48 8B C4 89 50 10 55 57 41 57 48 8D A8 C8 FA FF FF 48 81 EC 20 06 00 00 48 89 58 08 41 B9 04 00 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:123"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "COUNT"
+function = "Craft item count"
+kind = "hook"
+pattern = "40 53 48 83 EC 50 4C 8B 4A 08 4C 8D 91 00 09 00 00 8B 42 04 0F 57 C0 49 8B D8 0F 11"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:124"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "REMOVE"
+function = "Craft item removal"
+kind = "hook"
+pattern = "4C 8B DC 49 89 6B 10 49 89 73 18 49 89 7B 20 41 54 41 56 41 57 48 81 EC B0 00 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:125"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "CHARGE"
+function = "Craft charge"
+kind = "hook"
+pattern = "48 8B C4 48 89 50 10 48 89 48 08 55 48 8D A8 B8 F8 FF FF 48 81 EC 40 08 00 00 48 89 58 F0 48 89 70 E8 4C 89 60 D8 4C 8B E2 4C 89 68 D0 4C 8B E9"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:126"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "SOURCES"
+function = "Craft inventory sources"
+kind = "hook"
+pattern = "40 55 57 41 54 41 55 41 57 48 81 EC B0 00 00 00 4D 8B F8 48 C7 02 00 00 00 00 48 8B FA 48 C7 42 08 00 00 00 00 48 8B E9 E8"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:127"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "POPUP"
+function = "Item popup"
+kind = "hook"
+pattern = "48 8B C4 48 89 50 10 48 89 48 08 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 38 FD FF FF 48 81 EC 88 03 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:130"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "SLOTS"
+function = "Inventory slots"
+kind = "hook"
+pattern = "4C 89 4C 24 20 44 89 44 24 18 48 89 54 24 10 48 89 4C 24 08 55 48 8D AC 24 10 EF FF FF B8 F0 11 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:131"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "COOK_ITEM"
+function = "Cook item"
+kind = "hook"
+pattern = "48 83 EC 28 8B 41 24 48 8B D1 85 C0 75 21 48 8B 0D ? ? ? ? 48 83 C1 60 E8 ? ? ? ? 48 85 C0 74 32 0F B6 80 94 01 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:138"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "QUICK_ROW"
+function = "Quick transfer row"
+kind = "hook"
+pattern = "48 89 5C 24 08 57 48 81 EC B0 00 00 00 48 8B 79 08 48 8B D9 8B 49 04 4C 8B CA 3B 0B 73 32"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:139"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "QUICK_DEST"
+function = "Quick transfer destination"
+kind = "hook"
+pattern = "48 89 5C 24 08 57 48 81 EC B0 00 00 00 48 8B 79 08 48 8B D9 8B 49 04 4C 8B CA 3B 0B 73 2A 41 8B 01 0F 57 C0 48 6B D1 70 41 0F B6 08 48 03 D7 89 02 88 4A 08 C6 42 30 00 0F 11 42 10 0F 11 42 20 FF 43 04 E9 A5 00 00 00 48 8D 05 ? ? ? ? 4C 89 84 24 80 00 00 00 48 89 44 24 70 44 8D 41 01 48 8D 44 24 70 4C 89 4C 24 78 48 89 84 24 A8 00 00 00 48 8D 15 ? ? ? ? 33 C0 4C 8B CF 48 89 44 24 68 48 89 7C 24 60 C7 44 24 58 FF FF FF FF 48 C7 44 24 50 08 00 00 00 48 C7 44 24 48 70 00 00 00 48 89 44 24 40 48 89 44 24 38 48 8D 44 24 70 48 C7 44 24 30 01 00 00 00 48 89 44 24 28 48 89 4C 24 20 48 8B CB E8 ? ? ? ? 48 8B 8C 24 A8 00 00 00 48 8B F8 48 85 C9 74 11 48 8D 44 24 70 48 3B C8 48 8B 01 0F 95 C2 FF 50 20 8B 43 04 FF C8 48 89 7B 08 48 8B 9C 24 C0 00 00 00 48 6B C0 70 48 03 C7 48 81 C4 B0 00 00 00 5F C3 CC CC 48 89 5C 24 08 57 48 81 EC B0 00 00 00 48 8B 79 08 48 8B D9 8B 49 04 4C 8B CA 3B 0B 73 31"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:142"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "QUICK_FREE"
+function = "Quick transfer free slot"
+kind = "hook"
+pattern = "48 89 5C 24 18 48 89 74 24 20 55 57 41 54 41 55 41 56 48 8D 6C 24 C9 48 81 EC C0 00 00 00 44 8B 01 45 33 E4 4C 8B EA"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:143"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "QUICK_PICK"
+function = "Quick transfer picker"
+kind = "hook"
+pattern = "48 89 5C 24 18 48 89 74 24 20 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 48 8B DA 4C 8B F9 49 8B D1 49 8B C8 49 8B F1"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:144"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "OBJECT_CHESTS"
+function = "Object chests"
+kind = "hook"
+pattern = "4C 8B DC 49 89 4B 08 53 57 48 81 EC C8 00 00 00 0F B7 0A B8 FF FF 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:145"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "QUICK_BUTTON"
+function = "Quick transfer button"
+kind = "hook"
+pattern = "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 44 88 48 20 57 41 54 41 55 41 56 41 57 48 81 EC 40 01 00 00 0F 29 70 C8 48 8B F9 0F 29 78 B8 48 8B EA"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:146"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "UPD"
+function = "UpdatePulseDrive"
+kind = "hook"
+pattern = "F3 0F 11 4C 24 10 55 53 56 41 54 41 55 48 8D AC 24 B0 A5 FF FF"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:155"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "FIND"
+function = "FindPulseDest / FindPulseDestAfter"
+kind = "hook"
+pattern = "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 B0 48 81 EC 50 01 00 00 8B 9D B0 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:156"
+note = ""
+
+[[entry]]
+owner = "InGameMenu"
+name = "FINALIZE_PAGE"
+function = "cGcFrontendPageOptions::FinalizePage"
+kind = "hook"
+pattern = "48 89 5C 24 10 48 89 6C 24 18 56 57 41 55 41 56 41 57 48 83 EC 40 48 8B 81 B8 27 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/ingame_options.rs:94"
+note = ""
+
+[[entry]]
+owner = "InGameMenu"
+name = "END_PAGE"
+function = "cGcFrontendPageOptions::EndPage"
+kind = "hook"
+pattern = "48 8B C4 55 57 48 8D 68 A1 48 81 EC A8 00 00 00 83 79 08 01"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/ingame_options.rs:95"
+note = ""
+
+[[entry]]
+owner = "InGameMenu"
+name = "PAGE_TITLE"
+function = "Options page title"
+kind = "hook"
+pattern = "40 53 48 83 EC 40 66 0F 6F 0D ? ? ? ? 48 BB 69 2D 38 EB 08 EA DF 9D"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/ingame_options.rs:96"
+note = ""
+
+[[entry]]
+owner = "InGameMenu"
+name = "GAME_SWITCHER"
+function = "cGcFrontendPageOptions::DoGameSwitcher"
+kind = "hook"
+pattern = "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 ? ? ? ? 48 81 EC ? ? ? ? 48 8B 99 78 44 01 00 48 8D 55 ? 66 0F 6F 05"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/ingame_options.rs:97"
+note = ""
+
+[[entry]]
+owner = "InGameMenu"
+name = "TEXT_UPDATE"
+function = "cGcFrontendTextInput::Update"
+kind = "hook"
+pattern = "48 8B C4 55 57 48 8D A8 38 FE FF FF 48 81 EC B8 02 00 00 83 B9 70 06 00 00 01"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/ingame_options.rs:103"
+note = ""
+
+[[entry]]
+owner = "InGameMenu"
+name = "OPTIONS_BACK"
+function = "Options page back"
+kind = "hook"
+pattern = "48 89 5C 24 08 57 48 83 EC 20 48 8B 1D ? ? ? ? 0F B6 F9 8B 83 78 BF 89 00 85 C0 74 0E"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/ingame_options.rs:104"
+note = ""
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "UPDATE_PANEL_UI"
+function = "cGcGalaxyMapUI::SolarInfoPanel::UpdatePanelUI"
+kind = "hook"
+pattern = "48 89 4C 24 ? 55 53 41 55 41 56 48 8D AC 24 ? ? ? ? B8 18 10 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:62"
+note = ""
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "APPLY_COLOURS"
+function = "ApplyFilterColours"
+kind = "hook"
+pattern = "48 89 54 24 ? 55 53 57 41 54 48 8D AC 24 ? ? ? ? 48 81 EC 48 07 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:63"
+note = ""
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "FILTER_GATE"
+function = "HasFilterScanner"
+kind = "hook"
+pattern = "48 89 4C 24 ? 53 55 56 57 41 56 48 83 EC ? 48 8B 0D ? ? ? ? BE 04 00 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:64"
+note = ""
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "FILTER_POLL"
+function = "Galaxy map filter poll"
+kind = "hook"
+pattern = "48 8B C4 55 48 81 EC 40 04 00 00 48 89 58 08 48 8B E9 48 89 70 10 BA C1 00 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:65"
+note = ""
+
+[[entry]]
+owner = "PickerTweaks"
+name = "PREDICATE"
+function = "Picker card predicate"
+kind = "hook"
+pattern = "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 50 49 8B F9 49 8B F0 48 8B DA 4C 8B D1 4D 85 C0 75 ?"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/picker_tweaks.rs:155"
+note = ""
+
+[[entry]]
+owner = "PickerTweaks"
+name = "HELD_TICK"
+function = "Held-stack input tick"
+kind = "hook"
+pattern = "48 8B C4 55 48 81 EC B0 00 00 00 80 B9 F8 96 01 00 00 48 8B E9"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/picker_tweaks.rs:156"
+note = ""
+
+[[entry]]
+owner = "PickerTweaks"
+name = "REFINER_PAGE"
+function = "Refiner page"
+kind = "hook"
+pattern = "48 89 54 24 10 48 89 4C 24 08 55 53 41 55 41 57 48 8D AC 24 78 FC FF FF"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/picker_tweaks.rs:157"
+note = ""
+
+[[entry]]
+owner = "RefinerGuard"
+name = "REMOVE_PART"
+function = "RemovePart"
+kind = "hook"
+pattern = "48 89 5C 24 10 44 89 44 24 18 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 ? 48 81 EC ? ? ? ? 44 0F 29 9C 24 ? ? ? ? 8B DA 48 8B F1 45 33 FF E8"
+rule = { kind = "direct", offset = 0 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/refiner_guard.rs:99"
+note = ""
+
+# `CodePatch` entries use the declaration's `at` offset and `new` length.
+
+[[entry]]
+owner = "NMS.rs core"
+name = "MOD_WARNING"
+function = "Hide mod warning"
+kind = "patch"
+pattern = "E8 ? ? ? ? 48 8B C8 E8 ? ? ? ? E9 ? ? ? ? E8 ? ? ? ? 48 8D 97 ? ? ? ? 48 8D 48 18"
+rule = { kind = "direct", offset = 5 }
+len = 4
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/loader.rs:13"
+note = "CodePatch `new` is 4 bytes: xor eax,eax; jmp +4."
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "REFINER_TAB"
+function = "Refiner: storage tabs"
+kind = "patch"
+pattern = "8B 90 88 44 01 00 83 FA 35 74 ? 8D 42 C6 83 F8 02 76 ? 8D 42 B2 83 F8 01 76 ?"
+rule = { kind = "direct", offset = 11 }
+len = 6
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:73"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "COOKER_TAB_PATCH"
+function = "Cooker Processed tab"
+kind = "patch"
+pattern = "83 7B 24 02 0F 85 ? ? ? ? 48 8B 0D ? ? ? ? 48 8B D3 48 83 C1 60 E8 ? ? ? ? 48 85 C0 0F 84 ? ? ? ? F3 0F 10 88 A0 01 00 00"
+rule = { kind = "direct", offset = 6 }
+len = 4
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:81"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "COOKER_FILTER_PATCH"
+function = "Cooker filter"
+kind = "patch"
+pattern = "8B 83 1C 0B 00 00 85 C0 75 0C C7 45 68 04"
+rule = { kind = "direct", offset = 0 }
+len = 6
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:91"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "COOKER_STRIP_PATCH"
+function = "Cooker inventory tabs"
+kind = "patch"
+pattern = "80 7C 24 70 00 0F 84 83 00 00 00 48 8B 8D D0 02 00 00"
+rule = { kind = "direct", offset = 5 }
+len = 6
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:99"
+note = ""
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "ORDER_PATCH"
+function = "All tab order"
+kind = "patch"
+pattern = "4C 8B 46 08 41 B3 01 8B 56 04"
+rule = { kind = "direct", offset = 4 }
+len = 3
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:107"
+note = ""
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "POLL_PREV"
+function = "Galaxy map: Previous Filter wraps over 32 entries"
+kind = "patch"
+pattern = "41 8D 76 03 8B DE 81 E3 03 00 00 80 7D 07 FF CB 83 CB FC FF C3 8B D3 E8"
+rule = { kind = "direct", offset = 3 }
+len = 16
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:30"
+note = ""
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "POLL_PREV_TRIES"
+function = "Galaxy map: Previous Filter tries 32 entries"
+kind = "patch"
+pattern = "FF C7 FF CE 83 FF 04 7C ? EB"
+rule = { kind = "direct", offset = 6 }
+len = 1
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:37"
+note = ""
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "POLL_NEXT"
+function = "Galaxy map: Next Filter wraps over 32 entries"
+kind = "patch"
+pattern = "42 8D 1C 37 81 E3 03 00 00 80 7D 07 FF CB 83 CB FC FF C3 8B D3 E8"
+rule = { kind = "direct", offset = 6 }
+len = 11
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:44"
+note = ""
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "POLL_NEXT_TRIES"
+function = "Galaxy map: Next Filter tries 32 entries"
+kind = "patch"
+pattern = "FF C7 83 FF 04 7C ? EB 03 44 8B F3"
+rule = { kind = "direct", offset = 4 }
+len = 1
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:51"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_ATMO_TOAST"
+function = "Pulse in atmosphere (toast)"
+kind = "patch"
+pattern = "85 FF 0F 84 58 03 00 00 45 84 FF 0F 84 42 03 00 00 83 FF 07 0F 8D 39 03 00 00 48 8B C7"
+rule = { kind = "direct", offset = 8 }
+len = 9
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:36"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_GATE"
+function = "Pulse in atmosphere (charge gate)"
+kind = "patch"
+pattern = "45 84 FF 0F 84 FB 00 00 00 44 39 B6 9C 00 00 00 0F 85 EE 00 00 00"
+rule = { kind = "direct", offset = 16 }
+len = 6
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:45"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_OBS"
+function = "Pulse in atmosphere (path obstruct)"
+kind = "patch"
+pattern = "48 8B D7 48 8B CE 0F 11 4F 30 E8 E3 03 00 00 84 C0 75 38 66 0F 6F 05 E7 A9 38 03 48 8D 95 80 1A 00 00 44 89 A6 A8 00 00 00"
+rule = { kind = "direct", offset = 10 }
+len = 9
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:53"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_CHARGE_OBS"
+function = "Pulse in atmosphere (charge obstruct)"
+kind = "patch"
+pattern = "48 8B CE E8 ? ? ? ? 84 C0 0F 85 ? ? ? ? 49 8B BE 58 62 00 00 E8"
+rule = { kind = "direct", offset = 3 }
+len = 13
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:61"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_CRASH"
+function = "Pulse in atmosphere (planet crash)"
+kind = "patch"
+pattern = "C6 86 F0 00 00 00 00 0F 84 7A 02 00 00 80 BD 80 5A 00 00 00 0F 84 6D 02 00 00"
+rule = { kind = "direct", offset = 7 }
+len = 19
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:71"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_GEO"
+function = "Pulse in atmosphere (terrain crash)"
+kind = "patch"
+pattern = "83 E0 07 3C 07 0F 84 31 01 00 00 41 0F 28 C4 41 0F 28 CC 0F 57 C3 0F 5C D0 0F 55 CA 0F C2 CC 02 0F 50 C1 83 E0 07 3C 07 0F 84 0E 01 00 00"
+rule = { kind = "direct", offset = 5 }
+len = 41
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:85"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_DEST"
+function = "Pulse in atmosphere (end audio)"
+kind = "patch"
+pattern = "4C 8B 86 90 00 00 00 33 FF 4D 85 C0 74 41"
+rule = { kind = "direct", offset = 12 }
+len = 2
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:101"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_ORBIT"
+function = "Pulse in atmosphere (orbit abort)"
+kind = "patch"
+pattern = "85 C0 0F 84 31 06 00 00 F3 0F 10 55"
+rule = { kind = "direct", offset = 0 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:109"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_SURFACE"
+function = "Pulse in atmosphere (sphere stop)"
+kind = "patch"
+pattern = "41 0F 2F C8 0F 86 ? ? ? ? F3 0F 58 25 ? ? ? ? 0F 59 DB"
+rule = { kind = "direct", offset = 10 }
+len = 2
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:117"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_FLAG"
+function = "Pulse in atmosphere (flag consumer)"
+kind = "patch"
+pattern = "80 7C 24 70 00 44 0F 28 AC 24 B0 5A 00 00 75 0D 83 BD 20 03 00 00 FF 0F 85 05 18 00 00"
+rule = { kind = "direct", offset = 14 }
+len = 2
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:126"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_PROX"
+function = "Pulse in atmosphere (prox abort)"
+kind = "patch"
+pattern = "84 C0 75 05 0F 2F C8 76 19 C6 44 24 70 01 C6 86 74 01 00 00 00"
+rule = { kind = "direct", offset = 2 }
+len = 2
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:134"
+note = ""
+
+[[entry]]
+owner = "PulseTweaks"
+name = "PATCH_NAME"
+function = "Pulse in atmosphere (name abort)"
+kind = "patch"
+pattern = "84 ? 74 08 84 D2 75 04 84 C9 74 05 C6 44 24 70 01"
+rule = { kind = "direct", offset = 4 }
+len = 4
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/pulse_tweaks.rs:142"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_INV_STORE_0"
+function = "Shop inv store 0"
+kind = "patch"
+pattern = "49 8D 8E D8 43 01 00 E8 ? ? ? ? 41 C7 47 0C 00 00 00 00"
+rule = { kind = "direct", offset = 12 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:42"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_INV_STORE_1"
+function = "Shop inv store 1"
+kind = "patch"
+pattern = "49 8D 8E D8 43 01 00 E8 ? ? ? ? 41 C7 47 0C 04 00 00 00"
+rule = { kind = "direct", offset = 12 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:49"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_INV_STORE_2"
+function = "Shop inv store 2"
+kind = "patch"
+pattern = "49 8D 8E D8 43 01 00 E8 ? ? ? ? 41 C7 47 0C 07 00 00 00"
+rule = { kind = "direct", offset = 12 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:56"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_INV_STORE_3"
+function = "Shop inv store 3"
+kind = "patch"
+pattern = "48 81 C1 D8 43 01 00 E8 ? ? ? ? 48 8B 45 88 C7 40 0C 00 00 00 00"
+rule = { kind = "direct", offset = 16 }
+len = 7
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:63"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_INV_STORE_4"
+function = "Shop inv store 4"
+kind = "patch"
+pattern = "48 81 C1 D8 43 01 00 E8 ? ? ? ? 48 8B 45 88 C7 40 0C 04 00 00 00"
+rule = { kind = "direct", offset = 16 }
+len = 7
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:70"
+note = ""
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_INV_STORE_5"
+function = "Shop inv store 5"
+kind = "patch"
+pattern = "48 81 C1 D8 43 01 00 E8 ? ? ? ? 48 8B 45 88 C7 40 0C 07 00 00 00"
+rule = { kind = "direct", offset = 16 }
+len = 7
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:77"
+note = ""
+
+# Runtime patch heads documented by `Locate` signatures and sigs comments.
+# Their `rule.offset` and `len` describe the bytes rewritten at the head.
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "QUICK_TEXT"
+function = "Quick Transfer container names"
+kind = "patch"
+pattern = "48 63 0C 38 48 8B C1 C7 85 C4 01 00 00 3B 00 00 00 48 C1 E0 05 C7 85 C8 01 00 00 3E 00 00 00 0F 10 44 05 40 0F 10 4C 05 50 8B 84 8D A0 01 00 00"
+rule = { kind = "direct", offset = 31 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:141"
+note = "Runtime E9 jump to QUICK_CAVE at QUICK_TEXT_AT = 0x1F, applied by reference/NMS.rs/rust/crates/nms-mods/src/craft_from_storage/patches.rs."
+
+[[entry]]
+owner = "CraftFromStorage"
+name = "QUICK_FREIGHTER"
+function = "Quick Transfer freighter storage row"
+kind = "patch"
+pattern = "39 75 B4 0F 84 FD 00 00 00"
+rule = { kind = "direct", offset = 9 }
+len = 32
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:140"
+note = "Runtime cave call/jump rewrite at QUICK_FREIGHTER_AT = 9; QUICK_FREIGHTER_OLD is 32 bytes. Applied by reference/NMS.rs/rust/crates/nms-mods/src/craft_from_storage/patches.rs."
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "AWARD_UNITS_PATCH"
+function = "Award units voice call"
+kind = "patch"
+pattern = "48 89 5C 24 ? 57 48 83 EC ? 44 8B 81 ? ? ? ? 48 8B D9 66 0F 6F 05 ? ? ? ? 41 8B C0 F7 D0 48 C7 44 24 ? ? ? ? ? 3B D0 8B FA F3 0F 7F 44 24 ? 0F 42 C2 45 33 C9 44 03 C0 48 8D 54 24 ? 44 89 81 ? ? ? ? 48 8B 0D ? ? ? ? 48 81 C1 ? ? ? ? E8 ? ? ? ? 85 FF 7E ? 48 8B 0D"
+rule = { kind = "direct", offset = 87 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:72"
+note = "Runtime 5-byte E8 call NOP at AWARD_TOAST_AT = 0x57; applied by reference/NMS.rs/rust/crates/nms-mods/src/quick_transfer_all/game.rs and lock_shop.rs."
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "AWARD_NANITES_PATCH"
+function = "Award nanites voice call"
+kind = "patch"
+pattern = "48 89 5C 24 ? 57 48 83 EC ? 44 8B 81 ? ? ? ? 48 8B D9 66 0F 6F 05 ? ? ? ? 41 8B C0 F7 D0 48 C7 44 24 ? ? ? ? ? 3B D0 8B FA F3 0F 7F 44 24 ? 0F 42 C2 45 33 C9 44 03 C0 48 8D 54 24 ? 44 89 81 ? ? ? ? 48 8B 0D ? ? ? ? 48 81 C1 ? ? ? ? E8 ? ? ? ? 85 FF 7E ? 4C 8B 15"
+rule = { kind = "direct", offset = 87 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:73"
+note = "Runtime 5-byte E8 call NOP at AWARD_TOAST_AT = 0x57; applied by reference/NMS.rs/rust/crates/nms-mods/src/quick_transfer_all/game.rs and lock_shop.rs."
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "DEPOSIT_PATCH"
+function = "Deposit button pass"
+kind = "patch"
+pattern = "48 C7 45 90 FF FF FF FF 48 C7 45 88 FF FF FF FF 4D 85 FF 74 24 41 B1 01"
+rule = { kind = "direct", offset = 0 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:80"
+note = "Runtime E9 jump plus three NOPs over DEPOSIT_PATCH_BYTES (8 bytes), applied by reference/NMS.rs/rust/crates/nms-mods/src/quick_transfer_all/caves.rs."
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "FILTER"
+function = "Inventory lock dim"
+kind = "patch"
+pattern = "41 8B 44 24 24 32 DB 44 8B B7 ? ? ? ? 85 C0 75 11 41 83 FE 01 0F 86 E3 00 00 00 B3 01 E9 DC 00 00 00 83 F8 01 75 11 45 85 F6 0F 84 CE 00 00 00 0F B6 D8 E9 C6 00 00 00 83 F8 02 0F 85 BD 00 00 00 48 8B 0D ? ? ? ? 49 8B D4 48 83 C1 60 E8 ? ? ? ? 41 83 FE 01 75 09 41 0F B6 DE E9 9B 00 00 00 48 85 C0 74 6E 41 83 FE 02 75 25 81 B8 94 01 00 00 A0 86 01 00 0F 8D 80 00 00 00 38 98 F4 02 00 00 75 78 44 39 B0 E8 01 00 00 74 6F B3 01 EB 6B 41 83 FE 03 75 3D 48 83 B8 10 01 00 00 00 75 2F 48 83 B8 18 01 00 00 00 75 25 83 B8 E8 01 00 00 01 74 48 48 8B 0D ? ? ? ? 48 8D 90 50 01 00 00 48 83 C1 60 E8 ? ? ? ?"
+rule = { kind = "direct", offset = 0 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:81"
+note = "Lock dim steals FILTER_STEAL (5 bytes) at match start and jumps to a runtime cave; applied by reference/NMS.rs/rust/crates/nms-mods/src/quick_transfer_all/caves.rs."
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "NOTIFY_PATCH"
+function = "Sort click notice"
+kind = "patch"
+pattern = "44 8B 7C 24 74 4C 8B A5 98 04 00 00"
+rule = { kind = "direct", offset = 0 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:82"
+note = "Runtime E9 jump over NOTIFY_PATCH_BYTES (5 bytes) to a cave; applied by reference/NMS.rs/rust/crates/nms-mods/src/quick_transfer_all/notify.rs."
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "SELL_TOAST_PATCH"
+function = "Sell toast voice call"
+kind = "patch"
+pattern = "45 33 C9 4C 89 6C 24 20 45 8B C4 48 8D 95 A0 03 00 00 48 8D 8B E8 6A 30 00 E8"
+rule = { kind = "direct", offset = 25 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:85"
+note = "Runtime 5-byte E8 call NOP at SELL_TOAST_AT = 25; applied by reference/NMS.rs/rust/crates/nms-mods/src/quick_transfer_all/game.rs and lock_shop.rs."
+
+[[entry]]
+owner = "QuickTransferAll"
+name = "SELL_VOICE_PATCH"
+function = "Sell voice call"
+kind = "patch"
+pattern = "48 8D 54 24 70 66 0F 7F 44 24 70 48 8B CF E8"
+rule = { kind = "direct", offset = 14 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:86"
+note = "Runtime 5-byte E8 call NOP at SELL_VOICE_AT = 14; applied by reference/NMS.rs/rust/crates/nms-mods/src/quick_transfer_all/game.rs and lock_shop.rs."
+
+[[entry]]
+owner = "BiggerItemGrids"
+name = "NEXT_PAGE"
+function = "Slot filler next page"
+kind = "patch"
+pattern = "C1 E1 03 83 C0 08 3B C8 0F 4C C1"
+rule = { kind = "direct", offset = 0 }
+len = 6
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/bigger_item_grids.rs:17"
+note = "Runtime-only next_new replaces the first 6 bytes with imul ecx,ecx,step; add eax,step. Applied by reference/NMS.rs/rust/crates/nms-mods/src/bigger_item_grids/sigscan.rs plan_slot_filler."
+
+[[entry]]
+owner = "BiggerItemGrids"
+name = "PREV_PAGE"
+function = "Slot filler previous page"
+kind = "patch"
+pattern = ""
+rule = { kind = "direct", offset = 0 }
+len = 3
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/bigger_item_grids.rs:10"
+note = "Runtime 3-byte immediate patch; PREV_PAGE is deliberately not in the sigs table because it is not globally unique and is found only inside the slot filler. Applied by reference/NMS.rs/rust/crates/nms-mods/src/bigger_item_grids/sigscan.rs plan_slot_filler."
+
+[[entry]]
+owner = "BiggerItemGrids"
+name = "SCALE_REDIRECT_SLOT_FILLER"
+function = "Slot filler page-scale load"
+kind = "patch"
+pattern = ""
+rule = { kind = "direct", offset = 0 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/bigger_item_grids.rs:12"
+note = "Runtime 8-byte RIP-relative 0.125 float-load redirect to a post-function cave; found by scanning the slot-filler body, with no fixed signature. Applied by reference/NMS.rs/rust/crates/nms-mods/src/bigger_item_grids/sigscan.rs plan_slot_filler, rip_scale_reads, and redirect_rip_float."
+
+[[entry]]
+owner = "BiggerItemGrids"
+name = "SCALE_REDIRECT_TRANSFER_DOTS"
+function = "Transfer Items page dots"
+kind = "patch"
+pattern = ""
+rule = { kind = "direct", offset = 0 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/bigger_item_grids.rs:12"
+note = "Runtime 8-byte RIP-relative page-scale redirect found through the TRANSFER_RECEIVE_DESC anchor; no fixed signature. Applied by reference/NMS.rs/rust/crates/nms-mods/src/bigger_item_grids/sigscan.rs plan_scale_redirect and redirect_rip_float."
+
+[[entry]]
+owner = "BiggerItemGrids"
+name = "SCALE_REDIRECT_PRODUCT_DOTS"
+function = "Craft Product page dots"
+kind = "patch"
+pattern = ""
+rule = { kind = "direct", offset = 0 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/bigger_item_grids.rs:12"
+note = "Runtime 8-byte RIP-relative page-scale redirect found through the PRODUCTS_ALL anchor; no fixed signature. Applied by reference/NMS.rs/rust/crates/nms-mods/src/bigger_item_grids/sigscan.rs plan_scale_redirect and redirect_rip_float."
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "FILTER_DIM"
+function = "Extra filter dim test"
+kind = "patch"
+pattern = "41 8B 44 24 24 32 DB 44 8B B7 ? ? ? ? 85 C0 75 11 41 83 FE 01 0F 86 E3 00 00 00 B3 01 E9 DC 00 00 00 83 F8 01 75 11 45 85 F6 0F 84 CE 00 00 00 0F B6 D8 E9 C6 00 00 00 83 F8 02 0F 85 BD 00 00 00 48 8B 0D ? ? ? ? 49 8B D4 48 83 C1 60 E8 ? ? ? ? 41 83 FE 01 75 09 41 0F B6 DE E9 9B 00 00 00 48 85 C0 74 6E 41 83 FE 02 75 25 81 B8 94 01 00 00 A0 86 01 00 0F 8D 80 00 00 00 38 98 F4 02 00 00 75 78 44 39 B0 E8 01 00 00 74 6F B3 01 EB 6B 41 83 FE 03 75 3D 48 83 B8 10 01 00 00 00 75 2F 48 83 B8 18 01 00 00 00 75 25 83 B8 E8 01 00 00 01 74 48 48 8B 0D ? ? ? ? 48 8D 90 50 01 00 00 48 83 C1 60 E8 ? ? ? ?"
+rule = { kind = "direct", offset = 215 }
+len = 6
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:37"
+note = "Runtime cave jump at FILTER + DIM_AT (0xD7) over DIM_BYTES (6 bytes), also the Foods test; applied by reference/NMS.rs/rust/crates/nms-mods/src/smaller_inventory_slots/patches.rs install_dim_patch."
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "FILTER_CUSTOM"
+function = "Custom filter test"
+kind = "patch"
+pattern = "41 8B 44 24 24 32 DB 44 8B B7 ? ? ? ? 85 C0 75 11 41 83 FE 01 0F 86 E3 00 00 00 B3 01 E9 DC 00 00 00 83 F8 01 75 11 45 85 F6 0F 84 CE 00 00 00 0F B6 D8 E9 C6 00 00 00 83 F8 02 0F 85 BD 00 00 00 48 8B 0D ? ? ? ? 49 8B D4 48 83 C1 60 E8 ? ? ? ? 41 83 FE 01 75 09 41 0F B6 DE E9 9B 00 00 00 48 85 C0 74 6E 41 83 FE 02 75 25 81 B8 94 01 00 00 A0 86 01 00 0F 8D 80 00 00 00 38 98 F4 02 00 00 75 78 44 39 B0 E8 01 00 00 74 6F B3 01 EB 6B 41 83 FE 03 75 3D 48 83 B8 10 01 00 00 00 75 2F 48 83 B8 18 01 00 00 00 75 25 83 B8 E8 01 00 00 01 74 48 48 8B 0D ? ? ? ? 48 8D 90 50 01 00 00 48 83 C1 60 E8 ? ? ? ?"
+rule = { kind = "direct", offset = 14 }
+len = 8
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:37"
+note = "Runtime cave jump at FILTER + CUSTOM_AT (0x0E) over CUSTOM_BYTES (8 bytes); applied by reference/NMS.rs/rust/crates/nms-mods/src/smaller_inventory_slots/patches.rs install_custom_patch."
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "BUTTONS_TIPS"
+function = "Extra filter button tooltips"
+kind = "patch"
+pattern = "4C 8D 25 ? ? ? ? 66 0F 6F 35 ? ? ? ? 44 8B EB 48 89 5D 88 0F 57 C0 45 8D 45 01 48 8D 15 ? ? ? ? 48 8D 4D B0 0F 11 45 B0 E8 ? ? ? ? 49 8B BE ? ? ? ?"
+rule = { kind = "direct", offset = 3 }
+len = 4
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:38"
+note = "Runtime rel32 rewrite at BUTTONS + TIPS_AT (3), applied by reference/NMS.rs/rust/crates/nms-mods/src/smaller_inventory_slots/patches.rs install_button_patch."
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "BUTTONS_ICON_0"
+function = "Extra filter button icon 0"
+kind = "patch"
+pattern = "4C 8D 25 ? ? ? ? 66 0F 6F 35 ? ? ? ? 44 8B EB 48 89 5D 88 0F 57 C0 45 8D 45 01 48 8D 15 ? ? ? ? 48 8D 4D B0 0F 11 45 B0 E8 ? ? ? ? 49 8B BE ? ? ? ?"
+rule = { kind = "direct", offset = 852 }
+len = 7
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:38"
+note = "Runtime E9 jump plus two NOPs at BUTTONS + ICON_SITES[0] (0x354), applied by reference/NMS.rs/rust/crates/nms-mods/src/smaller_inventory_slots/patches.rs install_button_patch."
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "BUTTONS_ICON_1"
+function = "Extra filter button icon 1"
+kind = "patch"
+pattern = "4C 8D 25 ? ? ? ? 66 0F 6F 35 ? ? ? ? 44 8B EB 48 89 5D 88 0F 57 C0 45 8D 45 01 48 8D 15 ? ? ? ? 48 8D 4D B0 0F 11 45 B0 E8 ? ? ? ? 49 8B BE ? ? ? ?"
+rule = { kind = "direct", offset = 1050 }
+len = 7
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:38"
+note = "Runtime E9 jump plus two NOPs at BUTTONS + ICON_SITES[1] (0x41A), applied by reference/NMS.rs/rust/crates/nms-mods/src/smaller_inventory_slots/patches.rs install_button_patch."
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "BUTTONS_COUNT"
+function = "Extra filter button count"
+kind = "patch"
+pattern = "4C 8D 25 ? ? ? ? 66 0F 6F 35 ? ? ? ? 44 8B EB 48 89 5D 88 0F 57 C0 45 8D 45 01 48 8D 15 ? ? ? ? 48 8D 4D B0 0F 11 45 B0 E8 ? ? ? ? 49 8B BE ? ? ? ?"
+rule = { kind = "direct", offset = 1596 }
+len = 1
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:38"
+note = "Runtime immediate byte at BUTTONS + COUNT_AT (STEP_AT + 15 = 0x63C), applied by reference/NMS.rs/rust/crates/nms-mods/src/smaller_inventory_slots/patches.rs install_button_patch."
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "BUTTONS_SKIP"
+function = "Extra filter controller skip"
+kind = "patch"
+pattern = "4C 8D 25 ? ? ? ? 66 0F 6F 35 ? ? ? ? 44 8B EB 48 89 5D 88 0F 57 C0 45 8D 45 01 48 8D 15 ? ? ? ? 48 8D 4D B0 0F 11 45 B0 E8 ? ? ? ? 49 8B BE ? ? ? ?"
+rule = { kind = "direct", offset = 1114 }
+len = 28
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:38"
+note = "Runtime cave jump at BUTTONS + SKIP_AT (0x45A) over SKIP_BYTES (28 bytes); the function is present but currently dead-code guarded in patches.rs install_skip_patch."
+
+[[entry]]
+owner = "SmallerInventorySlots"
+name = "HIDE"
+function = "Extra filter hide"
+kind = "patch"
+pattern = "0F 57 C0 4C 8D 2D ? ? ? ? 0F 11 44 24 70 48 8B D3"
+rule = { kind = "direct", offset = 10 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/smaller_inventory_slots.rs:39"
+note = "Runtime E9 jump at HIDE + HIDE_AT (10), applied by reference/NMS.rs/rust/crates/nms-mods/src/smaller_inventory_slots/patches.rs install_hide_patch."
+
+[[entry]]
+owner = "TradeUITweaks"
+name = "SHOP_BUYFOR"
+function = "Shop buy-for call"
+kind = "patch"
+pattern = "41 B8 20 00 00 00 48 8D 95 40 01 00 00 41 8B CC E8 ? ? ? ? C6 85 50 0A 00 00 00"
+rule = { kind = "direct", offset = 16 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/trade_ui_tweaks.rs:90"
+note = "Runtime E8 cave call at SHOP_BUYFOR_AT = 16, applied by reference/NMS.rs/rust/crates/nms-mods/src/trade_ui_tweaks/patches.rs."
+
+[[entry]]
+owner = "ToolModeBinds"
+name = "FILTER_LOOP"
+function = "Quick Menu weapon row filter"
+kind = "patch"
+pattern = "48 8B 3D ? ? ? ? 8B C6 48 C1 E8 05 44 85 B4 87 A8 0E 00 00 0F 84 ? ? ? ? 48 8B 97 F8 02 00 00"
+rule = { kind = "direct", offset = 13 }
+len = 14
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/tool_mode_binds.rs:64"
+note = "Runtime E9 cave jump plus nine NOPs at FILTER_LOOP + FILTER_AT (13), applied by reference/NMS.rs/rust/crates/nms-mods/src/tool_mode_binds.rs."
+
+[[entry]]
+owner = "ToolModeBinds"
+name = "ACTION_SITE"
+function = "Quick Menu weapon action call"
+kind = "patch"
+pattern = "8B 56 50 48 8D 88 50 FC 25 00 E8 ? ? ? ? 48 8D 0D"
+rule = { kind = "direct", offset = 10 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/tool_mode_binds.rs:65"
+note = "Runtime E8 call retarget at ACTION_SITE + ACTION_CALL_AT (10), applied by reference/NMS.rs/rust/crates/nms-mods/src/tool_mode_binds.rs."
+
+[[entry]]
+owner = "PickerTweaks"
+name = "CRAFT_LIST_ADD_295"
+function = "Craft list technology add call"
+kind = "patch"
+pattern = "44 89 44 24 18 48 89 54 24 10 55 56 57 41 55 41 57 48 8D AC 24 10 FD FF FF 48 81 EC F0 03 00 00 33 C0 0F 57 C0 0F 11 44 24 68 4C 8B EA C7 44 24 68 49 4E 56 00"
+rule = { kind = "direct", offset = 661 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/picker_tweaks.rs:170"
+note = "Runtime E8 call retarget at CRAFT_LIST + CRAFT_ADD_SITES[0] (0x295), applied by reference/NMS.rs/rust/crates/nms-mods/src/picker_tweaks/craft.rs."
+
+[[entry]]
+owner = "PickerTweaks"
+name = "CRAFT_LIST_ADD_4BE"
+function = "Craft list technology add call"
+kind = "patch"
+pattern = "44 89 44 24 18 48 89 54 24 10 55 56 57 41 55 41 57 48 8D AC 24 10 FD FF FF 48 81 EC F0 03 00 00 33 C0 0F 57 C0 0F 11 44 24 68 4C 8B EA C7 44 24 68 49 4E 56 00"
+rule = { kind = "direct", offset = 1214 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/picker_tweaks.rs:170"
+note = "Runtime E8 call retarget at CRAFT_LIST + CRAFT_ADD_SITES[1] (0x4BE), applied by reference/NMS.rs/rust/crates/nms-mods/src/picker_tweaks/craft.rs."
+
+[[entry]]
+owner = "PickerTweaks"
+name = "CRAFT_LIST_ADD_7E9"
+function = "Craft list product add call"
+kind = "patch"
+pattern = "44 89 44 24 18 48 89 54 24 10 55 56 57 41 55 41 57 48 8D AC 24 10 FD FF FF 48 81 EC F0 03 00 00 33 C0 0F 57 C0 0F 11 44 24 68 4C 8B EA C7 44 24 68 49 4E 56 00"
+rule = { kind = "direct", offset = 2025 }
+len = 5
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/picker_tweaks.rs:170"
+note = "Runtime E8 call retarget at CRAFT_LIST + CRAFT_ADD_SITES[2] (0x7E9), applied by reference/NMS.rs/rust/crates/nms-mods/src/picker_tweaks/craft.rs."
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "LIST_IDS"
+function = "Galaxy map filter list ids"
+kind = "patch"
+pattern = "48 63 57 04 48 8D 35 ? ? ? ? 48 C1 E2 05 48 03 D6"
+rule = { kind = "direct", offset = 7 }
+len = 4
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:70"
+note = "Runtime disp32 rewrite at LIST_IDS + 7, applied by reference/NMS.rs/rust/crates/nms-mods/src/galaxy_map_filters.rs Layout::apply."
+
+[[entry]]
+owner = "GalaxyMapFilters"
+name = "LIST_BOUND"
+function = "Galaxy map filter list bound"
+kind = "patch"
+pattern = "FF C3 48 83 C6 20 83 FB ? 0F 8C ? ? ? ?"
+rule = { kind = "direct", offset = 8 }
+len = 1
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/galaxy_map_filters.rs:71"
+note = "Runtime imm8 rewrite at LIST_BOUND + 8, applied by reference/NMS.rs/rust/crates/nms-mods/src/galaxy_map_filters.rs Layout::apply."

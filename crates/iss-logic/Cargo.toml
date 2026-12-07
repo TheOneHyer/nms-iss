@@ -12,11 +12,14 @@ publish.workspace = true
 [dependencies]
 # PE parsing (export table, resources). Read-only; `object` is portable pure Rust.
 object = { workspace = true }
+# Pure, portable dependencies for catalogs, notes, session logs, and signatures.
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+memchr = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
 
 [lints]
 workspace = true

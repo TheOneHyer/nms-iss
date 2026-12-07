@@ -30,12 +30,17 @@ Run these from the repository root in WSL:
 
 | Command | Purpose |
 |---------|---------|
-| `./dev check` | Single fast-check entry point: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, then the `winhttp.dll` artifact scan. Stops at the first failure. |
+| `./dev check` | Single fast-check entry point: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, then the `winhttp.dll` artifact scan and `iss-tools re-lint`. Stops at the first failure. |
 | `./dev build` | Build the workspace with the development profile. |
 | `./dev build -Dist` | Build the workspace with the `dist` profile. |
 | `./dev test` | Run the Rust workspace tests. |
 | `./dev fmt` | Apply `cargo fmt --all`. |
 | `./dev deny` | Run `cargo deny check` for advisories, licenses, bans, and sources. |
-| `./dev ci` | Run `check`, release and `dist` builds, the artifact scan again, `deny`, and the PowerShell script tests. |
+| `./dev probe-run -Probes <names> [-AllowBuildMismatch] [-DryRun]` | Check probe-session preconditions, prepare the session directory, and print the `USER STEP` command. The agent runs it only with `-DryRun`. |
+| `./dev test-probes` | Run the Python Probe_Test_Suite in the probe virtual environment. |
+| `./dev sigscan` | Resolve the signature and NMS.rs ownership catalogs against the installed `NMS.exe` and write `.iss/sigscan.json`. |
+| `./dev re-lint` | Lint the RE notes against the conventions and question catalog; `./dev check` runs it after the other checks. |
+| `./dev probe-check <session-log>` | Validate a probe Session_Log and print its summary. |
+| `./dev ci` | Run `check`, release and `dist` builds, the artifact scan again, `deny`, the PowerShell script tests, and the Python probe tests. |
 
 `./dev check` is the one definition of the fast checks. The `fast-checks-after-task` hook and the `ci` task both invoke it; do not maintain a separate list of equivalent checks in hooks, CI, or documentation. The GitHub Actions workflow runs `tools/dev.ps1 ci` so local and CI verification share the same entry points.

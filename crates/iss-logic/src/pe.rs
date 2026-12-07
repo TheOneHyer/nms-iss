@@ -288,68 +288,115 @@ fn fixed_versions(value: &[u8]) -> Option<(String, String)> {
 }
 
 #[cfg(test)]
-mod tests {
-    //! Synthetic PE32+ images are built in memory only and never written to disk.
+pub(crate) mod test_fixtures {
+    //! Synthetic PE images built in memory only, shared by the `pe` and
+    //! `pe_image` unit tests. Nothing here writes to disk.
 
-    use super::*;
+    pub(crate) const SECTION_RVA: u32 = 0x1000;
+    pub(crate) const SECTION_ALIGNMENT: u32 = 0x1000;
+    pub(crate) const FILE_ALIGNMENT: u32 = 0x200;
+    pub(crate) const PE_OFFSET: usize = 0x40;
+    pub(crate) const DIR_EXPORT: usize = 0;
+    pub(crate) const DIR_RESOURCE: usize = 2;
+    pub(crate) const RT_RCDATA: u16 = 10;
 
-    const SECTION_RVA: u32 = 0x1000;
-    const FILE_ALIGNMENT: u32 = 0x200;
-    const PE_OFFSET: usize = 0x40;
-    const DIR_EXPORT: usize = 0;
-    const DIR_RESOURCE: usize = 2;
-    const RT_RCDATA: u16 = 10;
+    pub(crate) const IMAGE_SCN_CNT_CODE: u32 = 0x0000_0020;
+    pub(crate) const IMAGE_SCN_CNT_INITIALIZED_DATA: u32 = 0x0000_0040;
+    pub(crate) const IMAGE_SCN_MEM_EXECUTE: u32 = 0x2000_0000;
+    pub(crate) const IMAGE_SCN_MEM_READ: u32 = 0x4000_0000;
+    pub(crate) const IMAGE_SCN_MEM_WRITE: u32 = 0x8000_0000;
 
-    fn put_u16(buf: &mut [u8], at: usize, v: u16) {
+    pub(crate) fn put_u16(buf: &mut [u8], at: usize, v: u16) {
         buf[at..at + 2].copy_from_slice(&v.to_le_bytes());
     }
 
-    fn put_u32(buf: &mut [u8], at: usize, v: u32) {
+    pub(crate) fn put_u32(buf: &mut [u8], at: usize, v: u32) {
         buf[at..at + 4].copy_from_slice(&v.to_le_bytes());
     }
 
-    fn put_u64(buf: &mut [u8], at: usize, v: u64) {
+    pub(crate) fn put_u64(buf: &mut [u8], at: usize, v: u64) {
         buf[at..at + 8].copy_from_slice(&v.to_le_bytes());
     }
 
-    fn u32_of(v: usize) -> u32 {
+    pub(crate) fn u32_of(v: usize) -> u32 {
         u32::try_from(v).expect("fits in u32")
     }
 
-    fn u16_of(v: usize) -> u16 {
+    pub(crate) fn u16_of(v: usize) -> u16 {
         u16::try_from(v).expect("fits in u16")
     }
 
-    fn pad4(v: &mut Vec<u8>) {
+    pub(crate) fn pad4(v: &mut Vec<u8>) {
         while !v.len().is_multiple_of(4) {
             v.push(0);
         }
     }
 
-    /// Minimal PE32+ DLL with one section at `SECTION_RVA` holding `body`,
-    /// referenced by data directory `dir_index` with size `dir_size`.
-    fn build_pe64(section_name: [u8; 8], body: &[u8], dir_index: usize, dir_size: u32) -> Vec<u8> {
-        let virtual_size = u32_of(body.len());
-        let raw_size = virtual_size.div_ceil(FILE_ALIGNMENT) * FILE_ALIGNMENT;
-        let raw_ptr = FILE_ALIGNMENT;
-        let size_of_image = SECTION_RVA + virtual_size.div_ceil(0x1000) * 0x1000;
-        let mut buf = vec![0u8; (raw_ptr + raw_size) as usize];
+    pub(crate) fn align_up(value: u32, alignment: u32) -> u32 {
+        value.div_ceil(alignment) * alignment
+    }
+
+    /// One section in a synthetic image.
+    pub(crate) struct SectionSpec<'a> {
+        pub(crate) name: [u8; 8],
+        pub(crate) body: &'a [u8],
+        pub(crate) rva: u32,
+        pub(crate) virtual_size: u32,
+        pub(crate) characteristics: u32,
+    }
+
+    impl<'a> SectionSpec<'a> {
+        /// A section whose virtual size is the body length.
+        pub(crate) fn new(name: [u8; 8], body: &'a [u8], rva: u32, characteristics: u32) -> Self {
+            Self {
+                name,
+                body,
+                rva,
+                virtual_size: u32_of(body.len()),
+                characteristics,
+            }
+        }
+    }
+
+    /// Builds a PE32+ image with `sections` laid out after the headers.
+    ///
+    /// `size_of_image` is written verbatim so tests can exercise the
+    /// `SizeOfImage` boundary. Section raw data starts at `FILE_ALIGNMENT`
+    /// and each section is file-aligned.
+    pub(crate) fn build_pe64_image(sections: &[SectionSpec<'_>], size_of_image: u32) -> Vec<u8> {
+        let mut raw_ptrs = Vec::with_capacity(sections.len());
+        let mut raw_sizes = Vec::with_capacity(sections.len());
+        let mut next_raw = FILE_ALIGNMENT;
+        let mut total_raw = 0u32;
+        for section in sections {
+            let raw_size = align_up(u32_of(section.body.len()), FILE_ALIGNMENT);
+            raw_ptrs.push(next_raw);
+            raw_sizes.push(raw_size);
+            total_raw = total_raw.saturating_add(raw_size);
+            next_raw = next_raw.saturating_add(raw_size);
+        }
+        let mut buf = vec![0u8; next_raw as usize];
 
         buf[0..2].copy_from_slice(b"MZ");
         put_u32(&mut buf, 0x3C, u32_of(PE_OFFSET));
         buf[PE_OFFSET..PE_OFFSET + 4].copy_from_slice(b"PE\0\0");
         let coff = PE_OFFSET + 4;
         put_u16(&mut buf, coff, 0x8664);
-        put_u16(&mut buf, coff + 2, 1);
+        put_u16(&mut buf, coff + 2, u16_of(sections.len()));
         put_u16(&mut buf, coff + 16, 240);
         put_u16(&mut buf, coff + 18, 0x2022);
 
         let opt = coff + 20;
+        assert!(opt + 240 + 40 * sections.len() <= FILE_ALIGNMENT as usize);
         put_u16(&mut buf, opt, 0x20B);
-        put_u32(&mut buf, opt + 8, raw_size);
-        put_u32(&mut buf, opt + 20, SECTION_RVA);
+        put_u32(&mut buf, opt + 8, total_raw);
+        put_u32(
+            &mut buf,
+            opt + 20,
+            sections.first().map_or(SECTION_RVA, |s| s.rva),
+        );
         put_u64(&mut buf, opt + 24, 0x1_8000_0000);
-        put_u32(&mut buf, opt + 32, 0x1000);
+        put_u32(&mut buf, opt + 32, SECTION_ALIGNMENT);
         put_u32(&mut buf, opt + 36, FILE_ALIGNMENT);
         put_u16(&mut buf, opt + 40, 6);
         put_u16(&mut buf, opt + 48, 6);
@@ -362,10 +409,61 @@ mod tests {
         put_u64(&mut buf, opt + 88, 0x10_0000);
         put_u64(&mut buf, opt + 96, 0x1000);
         put_u32(&mut buf, opt + 108, 16);
-        put_u32(&mut buf, opt + 112 + 8 * dir_index, SECTION_RVA);
-        put_u32(&mut buf, opt + 116 + 8 * dir_index, dir_size);
 
-        let sh = opt + 240;
+        for (index, section) in sections.iter().enumerate() {
+            let sh = opt + 240 + 40 * index;
+            buf[sh..sh + 8].copy_from_slice(&section.name);
+            put_u32(&mut buf, sh + 8, section.virtual_size);
+            put_u32(&mut buf, sh + 12, section.rva);
+            put_u32(&mut buf, sh + 16, raw_sizes[index]);
+            put_u32(&mut buf, sh + 20, raw_ptrs[index]);
+            put_u32(&mut buf, sh + 36, section.characteristics);
+        }
+
+        for (index, section) in sections.iter().enumerate() {
+            let start = raw_ptrs[index] as usize;
+            buf[start..start + section.body.len()].copy_from_slice(section.body);
+        }
+        buf
+    }
+
+    /// Minimal PE32 (32-bit) image with one section, for rejection tests.
+    pub(crate) fn build_pe32(section_name: [u8; 8], body: &[u8]) -> Vec<u8> {
+        let virtual_size = u32_of(body.len());
+        let raw_size = align_up(virtual_size, FILE_ALIGNMENT);
+        let raw_ptr = FILE_ALIGNMENT;
+        let size_of_image = SECTION_RVA + align_up(virtual_size, SECTION_ALIGNMENT);
+        let mut buf = vec![0u8; (raw_ptr + raw_size) as usize];
+
+        buf[0..2].copy_from_slice(b"MZ");
+        put_u32(&mut buf, 0x3C, u32_of(PE_OFFSET));
+        buf[PE_OFFSET..PE_OFFSET + 4].copy_from_slice(b"PE\0\0");
+        let coff = PE_OFFSET + 4;
+        put_u16(&mut buf, coff, 0x14C);
+        put_u16(&mut buf, coff + 2, 1);
+        put_u16(&mut buf, coff + 16, 224);
+        put_u16(&mut buf, coff + 18, 0x2102);
+
+        let opt = coff + 20;
+        put_u16(&mut buf, opt, 0x10B);
+        put_u32(&mut buf, opt + 8, raw_size);
+        put_u32(&mut buf, opt + 20, SECTION_RVA);
+        put_u32(&mut buf, opt + 28, 0x40_0000);
+        put_u32(&mut buf, opt + 32, SECTION_ALIGNMENT);
+        put_u32(&mut buf, opt + 36, FILE_ALIGNMENT);
+        put_u16(&mut buf, opt + 40, 6);
+        put_u16(&mut buf, opt + 48, 6);
+        put_u32(&mut buf, opt + 56, size_of_image);
+        put_u32(&mut buf, opt + 60, FILE_ALIGNMENT);
+        put_u16(&mut buf, opt + 68, 2);
+        put_u16(&mut buf, opt + 70, 0x0140);
+        put_u32(&mut buf, opt + 72, 0x10_0000);
+        put_u32(&mut buf, opt + 76, 0x1000);
+        put_u32(&mut buf, opt + 80, 0x10_0000);
+        put_u32(&mut buf, opt + 84, 0x1000);
+        put_u32(&mut buf, opt + 92, 16);
+
+        let sh = opt + 224;
         buf[sh..sh + 8].copy_from_slice(&section_name);
         put_u32(&mut buf, sh + 8, virtual_size);
         put_u32(&mut buf, sh + 12, SECTION_RVA);
@@ -377,6 +475,37 @@ mod tests {
         buf[start..start + body.len()].copy_from_slice(body);
         buf
     }
+
+    /// Minimal PE32+ DLL with one section at `SECTION_RVA` holding `body`,
+    /// referenced by data directory `dir_index` with size `dir_size`.
+    pub(crate) fn build_pe64(
+        section_name: [u8; 8],
+        body: &[u8],
+        dir_index: usize,
+        dir_size: u32,
+    ) -> Vec<u8> {
+        let section = SectionSpec::new(section_name, body, SECTION_RVA, 0x4000_0040);
+        let size_of_image = SECTION_RVA + align_up(section.virtual_size, SECTION_ALIGNMENT);
+        let mut buf = build_pe64_image(std::slice::from_ref(&section), size_of_image);
+        let opt = PE_OFFSET + 4 + 20;
+        put_u32(&mut buf, opt + 112 + 8 * dir_index, SECTION_RVA);
+        put_u32(&mut buf, opt + 116 + 8 * dir_index, dir_size);
+        buf
+    }
+
+    pub(crate) fn garbage() -> Vec<u8> {
+        (0u32..4096)
+            .map(|i| u8::try_from(i.wrapping_mul(2_654_435_761) >> 24).unwrap_or(0))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Synthetic PE32+ images are built in memory only and never written to disk.
+
+    use super::test_fixtures::*;
+    use super::*;
 
     /// PE32+ image whose export table holds `names` (sorted by the caller).
     fn export_pe(names: &[&str]) -> Vec<u8> {
@@ -490,12 +619,6 @@ mod tests {
         body.extend_from_slice(blob);
         let size = u32_of(body.len());
         build_pe64(*b".rsrc\0\0\0", &body, DIR_RESOURCE, size)
-    }
-
-    fn garbage() -> Vec<u8> {
-        (0u32..4096)
-            .map(|i| u8::try_from(i.wrapping_mul(2_654_435_761) >> 24).unwrap_or(0))
-            .collect()
     }
 
     #[test]

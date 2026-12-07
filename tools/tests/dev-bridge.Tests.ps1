@@ -22,13 +22,19 @@ BeforeAll {
 
     # Runs an executable with a real argument list (no command string) and a
     # timeout. Returns exit code, stdout, stderr, and whether it timed out.
-    function Invoke-Bounded([string]$Exe, [string[]]$ArgList, [int]$TimeoutMs) {
+    function Invoke-Bounded([string]$Exe, [string[]]$ArgList, [int]$TimeoutMs, [string]$WorkingDirectory = '', [hashtable]$Environment = @{}) {
         $psi = [System.Diagnostics.ProcessStartInfo]::new($Exe)
         foreach ($a in $ArgList) { $psi.ArgumentList.Add($a) }
         $psi.UseShellExecute = $false
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
         $psi.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) {
+            $psi.WorkingDirectory = $WorkingDirectory
+        }
+        foreach ($key in $Environment.Keys) {
+            $psi.Environment[[string]$key] = [string]$Environment[$key]
+        }
         $p = [System.Diagnostics.Process]::Start($psi)
         $out = $p.StandardOutput.ReadToEndAsync()
         $err = $p.StandardError.ReadToEndAsync()
@@ -52,6 +58,102 @@ BeforeAll {
         # Enumerate the parsed array; -NoEnumerate would yield one nested Object[].
         $items = @(ConvertFrom-Json -InputObject $json)
         return [string[]]$items
+    }
+
+    # Creates a temp repo containing a byte-for-byte copy of the real dev.ps1.
+    # Everything the dispatch tests touch lives under $TestDrive.
+    function New-DevSandbox([string]$Name) {
+        $root = Join-Path -Path $TestDrive -ChildPath $Name
+        $tools = Join-Path -Path $root -ChildPath 'tools'
+        [void][IO.Directory]::CreateDirectory($tools)
+        $devCopy = Join-Path -Path $tools -ChildPath 'dev.ps1'
+        Copy-Item -LiteralPath $script:DevPs1 -Destination $devCopy -Force
+        Set-Content -LiteralPath (Join-Path -Path $root -ChildPath 'Cargo.toml') -Value '' -Encoding ascii
+        $issTools = Join-Path -Path $root -ChildPath 'crates\iss-tools'
+        [void][IO.Directory]::CreateDirectory($issTools)
+        Set-Content -LiteralPath (Join-Path -Path $issTools -ChildPath 'Cargo.toml') -Value '' -Encoding ascii
+        return [pscustomobject]@{
+            Root   = $root
+            Tools  = $tools
+            DevPs1 = $devCopy
+            Probes = Join-Path -Path $root -ChildPath 'probes'
+        }
+    }
+
+    # Stands in for the probe venv interpreter. The exact exit code is read
+    # from the same Windows console executable before it is used, so the
+    # pass-through assertion does not hard-code an OS-specific value.
+    function Add-FakeVenvPython([pscustomobject]$Sandbox) {
+        $scriptsDir = Join-Path -Path $Sandbox.Probes -ChildPath '.venv\Scripts'
+        [void][IO.Directory]::CreateDirectory($scriptsDir)
+        $python = Join-Path -Path $scriptsDir -ChildPath 'python.exe'
+        Copy-Item -LiteralPath (Join-Path -Path $env:WINDIR -ChildPath 'System32\find.exe') `
+            -Destination $python -Force
+        return $python
+    }
+
+    function Get-FakePythonExitCode([string]$WorkingDirectory) {
+        $find = Join-Path -Path $env:WINDIR -ChildPath 'System32\find.exe'
+        $argList = @('-m', 'unittest', 'discover', '-s', 'probes\tests', '-t', 'probes', '-v')
+        return (Invoke-Bounded -Exe $find -ArgList $argList -TimeoutMs 60000 `
+                -WorkingDirectory $WorkingDirectory).ExitCode
+    }
+
+    # Fake cargo on PATH for ci; logs the argument list and exits 0.
+    function Add-FakeCargo([pscustomobject]$Sandbox) {
+        $bin = Join-Path -Path $Sandbox.Root -ChildPath 'fake-bin'
+        [void][IO.Directory]::CreateDirectory($bin)
+        $log = Join-Path -Path $Sandbox.Root -ChildPath 'cargo.log'
+        $script = @(
+            '@echo off'
+            ('echo %* >> "{0}"' -f $log)
+            'exit /b 0'
+        ) -join "`r`n"
+        Set-Content -LiteralPath (Join-Path -Path $bin -ChildPath 'cargo.cmd') -Value $script -Encoding ascii
+        return [pscustomobject]@{ Bin = $bin; Log = $log }
+    }
+
+    function New-TestScriptsFixture([pscustomobject]$Sandbox) {
+        $testsDir = Join-Path -Path $Sandbox.Tools -ChildPath 'tests'
+        [void][IO.Directory]::CreateDirectory($testsDir)
+        Set-Content -LiteralPath (Join-Path -Path $testsDir -ChildPath 'stub.Tests.ps1') `
+            -Value "Describe 'stub' { It 'passes' { `$true | Should -BeTrue } }" -Encoding utf8
+    }
+
+    function Write-ProbeEnvStub([pscustomobject]$Sandbox) {
+        $stub = @'
+[Console]::Out.WriteLine('PROBE_ENV_MARKER')
+$scripts = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'probes\.venv\Scripts'
+New-Item -ItemType Directory -Force -Path $scripts | Out-Null
+Copy-Item -LiteralPath (Join-Path -Path $env:WINDIR -ChildPath 'System32\find.exe') -Destination (Join-Path -Path $scripts -ChildPath 'python.exe') -Force
+exit 0
+'@
+        Set-Content -LiteralPath (Join-Path -Path $Sandbox.Tools -ChildPath 'setup-probe-env.ps1') `
+            -Value $stub -Encoding utf8
+    }
+
+    function Invoke-DevTask([pscustomobject]$Sandbox, [string]$Task, [string]$FakeBin = '', [int]$TimeoutMs = 120000, [string[]]$TaskArgs = @()) {
+        $environment = @{}
+        if (-not [string]::IsNullOrWhiteSpace($FakeBin)) {
+            $environment['Path'] = "$FakeBin;$env:Path"
+        }
+        $argList = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+            '-File', $Sandbox.DevPs1, $Task) + $TaskArgs
+        return Invoke-Bounded -Exe $script:Pwsh -ArgList $argList -TimeoutMs $TimeoutMs `
+            -WorkingDirectory $Sandbox.Root -Environment $environment
+    }
+
+    function Assert-OutputOrder([string]$Text, [string[]]$Markers) {
+        $indexes = @()
+        foreach ($marker in $Markers) {
+            $index = $Text.IndexOf($marker, [StringComparison]::Ordinal)
+            $index | Should -BeGreaterOrEqual 0 -Because "output must contain '$marker'"
+            $indexes += $index
+        }
+        for ($i = 1; $i -lt $indexes.Count; $i++) {
+            $indexes[$i] | Should -BeGreaterThan $indexes[$i - 1] `
+                -Because "'$($Markers[$i])' must follow '$($Markers[$i - 1])'"
+        }
     }
 }
 
@@ -128,5 +230,110 @@ Describe './dev shim through wsl.exe' {
         for ($i = 0; $i -lt $script:Tricky.Count; $i++) {
             $got[$i] | Should -BeExactly $script:Tricky[$i] -Because "argument $i"
         }
+    }
+}
+
+Describe 'tools/dev.ps1 test-probes' {
+    It 'runs the probe suite with the venv python and passes its exit code through' {
+        $sandbox = New-DevSandbox 'test-probes-run'
+        [void](Add-FakeVenvPython $sandbox)
+        $expected = Get-FakePythonExitCode $sandbox.Root
+
+        $r = Invoke-DevTask $sandbox 'test-probes'
+
+        $r.TimedOut | Should -BeFalse -Because 'test-probes must finish within 120 s'
+        $r.ExitCode | Should -Be $expected -Because ($r.Stdout + "`n" + $r.Stderr)
+    }
+
+    It 'exits 4 with a message when the probe venv is missing' {
+        $sandbox = New-DevSandbox 'test-probes-no-venv'
+
+        $r = Invoke-DevTask $sandbox 'test-probes'
+
+        $r.TimedOut | Should -BeFalse
+        $r.ExitCode | Should -Be 4
+        $r.Stderr | Should -Match 'probe virtual environment missing'
+        $r.Stderr | Should -Match 'probe-env'
+    }
+}
+
+Describe 'tools/dev.ps1 iss-tools dispatch' {
+    It 'dispatches <Task> with its arguments' -ForEach @(
+        @{
+            Task      = 're-lint'
+            Arguments = @('--coverage', '--build', '187408')
+            Expected  = 'run -q -p iss-tools -- re-lint --coverage --build 187408'
+        }
+        @{
+            Task      = 'sigscan'
+            Arguments = @('--format', 'json')
+            Expected  = 'run -q -p iss-tools -- sigscan --format json'
+        }
+        @{
+            Task      = 'probe-check'
+            Arguments = @('session.jsonl', '--format', 'json')
+            Expected  = 'run -q -p iss-tools -- probe-check session.jsonl --format json'
+        }
+    ) {
+        $case = $_
+        $sandbox = New-DevSandbox ("iss-tools-" + $case.Task)
+        $cargo = Add-FakeCargo $sandbox
+
+        $r = Invoke-DevTask $sandbox $case.Task $cargo.Bin 120000 $case.Arguments
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $lines = @(Get-Content -LiteralPath $cargo.Log)
+        $lines | Should -HaveCount 1
+        $lines[0].TrimEnd() | Should -BeExactly $case.Expected
+    }
+}
+
+Describe 'tools/dev.ps1 check re-lint wiring' {
+    It 'runs iss-tools re-lint after the artifact scan' {
+        $sandbox = New-DevSandbox 'check-re-lint'
+        $cargo = Add-FakeCargo $sandbox
+
+        $r = Invoke-DevTask $sandbox 'check' $cargo.Bin
+
+        $r.TimedOut | Should -BeFalse -Because 'check must finish within 120 s'
+        $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
+        Assert-OutputOrder $r.Stdout @('==> winhttp artifact scan', '==> iss-tools re-lint')
+        $lines = @(Get-Content -LiteralPath $cargo.Log)
+        $lines[-2].TrimEnd() | Should -BeExactly 'run -q -p iss-tools -- scan-artifacts target'
+        $lines[-1].TrimEnd() | Should -BeExactly 'run -q -p iss-tools -- re-lint'
+    }
+}
+
+Describe 'tools/dev.ps1 ci probe wiring' {
+    It 'runs probe-env when probes\.venv is missing, then test-probes after test-scripts' {
+        $sandbox = New-DevSandbox 'ci-no-venv'
+        $cargo = Add-FakeCargo $sandbox
+        New-TestScriptsFixture $sandbox
+        Write-ProbeEnvStub $sandbox
+        $expected = Get-FakePythonExitCode $sandbox.Root
+
+        $r = Invoke-DevTask $sandbox 'ci' $cargo.Bin 300000
+
+        $r.TimedOut | Should -BeFalse -Because 'ci must finish within 5 min'
+        $r.ExitCode | Should -Be $expected -Because ($r.Stdout + "`n" + $r.Stderr)
+        Assert-OutputOrder $r.Stdout @('==> Pester', 'PROBE_ENV_MARKER', '==> probe tests')
+    }
+
+    It 'skips probe-env and runs test-probes when probes\.venv already exists' {
+        $sandbox = New-DevSandbox 'ci-with-venv'
+        $cargo = Add-FakeCargo $sandbox
+        New-TestScriptsFixture $sandbox
+        Write-ProbeEnvStub $sandbox
+        [void](Add-FakeVenvPython $sandbox)
+        $expected = Get-FakePythonExitCode $sandbox.Root
+
+        $r = Invoke-DevTask $sandbox 'ci' $cargo.Bin 300000
+
+        $r.TimedOut | Should -BeFalse -Because 'ci must finish within 5 min'
+        $r.ExitCode | Should -Be $expected -Because ($r.Stdout + "`n" + $r.Stderr)
+        $r.Stdout.Contains('PROBE_ENV_MARKER') | Should -BeFalse `
+            -Because 'probe-env must not run when the venv already exists'
+        Assert-OutputOrder $r.Stdout @('==> Pester', '==> probe tests')
     }
 }

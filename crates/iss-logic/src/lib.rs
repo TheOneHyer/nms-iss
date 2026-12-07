@@ -6,7 +6,15 @@
 pub mod artifact_scan;
 pub mod backup_name;
 pub mod build_marker;
+pub mod catalogs;
+pub mod coverage;
+pub mod overlap;
 pub mod path_guard;
 pub mod pe;
+pub mod pe_image;
+pub mod question_catalog;
+pub mod re_notes;
+pub mod session_log;
+pub mod signature;
 pub mod vdf;
 pub mod version;

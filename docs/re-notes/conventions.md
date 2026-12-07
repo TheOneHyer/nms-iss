@@ -17,6 +17,38 @@ Every recorded fact, however small, must include:
 
 A fact without a tag, Game_Build, or source is incomplete and must not be committed.
 
+## Additional fields (diagnosis-probes)
+
+An entry may also carry the following fields. They are optional: entries written before they
+were introduced, including every entry in `inferred-baseline.md`, remain valid without them.
+
+| Field | Meaning |
+|-------|---------|
+| `Question` | The `DQ-NN` identifiers of the Diagnosis_Questions in `diagnosis-questions.md` that the entry answers, comma-separated. |
+| `Method` | How the entry was produced: one of `reference`, `static-scan`, `ghidra`, `x64dbg`, or `probe`. |
+| `Cross_Check` | A comparison of the entry's value with a value shown in the game's own UI on the Test_Save, for example `exosuit cargo shows 48 slots in the inventory UI; miCapacity read 48 (marker 3)`. A layout entry needs this field before it can be tagged Confirmed. |
+
+### Probe citations
+
+A Fact_Entry with `Method: probe` must name, in its `Source` or `Evidence`, the Session_Log path
+(`probes/output/…/session.jsonl`), the Game_Build, and the `nmspy` version of the Probe_Session
+that produced it. This citation rule applies only to an entry whose declared `Method` is `probe`;
+entries with any other Method do not need it.
+
+### Probe sessions with a Build_Mismatch
+
+A Fact_Entry whose only evidence comes from a Probe_Session with a Build_Mismatch is tagged
+**Inferred** unless its Evidence includes a check that does not depend on `nmspy` layouts, such
+as a Signature_Scanner result or a value shown in the game's own UI. A mismatched session alone
+never justifies **Confirmed**.
+
+### Format enforcement
+
+The format is enforced by the linter, `iss-tools re-lint`, which `./dev check` runs after the
+other fast checks. It reports missing required fields, invalid tags, dates, builds, and methods,
+unknown `Question` identifiers, missing probe citations, missing `Cross_Check` on Confirmed
+layout entries, and empty histories. An entry that fails the linter must not be committed.
+
 ## Confidence tags
 
 - **Confirmed** — Verified directly against the installed game build by a reproducible observation: a headless/Ghidra or x64dbg session, a read-only probe dump, or the doctor reading the installed files. The entry states how to reproduce the observation.
@@ -48,6 +80,9 @@ Copy this block for each fact. Keep one fact per entry so tags and builds never 
 - Value: <the offset, signature, layout, or short statement; use "Unknown" if unsourced>
 - Evidence: <how the source supports this, or the reproduction steps for Confirmed>
 - Notes: <optional caveats, related entries, open questions>
+- Question: <optional DQ-NN ids this fact answers>
+- Method: <optional: reference | static-scan | ghidra | x64dbg | probe>
+- Cross_Check: <optional comparison with the value shown in the game UI on the Test_Save>
 
 History:
 - 2026-11-28 — Inferred: seeded from <source>.

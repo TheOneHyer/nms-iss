@@ -45,3 +45,4 @@ The decisions that constrain these planned specs are recorded in [`design/`](des
 - [ADR-0007: Target Windows PC Steam only](design/ADR-0007-platform-scope.md)
 - [ADR-0008: Support standard Vortex deployment](design/ADR-0008-vortex-support.md)
 - [ADR-0009: Diagnose from sourced, build-specific evidence](design/ADR-0009-diagnosis-approach.md)
+- [ADR-0010: Allow observe-only probe hooks](design/ADR-0010-observe-only-probe-hooks.md)

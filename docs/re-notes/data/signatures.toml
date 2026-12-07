@@ -1,0 +1,344 @@
+# ISS candidate signatures and every function the diagnosis probes hook.
+#
+# Generated for diagnosis-probes task 6.4 on 2026-12-06. Each pattern is copied
+# from the installed nmspy package (which matches reference/NMS.py at the
+# pinned commit) or from reference/NMS.rs at the pinned commit; no signature is
+# transcribed from the game binary. `source_build` is the game build the named
+# source targets: nmspy 187080.0 for NMS.py, and the NMS.rs loader's MADE_FOR
+# value 187408 for the pinned NMS.rs sources.
+#
+# Only byte signatures, resolution offsets, and names are recorded here.
+# docs/re-notes/conventions.md remains the format authority for the Markdown
+# fact entries that cite these ids.
+
+schema = 1
+
+# ---------------------------------------------------------------------------
+# nmspy internal hooks (installed for every probe session by nmspy itself).
+# Probe_Runner refuses a session when any of these is not unique with a valid
+# target (Requirement 10.7). All five use nmspy's own pattern.
+# ---------------------------------------------------------------------------
+
+[[entry]]
+id = "nmspy.cTkFSM.StateChange"
+function = "cTkFSM::StateChange"
+pattern = "48 89 6C 24 ? 48 89 74 24 ? 57 48 83 EC ? 4C 8B 51 ? 49 8B E8"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-07"]
+nmspy_internal = true
+source = "probes/.venv/Lib/site-packages/nmspy/_internal_mods/singletons.py and data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/_internal_mods/singletons.py and data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cTkFSMState.StateChange"
+function = "cTkFSMState::StateChange"
+pattern = "4C 8B 51 ? 4D 8B D8 48 8B 05"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-07"]
+nmspy_internal = true
+source = "probes/.venv/Lib/site-packages/nmspy/_internal_mods/singletons.py and data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/_internal_mods/singletons.py and data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcApplication.Update"
+function = "cGcApplication::Update"
+pattern = "40 53 48 83 EC 20 E8 ? ? ? ? 48 89"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-26", "DQ-28", "DQ-29"]
+nmspy_internal = true
+source = "probes/.venv/Lib/site-packages/nmspy/_internal_mods/singletons.py and data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/_internal_mods/singletons.py and data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcTextChatInput.ParseTextForCommands"
+function = "cGcTextChatInput::ParseTextForCommands"
+pattern = "40 55 53 57 48 8D AC 24 ? ? ? ? B8 ? ? ? ? E8 ? ? ? ? 48 2B E0 80 3A"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = []
+nmspy_internal = true
+source = "probes/.venv/Lib/site-packages/nmspy/_internal_mods/textChatManager.py and data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/_internal_mods/textChatManager.py and data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcTextChatManager.Say"
+function = "cGcTextChatManager::Say"
+pattern = "40 53 48 81 EC ? ? ? ? F3 0F 10 05"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = []
+nmspy_internal = true
+source = "probes/.venv/Lib/site-packages/nmspy/_internal_mods/textChatManager.py and data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/_internal_mods/textChatManager.py and data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+# ---------------------------------------------------------------------------
+# take_trace: native add/remove and the NMS.rs take/transfer points.
+# ---------------------------------------------------------------------------
+
+[[entry]]
+id = "nmspy.cGcInventoryStore.Add"
+function = "cGcInventoryStore::Add"
+pattern = "48 89 5C 24 ? 48 89 74 24 ? 55 57 41 56 48 8D 6C 24 ? 48 81 EC ? ? ? ? 41 0F 10 00"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-13", "DQ-14", "DQ-15", "DQ-16"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcInventoryStore.Remove"
+function = "cGcInventoryStore::Remove"
+pattern = "48 89 5C 24 ? 48 89 6C 24 ? 48 89 54 24 ? 56 57 41 56 48 83 EC ? 48 8B B9"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-13", "DQ-14", "DQ-15", "DQ-16"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmsrs.QuickTransferAll.TAKE"
+function = "InventoryTakeKind"
+pattern = "48 83 EC 48 44 8B D2 41 BB FF FF FF FF 41 83 EA 04 74"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-13", "DQ-14", "DQ-15", "DQ-17"]
+nmspy_internal = false
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:9 @ 9ebeada9bb78a0d370714909fef8481f113e3e80"
+source_build = "187408"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmsrs.QuickTransferAll.TRANSFER"
+function = "QuickTransferToTarget"
+pattern = "48 89 5C 24 ? 48 89 74 24 ? 55 41 56 41 57 48 8B EC 48 81 EC ? ? ? ? 48 8B DA 4C 8B F9 49 8B D1 49 8B C8 49 8B F1 4D 8B F0 E8"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-13", "DQ-14", "DQ-15", "DQ-17"]
+nmspy_internal = false
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:5-6 @ 9ebeada9bb78a0d370714909fef8481f113e3e80"
+source_build = "187408"
+date = "2026-12-06"
+
+# ---------------------------------------------------------------------------
+# reach_watch: the game-side container-list functions used by NMS.rs.
+# ---------------------------------------------------------------------------
+
+[[entry]]
+id = "nmsrs.CraftFromStorage.CHOICES"
+function = "CraftingInventoryChoices"
+pattern = "89 54 24 10 48 89 4C 24 08 55 53 56 57 41 57 48 8B EC 48 81 EC 80 00 00 00 49 8B 40 08 49 8D 70 08 49 8B D8 41 0F B6 F9"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-08", "DQ-09", "DQ-10", "DQ-11", "DQ-12"]
+nmspy_internal = false
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:5-6 @ 9ebeada9bb78a0d370714909fef8481f113e3e80"
+source_build = "187408"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmsrs.CraftFromStorage.OBJECT_CHESTS"
+function = "ObjectChests"
+pattern = "4C 8B DC 49 89 4B 08 53 57 48 81 EC C8 00 00 00 0F B7 0A B8 FF FF 00 00"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-08", "DQ-09", "DQ-10", "DQ-11", "DQ-12"]
+nmspy_internal = false
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/craft_from_storage.rs:66-67 @ 9ebeada9bb78a0d370714909fef8481f113e3e80"
+source_build = "187408"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmsrs.CraftFromStorage.REACHABLE_HELPER"
+function = "ReachableContainerHelper"
+pattern = "89 54 24 10 48 89 4C 24 08 55 53 56 57 41 57 48 8B EC 48 81 EC 80 00 00 00 49 8B 40 08 49 8D 70 08 49 8B D8 41 0F B6 F9"
+# The helper is the rel32 call at CHOICES + 0x1CA (`48 8B CB E8`): operand at
+# match + 0x1CB, next instruction at match + 0x1CF.
+rule = { kind = "rip", operand = 459, next = 463 }
+detour_len = 16
+questions = ["DQ-08", "DQ-09", "DQ-10", "DQ-11", "DQ-12"]
+nmspy_internal = false
+source = "reference/NMS.rs/rust/crates/nms-mods/src/craft_from_storage/game.rs:19-21,77-85 and nms-sdk/src/sigs/craft_from_storage.rs:5-6 @ 9ebeada9bb78a0d370714909fef8481f113e3e80"
+source_build = "187408"
+date = "2026-12-06"
+
+# ---------------------------------------------------------------------------
+# picker_scroll: slot drawing, picker popup functions, and page-host input.
+# ---------------------------------------------------------------------------
+
+[[entry]]
+id = "nmspy.cGcFrontendPageFunctions.DoInventorySlots"
+function = "cGcFrontendPageFunctions::DoInventorySlots"
+pattern = "48 85 D2 0F 84 ? ? ? ? 48 8B C4 4C 89 48 ? 4C 89 40"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-18", "DQ-19", "DQ-20", "DQ-21", "DQ-27", "DQ-29"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcFrontendPageFunctions.DoItemPopup"
+function = "cGcFrontendPageFunctions::DoItemPopup"
+pattern = "48 8B C4 44 89 48 ? 4C 89 40 ? 48 89 48 ? 55 48 8D A8"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-18", "DQ-20", "DQ-21"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcFrontendPageFunctions.DoEmptySlotPopup"
+function = "cGcFrontendPageFunctions::DoEmptySlotPopup"
+pattern = "4C 89 4C 24 ? 4C 89 44 24 ? 48 89 54 24 ? 48 89 4C 24 ? 55 53 56 57 41 55 41 56 41 57 48 8D AC 24"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-18", "DQ-21"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcFrontendPageFunctions.SetPopupBasics"
+function = "cGcFrontendPageFunctions::SetPopupBasics"
+pattern = "48 89 5C 24 ? 48 89 74 24 ? 48 89 7C 24 ? 4C 89 44 24 ? 55 41 54 41 55 41 56 41 57 48 8D 6C 24 ? 48 81 EC ? ? ? ? 48 8B 85"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-18", "DQ-21"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmsrs.PickerTweaks.PREDICATE"
+function = "PickerPredicate"
+pattern = "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 50 49 8B F9 49 8B F0 48 8B DA 4C 8B D1 4D 85 C0 75 ?"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-18", "DQ-20", "DQ-21"]
+nmspy_internal = false
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/picker_tweaks.rs:13 @ 9ebeada9bb78a0d370714909fef8481f113e3e80"
+source_build = "187408"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmsrs.PickerTweaks.PAGE_HOST"
+function = "FrontendPageHost"
+pattern = "48 8B C4 55 53 56 57 41 54 48 8D 68 B8 48 81 EC 20 01 00 00 4C 89 68 D0 48 8B F9 4C 89 70 C8 48 81 C1 60 EF 01 00"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-20", "DQ-26", "DQ-27", "DQ-28"]
+nmspy_internal = false
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/picker_tweaks.rs:51 @ 9ebeada9bb78a0d370714909fef8481f113e3e80"
+source_build = "187408"
+date = "2026-12-06"
+
+# ---------------------------------------------------------------------------
+# item_names: the game text lookup and its singleton accessor.
+# ---------------------------------------------------------------------------
+
+[[entry]]
+id = "nmspy.cTkLanguageManagerBase.Translate_internal"
+function = "cTkLanguageManagerBase::Translate_internal"
+pattern = "48 89 6C 24 ? 48 89 74 24 ? 57 48 83 EC ? 0F 57 C0 49 8B E8"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-23", "DQ-25"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cTkLanguageManager.GetInstance"
+function = "cTkLanguageManager::GetInstance"
+pattern = "48 83 EC ? 65 48 8B 04 25 ? ? ? ? B9 ? ? ? ? 48 8B 00 8B 04 01 39 05 ? ? ? ? 0F 8F ? ? ? ? 48 8D 05 ? ? ? ? 48 83 C4 ? C3 4C 89 00"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-23"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+# ---------------------------------------------------------------------------
+# entry_points: per-frame and inventory-page candidates. cGcApplication::Update
+# and DoInventorySlots above are also candidates. The remaining candidates
+# below are not nmspy internal hooks.
+# ---------------------------------------------------------------------------
+
+[[entry]]
+id = "nmspy.cTkFSM.Update"
+function = "cTkFSM::Update"
+pattern = "48 89 5C 24 ? 57 48 83 EC ? 48 8B 05 ? ? ? ? 48 8B D9 0F 29 74 24"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-26", "DQ-28"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cTkClock.Update"
+function = "cTkClock::Update"
+pattern = "40 53 48 83 EC ? 80 79 ? ? 48 8B D9 8B 05"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-26", "DQ-28"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmsrs.QuickTransferAll.SORT"
+function = "cGcInventoryStore::Sort"
+pattern = "48 8B C4 55 41 57 48 8D 68 A8 48 81 EC 48 01 00 00 48 89 58 10 48 89 70 18 8B F2"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-27", "DQ-29"]
+nmspy_internal = false
+source = "reference/NMS.rs/rust/crates/nms-sdk/src/sigs/quick_transfer_all.rs:7 @ 9ebeada9bb78a0d370714909fef8481f113e3e80"
+source_build = "187408"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcFrontendPage.SetPage"
+function = "cGcFrontendPage::SetPage"
+pattern = "48 89 5C 24 ? 48 89 6C 24 ? 4C 89 44 24 ? 56 57 41 56 48 83 EC ? 65 48 8B 04 25"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-27", "DQ-28"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"
+
+[[entry]]
+id = "nmspy.cGcFrontendManager.Activate"
+function = "cGcFrontendManager::Activate"
+pattern = "40 55 56 57 41 57 48 8B EC"
+rule = { kind = "direct", offset = 0 }
+detour_len = 16
+questions = ["DQ-27", "DQ-28"]
+nmspy_internal = false
+source = "probes/.venv/Lib/site-packages/nmspy/data/types.py @ nmspy 187080.0; reference/NMS.py/nmspy/data/types.py @ c6aa9494d0e10b43f3a0144fc87bd8f20934a448"
+source_build = "187080"
+date = "2026-12-06"

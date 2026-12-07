@@ -11,18 +11,27 @@
     contain spaces or apostrophes stay a single argument.
 
     Tasks:
-      check           fmt check, clippy -D warnings, workspace tests, winhttp artifact scan
+      check           fmt check, clippy -D warnings, workspace tests, winhttp artifact scan,
+                      then RE notes lint
       fmt             cargo fmt --all
       build [-Dist]   cargo build --workspace (adds --profile dist with -Dist)
       test            cargo test --workspace
       deny            cargo deny check
       doctor          cargo run -p iss-tools -- doctor [args...]
+      re-lint [args]  cargo run -q -p iss-tools -- re-lint [args...]
+      sigscan [args]  cargo run -q -p iss-tools -- sigscan [args...]
+      probe-check [args]
+                      cargo run -q -p iss-tools -- probe-check [args...]
+      probe-run [args]
+                      tools/probe-run.ps1 in a child pwsh (prepares only; the user runs pyMHF)
       backup-saves    tools/backup-saves.ps1 [args...]
       restore-saves   tools/restore-saves.ps1 [args...]
       sync-reference  tools/sync-reference.ps1 [args...]
       probe-env       tools/setup-probe-env.ps1 [args...]
+      test-probes     Probe_Test_Suite: probes\.venv python -m unittest discover
       test-scripts    Pester 5 against tools/tests/
-      ci              check, release + dist builds, artifact scan, deny, test-scripts
+      ci              check, release + dist builds, artifact scan, deny, test-scripts,
+                      probe-env when probes\.venv is missing, then test-probes
       echo-args       print every received argument as a JSON array (diagnostic)
 #>
 
@@ -35,7 +44,7 @@ $ToolsDir = $PSScriptRoot
 
 function Write-Usage {
     [Console]::Error.WriteLine('usage: dev <task> [args...]')
-    [Console]::Error.WriteLine('tasks: check fmt build test deny doctor backup-saves restore-saves sync-reference probe-env test-scripts ci echo-args')
+    [Console]::Error.WriteLine('tasks: check fmt build test deny doctor re-lint sigscan probe-check probe-run backup-saves restore-saves sync-reference probe-env test-probes test-scripts ci echo-args')
 }
 
 function Exit-Unavailable([string]$Task, [string]$Path) {
@@ -79,6 +88,12 @@ function Invoke-Cargo([string]$Name, [string[]]$ArgList) {
     Invoke-Step $Name (Get-Cargo) $ArgList
 }
 
+# Runs one iss-tools subcommand through cargo with the task's arguments.
+function Invoke-IssTool([string]$Command, [string[]]$ArgList) {
+    Assert-Path $script:Task (Join-Path -Path $RepoRoot -ChildPath 'crates\iss-tools\Cargo.toml')
+    Invoke-Cargo "iss-tools $Command" (@('run', '-q', '-p', 'iss-tools', '--', $Command) + $ArgList)
+}
+
 # winhttp.dll artifact scan over target/ (iss-tools scan-artifacts). Runs from the
 # repo root (the dispatcher pushes there), so `target` is the workspace target dir.
 # A missing target/ passes with a note; any hit or unreadable entry fails the step.
@@ -87,12 +102,13 @@ function Invoke-ArtifactScan {
 }
 
 # Runs a tools/*.ps1 script in a child pwsh so its parameters bind normally.
-function Invoke-ToolScript([string]$Task, [string]$FileName, [string[]]$ArgList) {
+function Invoke-ToolScript([string]$Task, [string]$FileName, [string[]]$ArgList, [switch]$NoExit) {
     $path = Join-Path -Path $ToolsDir -ChildPath $FileName
     Assert-Path $Task $path
     $pwshArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $path) + $ArgList
     & (Get-Pwsh) @pwshArgs
-    exit $LASTEXITCODE
+    $script:LastToolScriptExitCode = $LASTEXITCODE
+    if (-not $NoExit) { exit $script:LastToolScriptExitCode }
 }
 
 function Invoke-Check {
@@ -100,6 +116,7 @@ function Invoke-Check {
     Invoke-Cargo 'cargo clippy' @('clippy', '--workspace', '--all-targets', '--', '-D', 'warnings')
     Invoke-Cargo 'cargo test' @('test', '--workspace')
     Invoke-ArtifactScan
+    Invoke-IssTool 're-lint' @()
 }
 
 function Invoke-Deny {
@@ -130,6 +147,34 @@ function Invoke-TestScripts {
     }
 }
 
+function Invoke-TestProbes {
+    $python = Join-Path -Path $RepoRoot -ChildPath 'probes\.venv\Scripts\python.exe'
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
+        [Console]::Error.WriteLine("task 'test-probes' not available: probe virtual environment missing at '$python'; run ./dev probe-env")
+        exit 4
+    }
+    Invoke-Step 'probe tests' $python @('-m', 'unittest', 'discover', '-s', 'probes\tests', '-t', 'probes', '-v')
+}
+
+function Invoke-Ci {
+    Invoke-Check
+    Invoke-Cargo 'cargo build --release' @('build', '--workspace', '--release')
+    Invoke-Cargo 'cargo build --profile dist' @('build', '--workspace', '--profile', 'dist')
+    Invoke-ArtifactScan
+    Invoke-Deny
+    Invoke-TestScripts
+
+    $venv = Join-Path -Path $RepoRoot -ChildPath 'probes\.venv'
+    if (-not (Test-Path -LiteralPath $venv -PathType Container)) {
+        Invoke-ToolScript 'probe-env' 'setup-probe-env.ps1' @() -NoExit
+        if ($script:LastToolScriptExitCode -ne 0) {
+            [Console]::Error.WriteLine("step 'probe-env' failed (exit $($script:LastToolScriptExitCode))")
+            exit $script:LastToolScriptExitCode
+        }
+    }
+    Invoke-TestProbes
+}
+
 if ($scriptArgs.Count -eq 0) {
     Write-Usage
     exit 2
@@ -158,19 +203,17 @@ try {
             Assert-Path 'doctor' (Join-Path -Path $RepoRoot -ChildPath 'crates\iss-tools\Cargo.toml')
             Invoke-Cargo 'iss-tools doctor' (@('run', '-q', '-p', 'iss-tools', '--', 'doctor') + $rest)
         }
+        're-lint' { Invoke-IssTool 're-lint' $rest }
+        'sigscan' { Invoke-IssTool 'sigscan' $rest }
+        'probe-check' { Invoke-IssTool 'probe-check' $rest }
+        'probe-run' { Invoke-ToolScript 'probe-run' 'probe-run.ps1' $rest }
         'backup-saves' { Invoke-ToolScript 'backup-saves' 'backup-saves.ps1' $rest }
         'restore-saves' { Invoke-ToolScript 'restore-saves' 'restore-saves.ps1' $rest }
         'sync-reference' { Invoke-ToolScript 'sync-reference' 'sync-reference.ps1' $rest }
         'probe-env' { Invoke-ToolScript 'probe-env' 'setup-probe-env.ps1' $rest }
+        'test-probes' { Invoke-TestProbes }
         'test-scripts' { Invoke-TestScripts }
-        'ci' {
-            Invoke-Check
-            Invoke-Cargo 'cargo build --release' @('build', '--workspace', '--release')
-            Invoke-Cargo 'cargo build --profile dist' @('build', '--workspace', '--profile', 'dist')
-            Invoke-ArtifactScan
-            Invoke-Deny
-            Invoke-TestScripts
-        }
+        'ci' { Invoke-Ci }
         default {
             [Console]::Error.WriteLine("unknown task '$($script:Task)'")
             Write-Usage
