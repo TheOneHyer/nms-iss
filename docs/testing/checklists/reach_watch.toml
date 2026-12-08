@@ -1,0 +1,2876 @@
+schema = 1
+name = "reach_watch"
+version = 1
+title = "Reach watch: accessible containers and location transitions"
+probes = ["reach_watch"]
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+
+# F8 writes the next marker and forces a location sample. The marker is an
+# ordering boundary; it does not prove that any particular game function ran.
+[selectors.marker]
+label = "F8 marker (forces a location sample)"
+kind = "marker"
+probe = "reach_watch"
+id_pointer = "/data/number"
+
+# Periodic (2 Hz) and forced location observations in the current marker
+# interval. The probe writes sample = "player_location" for both.
+[selectors.location_sample]
+label = "Player location sample in the marker interval"
+kind = "observation"
+probe = "reach_watch"
+group = "marker-interval"
+id_pointer = "/data/sample_index"
+context_pointers = [
+  "/data/reason",
+  "/data/timestamp",
+  "/data/environment/location_name",
+  "/data/environment/transition_bucket",
+  "/data/thread_id",
+  "/data/game_thread_id",
+  "/data/seconds_since_previous_sample",
+]
+
+[[selectors.location_sample.matches]]
+pointer = "/data/sample"
+equals = "player_location"
+
+# The single sample forced by the F8 press itself. This is separate from the
+# periodic MAIN_LOOP samples so a missing forced sample remains visible.
+[selectors.marker_location]
+label = "F8 forced location sample"
+kind = "observation"
+probe = "reach_watch"
+group = "none"
+id_pointer = "/data/sample_index"
+context_pointers = [
+  "/data/reason",
+  "/data/environment/location_name",
+  "/data/environment/transition_bucket",
+]
+
+[[selectors.marker_location.matches]]
+pointer = "/data/sample"
+equals = "player_location"
+
+[[selectors.marker_location.matches]]
+pointer = "/data/reason"
+equals = "marker"
+
+# Any game-produced container-list observation in the marker interval. A list
+# sample is the hook output caused by opening the storage-ingredient UI; it is
+# not an inventory snapshot.
+[selectors.list_sample]
+label = "Container-list observation in the marker interval"
+kind = "observation"
+probe = "reach_watch"
+group = "marker-interval"
+id_pointer = "/data/call_index"
+context_pointers = [
+  "/data/source",
+  "/data/hook",
+  "/data/timestamp",
+  "/data/thread_id",
+  "/data/game_thread_id",
+  "/data/listed_count",
+  "/data/container_kinds",
+  "/data/storage_container_kinds",
+]
+
+[selectors.list_sample.annotation]
+action = "probe-snapshot"
+primary = true
+
+[[selectors.list_sample.matches]]
+pointer = "/data/source"
+exists = true
+
+[selectors.list_choices]
+label = "CraftingInventoryChoices list observation"
+kind = "observation"
+probe = "reach_watch"
+group = "marker-interval"
+id_pointer = "/data/call_index"
+context_pointers = [
+  "/data/timestamp",
+  "/data/thread_id",
+  "/data/game_thread_id",
+  "/data/listed_count",
+  "/data/container_kinds",
+  "/data/storage_container_kinds",
+]
+
+[[selectors.list_choices.matches]]
+pointer = "/data/source"
+equals = "CraftingInventoryChoices"
+
+[selectors.list_object_chests]
+label = "ObjectChests list observation"
+kind = "observation"
+probe = "reach_watch"
+group = "marker-interval"
+id_pointer = "/data/call_index"
+context_pointers = [
+  "/data/timestamp",
+  "/data/thread_id",
+  "/data/game_thread_id",
+  "/data/listed_count",
+  "/data/container_kinds",
+  "/data/storage_container_kinds",
+]
+
+[[selectors.list_object_chests.matches]]
+pointer = "/data/source"
+equals = "ObjectChests"
+
+[selectors.list_reachable_helper]
+label = "ReachableContainerHelper list observation"
+kind = "observation"
+probe = "reach_watch"
+group = "marker-interval"
+id_pointer = "/data/call_index"
+context_pointers = [
+  "/data/timestamp",
+  "/data/thread_id",
+  "/data/game_thread_id",
+  "/data/listed_count",
+  "/data/container_kinds",
+  "/data/storage_container_kinds",
+]
+
+[[selectors.list_reachable_helper.matches]]
+pointer = "/data/source"
+equals = "ReachableContainerHelper"
+
+# ---------------------------------------------------------------------------
+# Common pre-flight and starting state
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "preflight-test-save"
+order = 10
+phase = "preflight"
+title = "Identify the Test_Save and verified backup"
+instruction = "Follow docs/testing/test-save.md. Use only the dedicated, backed-up Test_Save slot. Close NMS, identify the st_* account folder, the slot marker, the automatic/manual file pairs, and the known-good backup. Run the normal backup-saves flow and continue only when it exits 0 and every SHA-256 hash matches. Record the new backup directory. This is a user-run, observe-only session: the agent may only run probe-run -DryRun, the probe must not call game functions or alter game memory, and the Companion reads session files and writes only beneath probes/output/<session-id>/. Never write to the saves or game folders, and never restore as part of this checklist."
+next_action = "Record the Test_Save mapping and verified backup, or stop before launching the game."
+expected = [
+  "A dedicated Test_Save marker and slot/file mapping",
+  "A verified pre-session backup with matching SHA-256 hashes",
+  "The backup directory is displayed from Session_Metadata only and is never opened by the Companion",
+]
+required_markers = 0
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+
+[[steps.fields]]
+id = "test-save.account"
+label = "Test_Save account folder"
+type = "string"
+required = true
+source = "user"
+help = "The st_* folder observed by the tester; the Companion does not read it."
+
+[[steps.fields]]
+id = "test-save.slot-marker"
+label = "Test_Save slot marker"
+type = "string"
+required = true
+source = "user"
+help = "The dedicated test player/slot marker established by test-save.md."
+
+[[steps.fields]]
+id = "test-save.file-pairs"
+label = "Automatic/manual save and manifest pairs"
+type = "text"
+required = true
+source = "user"
+help = "Record save.hg/mf_save.hg-style pairs for this slot, including both automatic and manual members."
+
+[[steps.fields]]
+id = "test-save.backup-dir"
+label = "Verified pre-session backup directory"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/backup_dir"
+help = "The runner-recorded backup. Display only: the Companion never opens this directory."
+
+[[steps.fields]]
+id = "test-save.backup-verified"
+label = "Backup exited 0 with every hash matched"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the normal backup flow completed and every source/copy SHA-256 matched."
+
+[[steps.fields]]
+id = "test-save.restore-note"
+label = "Restore/Steam Cloud note"
+type = "text"
+required = false
+source = "user"
+help = "If this run follows a restore, record the Cloud-off and local-file confirmation from test-save.md; otherwise enter none."
+
+[[steps]]
+id = "preflight-session-gates"
+order = 20
+phase = "preflight"
+title = "Run checks, dry run, and the real session gate"
+instruction = "Close NMS. From the repository root run ./dev check and ./dev test-probes; both must pass. Run ./dev probe-run -Probes reach_watch -DryRun and continue only when it ends DONE rc=0. For the real session run the same command without -DryRun, adding -AllowBuildMismatch only under the common opt-in rule. Record the verified backup, session directory, Build_Mismatch state, and exact USER STEP command printed after the runner's doctor, signature, loader, running-process, and backup gates succeed. The user, not the agent, runs the printed pyMHF command exactly as printed. NMS.rs loaders, ASI loaders, and winhttp.dll conflicts must remain absent."
+next_action = "Record the session metadata and gate results, then let the user start the printed command."
+expected = [
+  "Automated checks and the reach_watch dry run pass",
+  "The real runner prints a verified backup, session id, Test_Save reminder, Build_Mismatch state, and exact USER STEP",
+  "Any Build_Mismatch opt-in is explicit and layout_unverified remains an evidence limitation",
+]
+required_markers = 0
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+
+[[steps.fields]]
+id = "session.id"
+label = "Session id"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/session_id"
+help = "The runner-created session id; must match the Session_Directory and header."
+
+[[steps.fields]]
+id = "session.game-build"
+label = "Game_Build"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/game_build"
+help = "The doctor-established build, not a Steam depot id."
+
+[[steps.fields]]
+id = "session.nmspy"
+label = "nmspy version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/nmspy"
+help = "Record the installed nmspy version for later citation."
+
+[[steps.fields]]
+id = "session.pymhf"
+label = "pyMHF version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/pymhf"
+help = "Record the pyMHF version from Session_Metadata."
+
+[[steps.fields]]
+id = "session.build-mismatch"
+label = "Build_Mismatch state"
+type = "boolean"
+required = true
+source = "metadata"
+metadata_pointer = "/build_mismatch"
+help = "True means layout observations carry layout_unverified and cannot alone Confirm a Fact_Entry."
+
+[[steps.fields]]
+id = "preflight.dev-check"
+label = "./dev check passed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the fast checks passed before the real session."
+
+[[steps.fields]]
+id = "preflight.test-probes"
+label = "./dev test-probes passed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the Probe_Test_Suite passed before the real session."
+
+[[steps.fields]]
+id = "preflight.dry-run-done"
+label = "reach_watch dry run completed with DONE rc=0"
+type = "boolean"
+required = true
+source = "user"
+help = "The dry run must write no session directory and must not start the game."
+
+[[steps.fields]]
+id = "preflight.loader-clear"
+label = "Loader/process/winhttp.dll gates clear"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm NMS.rs/ASI loaders and winhttp.dll conflicts are absent and NMS.exe was not running at runner start."
+
+[[steps.fields]]
+id = "preflight.user-step"
+label = "Exact USER STEP command"
+type = "text"
+required = true
+source = "user"
+help = "Copy the printed pyMHF command for the record. Only the user runs it; do not hand-build or add mod paths."
+
+[[steps.fields]]
+id = "preflight.build-mismatch-opt-in"
+label = "Explicit Build_Mismatch opt-in used"
+type = "boolean"
+required = false
+source = "user"
+help = "True only when -AllowBuildMismatch was explicitly supplied to both dry run and real run. It never bypasses per-hook signature checks."
+
+[[steps]]
+id = "preflight-starting-state"
+order = 30
+phase = "preflight"
+title = "Prepare and record the base, containers, ship, and freighter"
+instruction = "The Test_Save must have a base with at least two storage containers, a ship, and a freighter. Start inside that base with a route to the exterior boundary, another floor, and a position where a wall blocks direct sight to the containers. Record the base/container layout and freighter route. Prepare only through normal play in the Test_Save. If a required state is missing, stop and prepare it; never treat an absent observation as proof that the game did not call a function. A preceding inventory_layout session is useful for distinguishing loaded inventories from the accessible list."
+next_action = "Record the starting state and route notes, or stop and prepare the missing state."
+expected = [
+  "Base has at least two storage containers and the character starts inside",
+  "Exterior boundary, another floor, wall-blocked position, ship, and freighter are reachable",
+  "Base/container layout and freighter route are recorded",
+]
+required_markers = 0
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "base.layout"
+label = "Base and storage-container layout"
+type = "text"
+required = true
+source = "user"
+help = "Describe floors, container positions, names/identities, and the recorded safe base position."
+
+[[steps.fields]]
+id = "base.storage-containers"
+label = "Storage containers available for list samples"
+type = "text"
+required = true
+source = "user"
+help = "Name at least two containers and note what the normal UI shows for each."
+
+[[steps.fields]]
+id = "base.exterior-route"
+label = "Interior-to-exterior boundary route"
+type = "text"
+required = true
+source = "user"
+help = "Record the route from the containers to the boundary and the boundary indication."
+
+[[steps.fields]]
+id = "base.other-floor-route"
+label = "Other-floor route"
+type = "text"
+required = true
+source = "user"
+help = "Record how to reach the second floor and its position relative to the containers."
+
+[[steps.fields]]
+id = "base.wall-position"
+label = "Wall-blocked and clear-sight positions"
+type = "text"
+required = true
+source = "user"
+help = "Record a wall-blocked position and a similar-distance clear-line-of-sight position. Do not infer a numeric range."
+
+[[steps.fields]]
+id = "base.freighter-route"
+label = "Normal freighter route"
+type = "text"
+required = true
+source = "user"
+help = "Record the normal docking/boarding route and where the exterior sample will be taken."
+
+[[steps.fields]]
+id = "base.ship-available"
+label = "Ship available at the base"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm a ship and its pilot seat are available."
+
+[[steps.fields]]
+id = "base.freighter-available"
+label = "Freighter available"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the freighter is reachable by the normal game route."
+
+[[steps.fields]]
+id = "prior.inventory-layout-session"
+label = "Related inventory_layout session id"
+type = "string"
+required = false
+source = "user"
+help = "Optional citation for loaded-container evidence; use none if no such session exists."
+
+[[steps]]
+id = "marker-protocol"
+order = 40
+phase = "preflight"
+title = "Use F8 marker intervals and the forced location sample"
+instruction = "Before each scripted action press F8 once. Record its number, UTC time if visible, current location/open UI, and planned action in the marker table. Perform only that action, wait about two seconds so list records and location samples fall clearly inside the interval, then press F8 before the next action. The interval between marker N and N+1 is the evidence window for action N. In reach_watch, F8 also forces a player_location sample. Correlate records that do not embed a marker by sequence and timestamp. A marker shows ordering, not which game function ran."
+next_action = "Prepare the marker table and begin the first in-base list sample."
+expected = [
+  "One planned action per marker interval",
+  "A forced player_location sample follows each F8",
+  "Marker numbers, locations, and planned actions are recorded without treating a marker as proof of a function call",
+]
+required_markers = 0
+source = "docs/testing/probe-sessions.md#marker-and-hotkey-protocol"
+
+[[steps.fields]]
+id = "marker-protocol.ready"
+label = "Marker table ready"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the marker table has columns for marker, time, location/open UI, planned action, and resulting state."
+
+# ---------------------------------------------------------------------------
+# Probe-specific procedure: list samples, transitions, and cadence
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "base-interior-baseline"
+order = 100
+phase = "procedure"
+title = "Sample the accessible list inside the base"
+instruction = "Stand inside the base near the containers with a clear route to the boundary. Press F8. Open the game's build/crafting UI that checks storage ingredients, leave it open for two seconds, close it, and record the accessible containers the UI offers plus the marker and location. Do not move items. This list sample observes the list the game produced; opening the UI is the trigger."
+next_action = "Annotate the marker and list/location observations, then enter the UI container set and Cross_Checks."
+expected = [
+  "An F8 marker and forced location sample",
+  "At least one container-list observation in the marker interval",
+  "The game UI's accessible container set and the probe listed_count/kinds can be compared",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "list_choices"
+min_count = 0
+
+[[steps.observations]]
+selector = "list_object_chests"
+min_count = 0
+
+[[steps.observations]]
+selector = "list_reachable_helper"
+min_count = 0
+
+[[steps.fields]]
+id = "ui.accessible-containers"
+label = "Accessible containers shown by the game UI"
+type = "text"
+required = true
+source = "user"
+help = "Name every container offered by the build/crafting storage-ingredient UI."
+
+[[steps.fields]]
+id = "ui.container-count"
+label = "Number of accessible containers shown by the UI"
+type = "integer"
+required = true
+source = "user"
+min = 0.0
+help = "Count the containers offered by the UI, not the probe's listed_count."
+
+[[steps.fields]]
+id = "ui.location"
+label = "Actual in-game location"
+type = "string"
+required = true
+source = "user"
+help = "Record base interior/floor and position relative to the containers."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Select the list observation for this marker interval; do not copy this into the UI field."
+
+[[steps.fields]]
+id = "probe.container-kinds"
+label = "Probe container_kinds"
+type = "text"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/container_kinds"
+help = "The raw kinds list from the selected list observation."
+
+[[steps.fields]]
+id = "probe.storage-kinds"
+label = "Probe storage_container_kinds"
+type = "text"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/storage_container_kinds"
+help = "The filtered storage-container kinds from the selected list observation."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "The environment location name for the same marker interval."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "The coarse transition bucket for the same marker interval."
+
+[[steps.screenshots]]
+id = "baseline-accessible-ui"
+prompt = "Capture the build/crafting storage-ingredient UI showing the accessible containers, if a screenshot is available."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "baseline-accessible-set"
+ui_prompt = "Read and name the accessible containers shown by the game UI and count them."
+probe_prompt = "Inspect the same marker interval's list observations for listed_count, container_kinds, and storage_container_kinds; preserve any difference."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "baseline-location"
+ui_prompt = "Record the actual base interior/floor and position shown by the game."
+probe_prompt = "Inspect the location sample's environment location_name and transition_bucket for the same marker interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "loaded-versus-listed"
+order = 110
+phase = "procedure"
+title = "Compare a loaded container with the accessible list"
+instruction = "In the same base, open a storage container's normal inventory UI so its contents are visibly loaded, or cite a separate inventory_layout session that shows it loaded. Press F8, trigger a list sample, and record the container's identity and whether the game's accessible list includes it. Keep loaded-versus-listed separate from range, line-of-sight, and area rules. If no loaded-but-omitted case occurs, record that outcome and the reason; do not invent a list entry or a loaded state."
+next_action = "Record the loaded-container evidence and compare it with the list observation or mark the case not covered."
+expected = [
+  "A specific loaded container is identified from the normal UI or an inventory_layout record",
+  "The same marker interval's accessible list is inspected for that container",
+  "A loaded-but-unlisted result remains distinct from a merely absent list call",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "list_object_chests"
+min_count = 0
+
+[[steps.observations]]
+selector = "list_reachable_helper"
+min_count = 0
+
+[[steps.fields]]
+id = "loaded.container-name"
+label = "Loaded container name/identity"
+type = "string"
+required = true
+source = "user"
+help = "Name the container shown loaded by the normal UI or the related inventory_layout record."
+
+[[steps.fields]]
+id = "loaded.evidence-source"
+label = "Loaded-state evidence source"
+type = "enum"
+required = true
+source = "user"
+allowed = ["normal-ui", "inventory-layout-session", "not-available"]
+help = "Identify how the loaded state was observed; not-available requires a not-covered reason."
+
+[[steps.fields]]
+id = "loaded.inventory-layout-reference"
+label = "inventory_layout session/snapshot reference"
+type = "string"
+required = false
+source = "user"
+help = "Cite the related session id and snapshot/array/index when using inventory_layout evidence; otherwise enter none."
+
+[[steps.fields]]
+id = "listed.appears"
+label = "Container appears in the game's accessible list"
+type = "boolean"
+required = true
+source = "user"
+help = "Record the UI result. Keep this separate from the probe's raw kind list."
+
+[[steps.fields]]
+id = "listed.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value for the selected list observation."
+
+[[steps.fields]]
+id = "listed.container-kinds"
+label = "Probe container_kinds"
+type = "text"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/container_kinds"
+help = "Inspect the raw kinds for the loaded container's kind; do not infer a mapping without evidence."
+
+[[steps.fields]]
+id = "listed.storage-kinds"
+label = "Probe storage_container_kinds"
+type = "text"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/storage_container_kinds"
+help = "The filtered storage-container kinds for the selected list observation."
+
+[[steps.screenshots]]
+id = "loaded-versus-listed-ui"
+prompt = "Capture the loaded container UI and, if possible, the accessible-list UI for the same marker interval."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "loaded-versus-listed"
+ui_prompt = "Name the container shown loaded and state whether the game's build/crafting UI offered it in the accessible set."
+probe_prompt = "Inspect list observations in the same marker interval for listed_count, container_kinds, and storage_container_kinds. Record the container kind only when the evidence supports it."
+selector = "list_sample"
+value_pointer = "/data/storage_container_kinds"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "loaded-location"
+ui_prompt = "Record the actual container/base location used for the loaded-versus-listed check."
+probe_prompt = "Inspect the same interval's location_name and transition_bucket."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "base-other-floor"
+order = 120
+phase = "procedure"
+title = "Sample the accessible list on another base floor"
+instruction = "Move to another floor of the same base. Press F8, take a list sample, and record the floor and wall positions relative to the containers. Keep the floor/wall description factual; do not infer a general floor or wall rule from one changed list."
+next_action = "Record the floor/wall position, UI container set, and location/list Cross_Checks."
+expected = [
+  "A marker interval on a different floor",
+  "Floor and wall positions relative to the containers are recorded",
+  "The accessible list and location sample are available for comparison",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "floor.position"
+label = "Floor position relative to the containers"
+type = "text"
+required = true
+source = "user"
+help = "Record which floor and where the player stands relative to the containers."
+
+[[steps.fields]]
+id = "floor.wall-position"
+label = "Intervening wall/floor geometry"
+type = "text"
+required = true
+source = "user"
+help = "Describe any wall or floor between the player and containers; do not estimate a numeric range."
+
+[[steps.fields]]
+id = "floor.route-visible"
+label = "Container route visible"
+type = "boolean"
+required = true
+source = "user"
+help = "Record whether a direct visible route to the containers existed."
+
+[[steps.fields]]
+id = "floor.accessible-containers"
+label = "Accessible containers shown by the UI"
+type = "text"
+required = true
+source = "user"
+help = "Name the containers offered on this floor."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value for this floor's marker interval."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side environment location for this floor."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse location bucket for this floor."
+
+[[steps.screenshots]]
+id = "other-floor-position"
+prompt = "Capture the other-floor position and the storage-ingredient UI, if a screenshot is available."
+association = "location_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "other-floor-accessible-set"
+ui_prompt = "Name the accessible containers shown by the UI on the other floor."
+probe_prompt = "Inspect this marker interval's listed_count, container_kinds, and storage_container_kinds."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "other-floor-location"
+ui_prompt = "Record the actual floor/base location and wall relationship."
+probe_prompt = "Inspect location_name and transition_bucket for the same interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "base-exit-boundary"
+order = 130
+phase = "procedure"
+title = "Cross the base boundary from interior to exterior"
+instruction = "Return near the original containers. Press F8 immediately before crossing the base boundary, walk slowly outside, and take a list sample just outside the boundary. Record the boundary indication and the visible route back to the containers."
+next_action = "Record the outside position, boundary indication, UI list, and transition Cross_Checks."
+expected = [
+  "A marker immediately before the outward boundary crossing",
+  "A list sample just outside the boundary",
+  "The boundary indication and visible container route are recorded",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "exit.boundary-indication"
+label = "Base boundary indication"
+type = "text"
+required = true
+source = "user"
+help = "Record the game's boundary indication and where it appeared relative to the crossing."
+
+[[steps.fields]]
+id = "exit.outside-position"
+label = "Just-outside sample position"
+type = "text"
+required = true
+source = "user"
+help = "Describe the outside position relative to the boundary and containers."
+
+[[steps.fields]]
+id = "exit.visible-route"
+label = "Visible container route"
+type = "text"
+required = true
+source = "user"
+help = "Record the visible route to the containers; do not turn it into a numeric range estimate."
+
+[[steps.fields]]
+id = "exit.accessible-containers"
+label = "Accessible containers just outside"
+type = "text"
+required = true
+source = "user"
+help = "Name the containers offered just outside the boundary."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value for the outward-transition interval."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side location after crossing."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse bucket after crossing."
+
+[[steps.screenshots]]
+id = "base-exit-boundary"
+prompt = "Capture the boundary indication and the outside storage-ingredient UI, if a screenshot is available."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "base-exit-accessible-set"
+ui_prompt = "Name the accessible containers shown just outside the base boundary."
+probe_prompt = "Inspect the outward-transition list records for listed_count and container kinds."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "base-exit-location"
+ui_prompt = "Record the actual interior/exterior state and location while crossing the boundary."
+probe_prompt = "Inspect the location samples' location_name and transition_bucket across the crossing."
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "outside-wall-blocked"
+order = 140
+phase = "procedure"
+title = "Sample an outside position with a wall blocking sight"
+instruction = "Outside, choose a wall-blocked position and a similar-distance clear-sight position as a pair. At the wall-blocked position press F8 and take a list sample with a wall between the player and the containers. Record the exact position and what was visible. Use the same pair id as the clear-sight step. Do not estimate a numeric range."
+next_action = "Record the wall-blocked position and list/location evidence, then take the paired clear-sight sample."
+expected = [
+  "A list sample with a wall between the player and containers",
+  "The exact position and visible state are recorded",
+  "The paired clear-sight position uses the same pair id",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "wall.pair-id"
+label = "Wall/clear pair id"
+type = "string"
+required = true
+source = "user"
+help = "Use the same id in the clear-sight step, for example wall-pair-1."
+
+[[steps.fields]]
+id = "wall.position"
+label = "Wall-blocked position"
+type = "text"
+required = true
+source = "user"
+help = "Record the position and the wall/floor geometry between player and containers."
+
+[[steps.fields]]
+id = "wall.relation"
+label = "Sight relation"
+type = "enum"
+required = true
+source = "user"
+allowed = ["wall-between", "floor-or-wall-occluded", "other"]
+help = "Describe the obstruction without inferring a general wall/floor rule."
+
+[[steps.fields]]
+id = "wall.containers-visible"
+label = "Containers visible from this position"
+type = "boolean"
+required = true
+source = "user"
+help = "Record direct visibility, not whether the list included the containers."
+
+[[steps.fields]]
+id = "wall.relative-distance"
+label = "Relative-distance note"
+type = "text"
+required = false
+source = "user"
+help = "Note similarity to the paired clear-sight position; do not invent a numeric range."
+
+[[steps.fields]]
+id = "wall.accessible-containers"
+label = "Accessible containers shown by the UI"
+type = "text"
+required = true
+source = "user"
+help = "Name the containers offered at the wall-blocked position."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value for the wall-blocked interval."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side environment location for the wall-blocked position."
+
+[[steps.screenshots]]
+id = "wall-blocked-position"
+prompt = "Capture the wall-blocked view and the storage-ingredient UI, if a screenshot is available."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "wall-accessible-set"
+ui_prompt = "Name the accessible containers shown while the wall blocks direct sight."
+probe_prompt = "Inspect the wall-blocked list records for listed_count and container kinds."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "wall-location"
+ui_prompt = "Record the actual outside location and wall relationship."
+probe_prompt = "Inspect location_name and transition_bucket for the wall-blocked interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "outside-clear-sight"
+order = 150
+phase = "procedure"
+title = "Sample the paired outside clear-line-of-sight position"
+instruction = "At the paired clear-line-of-sight position at a similar distance, press F8 and take another list sample. Record the exact position and what was visible. Use the same pair id as the wall-blocked step and keep the two positions comparable; do not estimate a numeric range."
+next_action = "Compare the clear-sight sample with the wall-blocked sample and record the list/location Cross_Checks."
+expected = [
+  "A list sample at a similar distance with clear line of sight",
+  "The pair id matches the wall-blocked position",
+  "Visibility and accessible-list differences remain observations, not a general wall rule",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "clear.pair-id"
+label = "Wall/clear pair id"
+type = "string"
+required = true
+source = "user"
+help = "Must match the wall-blocked step's pair id."
+
+[[steps.fields]]
+id = "clear.position"
+label = "Clear-sight position"
+type = "text"
+required = true
+source = "user"
+help = "Record the position and the clear route to the containers."
+
+[[steps.fields]]
+id = "clear.relation"
+label = "Sight relation"
+type = "enum"
+required = true
+source = "user"
+allowed = ["clear-line-of-sight", "other"]
+help = "Record clear line of sight or explain the other state."
+
+[[steps.fields]]
+id = "clear.containers-visible"
+label = "Containers visible from this position"
+type = "boolean"
+required = true
+source = "user"
+help = "Record direct visibility, not whether the list included the containers."
+
+[[steps.fields]]
+id = "clear.relative-distance"
+label = "Relative-distance note"
+type = "text"
+required = false
+source = "user"
+help = "Note similarity to the paired wall-blocked position; do not invent a numeric range."
+
+[[steps.fields]]
+id = "clear.accessible-containers"
+label = "Accessible containers shown by the UI"
+type = "text"
+required = true
+source = "user"
+help = "Name the containers offered at the clear-sight position."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value for the clear-sight interval."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side environment location for the clear-sight position."
+
+[[steps.screenshots]]
+id = "clear-sight-position"
+prompt = "Capture the clear-sight view and the storage-ingredient UI, if a screenshot is available."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "clear-accessible-set"
+ui_prompt = "Name the accessible containers shown with clear line of sight."
+probe_prompt = "Inspect the clear-sight list records for listed_count and container kinds."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "clear-location"
+ui_prompt = "Record the actual outside location and clear sight relationship."
+probe_prompt = "Inspect location_name and transition_bucket for the clear-sight interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "base-reentry"
+order = 160
+phase = "procedure"
+title = "Re-enter the base and repeat the transition"
+instruction = "Press F8 before re-entering the base, cross the boundary, and take a list sample just inside. Record the boundary indication and the accessible set. Then repeat the inside/outside pair once more in the next two steps so the transition is not a single ambiguous observation."
+next_action = "Record the inward transition and Cross_Checks, then repeat the outward/inward pair."
+expected = [
+  "A marker immediately before the inward crossing",
+  "A list sample just inside the base",
+  "The inward transition is paired with a later repeat",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "reentry.boundary-indication"
+label = "Re-entry boundary indication"
+type = "text"
+required = true
+source = "user"
+help = "Record the boundary indication on the inward crossing."
+
+[[steps.fields]]
+id = "reentry.inside-position"
+label = "Just-inside sample position"
+type = "text"
+required = true
+source = "user"
+help = "Describe the inside position relative to the boundary and containers."
+
+[[steps.fields]]
+id = "reentry.accessible-containers"
+label = "Accessible containers just inside"
+type = "text"
+required = true
+source = "user"
+help = "Name the containers offered just inside the base."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value for the inward-transition interval."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side location after re-entry."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse bucket after re-entry."
+
+[[steps.screenshots]]
+id = "base-reentry-boundary"
+prompt = "Capture the inward boundary crossing and the inside storage-ingredient UI, if a screenshot is available."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "reentry-accessible-set"
+ui_prompt = "Name the accessible containers shown just inside the base."
+probe_prompt = "Inspect the inward-transition list records for listed_count and container kinds."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "reentry-location"
+ui_prompt = "Record the actual interior/exterior state and location on re-entry."
+probe_prompt = "Inspect location_name and transition_bucket across the inward crossing."
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "base-exit-repeat"
+order = 170
+phase = "procedure"
+title = "Repeat the outward boundary crossing"
+instruction = "Repeat the outward half of the inside/outside pair: near the original containers press F8 immediately before crossing, walk slowly outside, and take the list sample just outside. Reference the first outward marker interval in the pair note."
+next_action = "Record the repeated outward transition and Cross_Checks."
+expected = [
+  "A second outward marker interval and outside list sample",
+  "The first outward transition is referenced for comparison",
+  "Repeated and first observations remain separate marker intervals",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "repeat.first-outward-reference"
+label = "First outward marker/reference"
+type = "string"
+required = true
+source = "user"
+help = "Reference the base-exit-boundary marker or Observation_Reference used for the first outward sample."
+
+[[steps.fields]]
+id = "repeat.outside-position"
+label = "Repeated just-outside position"
+type = "text"
+required = true
+source = "user"
+help = "Record the repeated outside position and boundary indication."
+
+[[steps.fields]]
+id = "repeat.accessible-containers"
+label = "Accessible containers on repeated outside sample"
+type = "text"
+required = true
+source = "user"
+help = "Name the containers offered on the repeated outside sample."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value for the repeated outward interval."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side location for the repeated outward sample."
+
+[[steps.screenshots]]
+id = "base-exit-repeat"
+prompt = "Capture the repeated outward boundary sample, if a screenshot is available."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "exit-repeat-accessible-set"
+ui_prompt = "Name the accessible containers on the repeated outward sample."
+probe_prompt = "Inspect the repeated outward list records for listed_count and container kinds; compare with the first outward interval."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exit-repeat-location"
+ui_prompt = "Record the actual repeated outside location."
+probe_prompt = "Inspect location_name and transition_bucket for the repeated outward interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "base-reentry-repeat"
+order = 180
+phase = "procedure"
+title = "Repeat the inward boundary crossing"
+instruction = "Press F8 before re-entering, cross the boundary, and take the repeated list sample just inside. Reference the first inward marker interval. Together with the repeated outward step this completes the second inside/outside pair."
+next_action = "Record the repeated inward transition and Cross_Checks, then continue to the freighter."
+expected = [
+  "A second inward marker interval and inside list sample",
+  "The first inward transition is referenced for comparison",
+  "Both transition pairs are retained as separate evidence intervals",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "repeat.first-inward-reference"
+label = "First inward marker/reference"
+type = "string"
+required = true
+source = "user"
+help = "Reference the base-reentry marker or Observation_Reference used for the first inward sample."
+
+[[steps.fields]]
+id = "repeat.inside-position"
+label = "Repeated just-inside position"
+type = "text"
+required = true
+source = "user"
+help = "Record the repeated inside position and boundary indication."
+
+[[steps.fields]]
+id = "repeat.accessible-containers"
+label = "Accessible containers on repeated inside sample"
+type = "text"
+required = true
+source = "user"
+help = "Name the containers offered on the repeated inside sample."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value for the repeated inward interval."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side location for the repeated inward sample."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse bucket for the repeated inward sample."
+
+[[steps.screenshots]]
+id = "base-reentry-repeat"
+prompt = "Capture the repeated inward boundary sample, if a screenshot is available."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "reentry-repeat-accessible-set"
+ui_prompt = "Name the accessible containers on the repeated inward sample."
+probe_prompt = "Inspect the repeated inward list records for listed_count and container kinds; compare with the first inward interval."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "reentry-repeat-location"
+ui_prompt = "Record the actual repeated inside location."
+probe_prompt = "Inspect location_name and transition_bucket for the repeated inward interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "freighter-entry"
+order = 190
+phase = "procedure"
+title = "Board the freighter and sample the transition"
+instruction = "Travel to the freighter by the normal game route. Press F8 before docking or boarding, enter the freighter, wait three seconds, and take a list sample if the storage-ingredient UI is available. Record the route and location. If no list-producing UI is available, press F8 and wait three seconds there anyway, then record that no list-producing UI was available; do not invent a list sample."
+next_action = "Record boarding evidence and location/list Cross_Checks, or the no-list-UI outcome with its reason."
+expected = [
+  "A marker before docking/boarding and a freighter location sample",
+  "A list sample when the UI is available, or an explicit no-list-UI outcome",
+  "The freighter location_name/transition_bucket is compared with the actual state",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 0
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "freighter.entry-route"
+label = "Docking/boarding route"
+type = "text"
+required = true
+source = "user"
+help = "Record the normal route, docking/boarding action, and entry position."
+
+[[steps.fields]]
+id = "freighter.entry-state"
+label = "Freighter entry state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["freighter-interior", "docked-exterior", "other"]
+help = "Record the actual state after boarding or waiting."
+
+[[steps.fields]]
+id = "freighter.list-ui-available"
+label = "Storage-ingredient list UI available"
+type = "boolean"
+required = true
+source = "user"
+help = "If false, do not invent a list sample; explain the no-list-UI outcome."
+
+[[steps.fields]]
+id = "freighter.ui-availability-note"
+label = "List UI availability/outcome note"
+type = "text"
+required = true
+source = "user"
+help = "Describe the UI attempt, or state that no list-producing UI was available after the three-second wait."
+
+[[steps.fields]]
+id = "freighter.accessible-containers"
+label = "Accessible containers shown by the UI"
+type = "text"
+required = false
+source = "user"
+help = "Required when the list UI was available; otherwise leave empty and record the no-list-UI outcome."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0.0
+help = "Probe-side value when a freighter list observation exists."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side location while boarding the freighter."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse bucket while boarding the freighter."
+
+[[steps.screenshots]]
+id = "freighter-entry"
+prompt = "Capture the freighter entry state and the storage-ingredient UI if available, if a screenshot is available."
+association = "location_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "freighter-entry-accessible-set"
+ui_prompt = "Name the accessible containers shown inside the freighter, or record that no storage-ingredient list UI was available."
+probe_prompt = "When a list was produced, inspect the freighter-entry list records for listed_count, container_kinds, and storage_container_kinds. When no UI was available, select not-observed and keep the no-list outcome; do not invent a list sample."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "freighter-entry-location"
+ui_prompt = "Record the actual freighter interior/docked state after boarding."
+probe_prompt = "Inspect location_name and transition_bucket for the freighter-entry marker interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "freighter-exit"
+order = 200
+phase = "procedure"
+title = "Leave the freighter and take the exterior sample"
+instruction = "Return to the freighter exit by the normal route. Press F8 before leaving, exit, and take the exterior list sample if the storage-ingredient UI is available. Record the exit route, outside position, and list. If no list-producing UI is available, press F8 and wait three seconds there anyway, then record that outcome; do not invent a list sample. Keep freighter-range questions separate from base wall/floor questions."
+next_action = "Record the freighter-exit location and list Cross_Checks, or the no-list-UI outcome, then return to the base ship."
+expected = [
+  "A marker immediately before leaving the freighter",
+  "An exterior freighter location sample",
+  "A list sample when the UI is available, or an explicit no-list-UI outcome",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 0
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "freighter-exit.route"
+label = "Exit route and outside position"
+type = "text"
+required = true
+source = "user"
+help = "Record the normal exit route and where the exterior sample was taken relative to the freighter."
+
+[[steps.fields]]
+id = "freighter-exit.state"
+label = "Freighter exterior state"
+type = "enum"
+required = true
+source = "user"
+allowed = [
+  "freighter-exterior",
+  "docked-exterior",
+  "space",
+  "planet-or-station",
+  "other",
+]
+help = "Record the actual state after leaving the freighter."
+
+[[steps.fields]]
+id = "freighter-exit.list-ui-available"
+label = "Storage-ingredient list UI available"
+type = "boolean"
+required = true
+source = "user"
+help = "If false, keep the explicit no-list-UI outcome and do not invent a list sample."
+
+[[steps.fields]]
+id = "freighter-exit.ui-availability-note"
+label = "List UI availability/outcome note"
+type = "text"
+required = true
+source = "user"
+help = "Describe the UI attempt, or state that no list-producing UI was available after the three-second wait."
+
+[[steps.fields]]
+id = "freighter-exit.accessible-containers"
+label = "Accessible containers shown outside the freighter"
+type = "text"
+required = false
+source = "user"
+help = "Required when the list UI was available; otherwise leave empty and retain the no-list-UI outcome."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0
+help = "Probe-side value when a freighter-exit list observation exists."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side location after leaving the freighter."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse bucket after leaving the freighter."
+
+[[steps.screenshots]]
+id = "freighter-exit"
+prompt = "Capture the freighter exterior position and storage-ingredient UI if available, if a screenshot is available."
+association = "location_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "freighter-exit-accessible-set"
+ui_prompt = "Name the accessible containers shown outside the freighter, or record that no list UI was available."
+probe_prompt = "Inspect any freighter-exit list records for listed_count and container kinds. Use not-observed when no UI was available and retain the UI outcome."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "freighter-exit-location"
+ui_prompt = "Record the actual freighter-exterior location."
+probe_prompt = "Inspect location_name and transition_bucket for the freighter-exit marker interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "ship-entry"
+order = 210
+phase = "procedure"
+title = "Enter the base ship and sample the pilot-seat state"
+instruction = "Return to the base ship. Press F8 before entering, enter normally, sit in the pilot seat, wait three seconds, and attempt the same storage-ingredient list sample. Record the ship state and whether the list-producing UI was available. If it was not, press F8 and wait three seconds there anyway, then record the no-list-UI outcome. Do not infer a ship reach rule from an absent UI or an empty list."
+next_action = "Record the pilot-seat state, location, and list Cross_Checks, or the no-list-UI outcome."
+expected = [
+  "A marker immediately before entering the ship",
+  "A location sample with the player in the pilot seat",
+  "A list sample when available, or an explicit no-list-UI outcome",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 0
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "ship.entry-state"
+label = "Ship entry state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pilot-seat", "ship-interior", "other"]
+help = "Record the actual state after the three-second wait."
+
+[[steps.fields]]
+id = "ship.list-ui-available"
+label = "Storage-ingredient list UI available"
+type = "boolean"
+required = true
+source = "user"
+help = "If false, keep the explicit no-list-UI outcome and do not invent a list sample."
+
+[[steps.fields]]
+id = "ship.ui-availability-note"
+label = "List UI availability/outcome note"
+type = "text"
+required = true
+source = "user"
+help = "Describe the UI attempt, or state that no list-producing UI was available after the three-second wait."
+
+[[steps.fields]]
+id = "ship.accessible-containers"
+label = "Accessible containers shown while in the ship"
+type = "text"
+required = false
+source = "user"
+help = "Required when the list UI was available; otherwise leave empty and retain the no-list-UI outcome."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0
+help = "Probe-side value when a ship list observation exists."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side location while seated in the ship."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse bucket while seated in the ship."
+
+[[steps.screenshots]]
+id = "ship-entry"
+prompt = "Capture the ship/pilot-seat state and storage-ingredient UI if available, if a screenshot is available."
+association = "location_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "ship-entry-accessible-set"
+ui_prompt = "Name the accessible containers shown in the ship, or record that no list UI was available."
+probe_prompt = "Inspect any ship-entry list records for listed_count and container kinds. Use not-observed when no UI was available and retain the UI outcome."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-entry-location"
+ui_prompt = "Record the actual ship/pilot-seat state."
+probe_prompt = "Inspect location_name and transition_bucket for the ship-entry marker interval; the expected coarse bucket is ship only if the evidence shows it."
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "ship-exit"
+order = 220
+phase = "procedure"
+title = "Leave the ship and take the outside sample"
+instruction = "Press F8 before leaving the ship, exit by the normal route, and take the outside list sample if the storage-ingredient UI is available. Record the outside position and list, or the explicit no-list-UI outcome after the three-second wait. Keep the ship transition distinct from the freighter and base transitions."
+next_action = "Record the ship-exit location and list Cross_Checks, then return to the base for cadence checks."
+expected = [
+  "A marker immediately before leaving the ship",
+  "An outside location sample",
+  "A list sample when available, or an explicit no-list-UI outcome",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 0
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "ship-exit.position"
+label = "Outside position after leaving the ship"
+type = "text"
+required = true
+source = "user"
+help = "Record the position relative to the ship and base containers."
+
+[[steps.fields]]
+id = "ship-exit.list-ui-available"
+label = "Storage-ingredient list UI available"
+type = "boolean"
+required = true
+source = "user"
+help = "If false, keep the explicit no-list-UI outcome and do not invent a list sample."
+
+[[steps.fields]]
+id = "ship-exit.ui-availability-note"
+label = "List UI availability/outcome note"
+type = "text"
+required = true
+source = "user"
+help = "Describe the UI attempt, or state that no list-producing UI was available after the three-second wait."
+
+[[steps.fields]]
+id = "ship-exit.accessible-containers"
+label = "Accessible containers shown outside the ship"
+type = "text"
+required = false
+source = "user"
+help = "Required when the list UI was available; otherwise leave empty and retain the no-list-UI outcome."
+
+[[steps.fields]]
+id = "probe.listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0
+help = "Probe-side value when a ship-exit list observation exists."
+
+[[steps.fields]]
+id = "probe.location-name"
+label = "Probe environment location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side location after leaving the ship."
+
+[[steps.fields]]
+id = "probe.transition-bucket"
+label = "Probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse bucket after leaving the ship."
+
+[[steps.screenshots]]
+id = "ship-exit"
+prompt = "Capture the outside-ship position and storage-ingredient UI if available, if a screenshot is available."
+association = "location_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "ship-exit-accessible-set"
+ui_prompt = "Name the accessible containers shown outside the ship, or record that no list UI was available."
+probe_prompt = "Inspect any ship-exit list records for listed_count and container kinds. Use not-observed when no UI was available and retain the UI outcome."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-exit-location"
+ui_prompt = "Record the actual outside-ship location."
+probe_prompt = "Inspect location_name and transition_bucket for the ship-exit marker interval."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "cadence-quiet"
+order = 230
+phase = "procedure"
+title = "Record the 60-second quiet cadence interval"
+instruction = "Stand inside the base near the containers. Press F8 at the start of a 60-second quiet interval. Stand still and do not open the inventory, build/crafting, or storage-ingredient UI during the interval. Record the start/end time, whether any UI opened or location change occurred, and any list calls observed. The probe's 2 Hz location samples continue; the absence of list calls is an observation, not a failure. Let the next step's opening F8 close this interval."
+next_action = "Record the quiet interval timing, movement/UI state, list-call count, location cadence, and thread observations."
+expected = [
+  "A 60-second quiet interval bounded by F8 markers",
+  "No intentional UI opens or movement during the interval",
+  "List-call cadence and 2 Hz location samples with thread ids are available for comparison",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 0
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "quiet.start-time"
+label = "Quiet interval start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time at the opening F8, if visible."
+
+[[steps.fields]]
+id = "quiet.end-time"
+label = "Quiet interval end time"
+type = "timestamp"
+required = false
+source = "user"
+help = "UTC time at the end of the 60-second wait; leave empty rather than inventing it."
+
+[[steps.fields]]
+id = "quiet.duration"
+label = "Quiet interval duration"
+type = "integer"
+required = true
+source = "user"
+unit = "s"
+min = 0
+help = "Record the actual elapsed seconds; the required wait is 60 seconds."
+
+[[steps.fields]]
+id = "quiet.movement-state"
+label = "Movement during quiet interval"
+type = "enum"
+required = true
+source = "user"
+allowed = ["standing-still", "other"]
+help = "Use other only to describe an actual movement anomaly."
+
+[[steps.fields]]
+id = "quiet.ui-opened"
+label = "Inventory/build/storage UI opened during quiet interval"
+type = "boolean"
+required = true
+source = "user"
+help = "Expected false. If true, retain the interval and record the anomaly instead of silently relabelling it active."
+
+[[steps.fields]]
+id = "quiet.location-change-observed"
+label = "Location change observed during quiet interval"
+type = "boolean"
+required = true
+source = "user"
+help = "Record any actual location change, including an unexpected one."
+
+[[steps.fields]]
+id = "quiet.list-call-count"
+label = "List calls observed during quiet interval"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count list observations in this marker interval from the session log; 0 is valid for a quiet interval."
+
+[[steps.fields]]
+id = "quiet.location-sample-count"
+label = "Location samples observed during quiet interval"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count player_location records in this marker interval from the session log."
+
+[[steps.fields]]
+id = "quiet.probe-list-call-index"
+label = "Probe list call_index"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/call_index"
+min = 1
+help = "Stable call index of the selected list observation; leave unselected when no list call occurred."
+
+[[steps.fields]]
+id = "quiet.probe-location-sample-index"
+label = "Probe location sample_index"
+type = "integer"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/sample_index"
+min = 1
+help = "Stable sample index of the selected location sample."
+
+[[steps.fields]]
+id = "quiet.probe-seconds-since-previous"
+label = "Probe seconds_since_previous_sample"
+type = "number"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/seconds_since_previous_sample"
+unit = "s"
+min = 0
+help = "Observed interval between location samples for the selected record."
+
+[[steps.fields]]
+id = "quiet.probe-sample-interval"
+label = "Probe configured sample_interval_seconds"
+type = "number"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/sample_interval_seconds"
+unit = "s"
+min = 0
+help = "The probe's configured location cadence; compare it with the observed spacing rather than assuming 2 Hz from the label."
+
+[[steps.fields]]
+id = "quiet.probe-thread-id"
+label = "Probe location thread_id"
+type = "integer"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/thread_id"
+help = "Thread id recorded on the location sample."
+
+[[steps.fields]]
+id = "quiet.probe-game-thread-id"
+label = "Probe location game_thread_id"
+type = "integer"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/game_thread_id"
+help = "Game thread id recorded on the location sample."
+
+[[steps.fields]]
+id = "quiet.notes"
+label = "Quiet cadence notes"
+type = "text"
+required = false
+source = "user"
+help = "Record anomalies, dropped records, or anything that changed the quiet state."
+
+[[steps.screenshots]]
+id = "quiet-position"
+prompt = "Optionally capture the still base position used for the quiet cadence interval."
+association = "location_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "quiet-list-cadence"
+ui_prompt = "Record the full 60-second quiet interval, whether any UI was opened, and how many list calls occurred."
+probe_prompt = "Inspect list observations in the marker interval by call_index and timestamp. Zero list calls is a valid quiet-cadence observation; do not treat it as a probe failure."
+selector = "list_sample"
+value_pointer = "/data/call_index"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "quiet-location-cadence"
+ui_prompt = "Compare the actual quiet standing interval with the location samples' timing and thread fields."
+probe_prompt = "Inspect sample_index, seconds_since_previous_sample, sample_interval_seconds, thread_id, and game_thread_id for location samples in the interval."
+selector = "location_sample"
+value_pointer = "/data/seconds_since_previous_sample"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "quiet-location"
+ui_prompt = "Confirm the actual base-interior location used for the quiet interval."
+probe_prompt = "Inspect location_name and transition_bucket for the quiet location samples."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "cadence-active"
+order = 240
+phase = "procedure"
+title = "Record the 60-second active cadence interval"
+instruction = "Press F8 at the start of a 60-second active interval. Spend it in ordinary movement and inventory/build-menu use in and around the base. Record each time the storage-ingredient UI opens and each location change. Do not move items or add extra F8 markers during the interval. Let the next step's opening F8 close this interval, and preserve the ordinary activity rather than trying to make the cadence look regular."
+next_action = "Record the active interval timing, UI/location events, list cadence, and thread observations."
+expected = [
+  "A 60-second active interval bounded by F8 markers",
+  "UI openings and location changes are recorded as they occur",
+  "List calls and location samples can be compared with the quiet interval",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "active.start-time"
+label = "Active interval start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time at the opening F8, if visible."
+
+[[steps.fields]]
+id = "active.end-time"
+label = "Active interval end time"
+type = "timestamp"
+required = false
+source = "user"
+help = "UTC time at the end of the 60-second active interval; leave empty rather than inventing it."
+
+[[steps.fields]]
+id = "active.duration"
+label = "Active interval duration"
+type = "integer"
+required = true
+source = "user"
+unit = "s"
+min = 0
+help = "Record the actual elapsed seconds; the required interval is 60 seconds."
+
+[[steps.fields]]
+id = "active.movement-note"
+label = "Ordinary movement and UI activity"
+type = "text"
+required = true
+source = "user"
+help = "Describe movement and each inventory/build-menu use without moving items."
+
+[[steps.fields]]
+id = "active.ui-open-count"
+label = "Storage-ingredient UI openings"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count the times the UI was opened during this interval."
+
+[[steps.fields]]
+id = "active.location-change-count"
+label = "Location changes"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count observed location changes during ordinary movement."
+
+[[steps.fields]]
+id = "active.list-call-count"
+label = "List calls observed during active interval"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count list observations in this marker interval from the session log."
+
+[[steps.fields]]
+id = "active.location-sample-count"
+label = "Location samples observed during active interval"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count player_location records in this marker interval from the session log."
+
+[[steps.fields]]
+id = "active.probe-list-call-index"
+label = "Probe list call_index"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/call_index"
+min = 1
+help = "Stable call index of the selected list observation."
+
+[[steps.fields]]
+id = "active.probe-listed-count"
+label = "Probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0
+help = "Probe-side listed count for the selected active-interval list observation."
+
+[[steps.fields]]
+id = "active.probe-location-sample-index"
+label = "Probe location sample_index"
+type = "integer"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/sample_index"
+min = 1
+help = "Stable sample index of the selected location sample."
+
+[[steps.fields]]
+id = "active.probe-seconds-since-previous"
+label = "Probe seconds_since_previous_sample"
+type = "number"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/seconds_since_previous_sample"
+unit = "s"
+min = 0
+help = "Observed interval between location samples for the selected record."
+
+[[steps.fields]]
+id = "active.probe-thread-id"
+label = "Probe location thread_id"
+type = "integer"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/thread_id"
+help = "Thread id recorded on the location sample."
+
+[[steps.fields]]
+id = "active.probe-game-thread-id"
+label = "Probe location game_thread_id"
+type = "integer"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/game_thread_id"
+help = "Game thread id recorded on the location sample."
+
+[[steps.fields]]
+id = "active.notes"
+label = "Active cadence notes"
+type = "text"
+required = false
+source = "user"
+help = "Record anomalies, dropped records, or unexpected list/location behavior."
+
+[[steps.screenshots]]
+id = "active-ui"
+prompt = "Optionally capture one active-interval storage-ingredient UI and the current location."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "active-list-cadence"
+ui_prompt = "Compare the recorded active-interval UI openings and location changes with list-call frequency."
+probe_prompt = "Inspect list observations by call_index and timestamp in the active marker interval; compare frequency and thread ids with the quiet interval without assuming a fixed list cadence."
+selector = "list_sample"
+value_pointer = "/data/call_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "active-location-cadence"
+ui_prompt = "Compare ordinary movement and UI activity with the location sample timing and thread fields."
+probe_prompt = "Inspect sample_index, seconds_since_previous_sample, thread_id, and game_thread_id for active-interval location samples."
+selector = "location_sample"
+value_pointer = "/data/seconds_since_previous_sample"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "active-accessible-set"
+ui_prompt = "Name the accessible containers shown by one active-interval UI opening."
+probe_prompt = "Inspect the same marker interval's listed_count, container_kinds, and storage_container_kinds."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+# ---------------------------------------------------------------------------
+# Final persistence: save -> reload -> dump -> compare, in this order.
+# Finish every probe action and all cleanup before persistence-save. The
+# post-reload comparison uses the matching pre-save sample, not merely the
+# immediately preceding state.
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "persistence-save"
+order = 900
+phase = "persistence-save"
+title = "Final save: finish cleanup and save the Test_Save"
+instruction = "Finish every probe action and all cleanup before starting this four-phase persistence sequence; never add cleanup after it. Return to the recorded safe base position and leave the base, containers, ship, and freighter in the intended final state. Identify the matching pre-save list sample for the post-reload comparison (normally the in-base baseline). Save only the recorded Test_Save slot with the game's normal save action; do not save in any other slot. Record the save time and which save/manifest pair was updated."
+next_action = "Confirm cleanup is complete and the pre-save comparison reference is recorded, then save only the Test_Save."
+expected = [
+  "All cleanup completed before the final sequence",
+  "Character at the recorded safe base position",
+  "The matching pre-save list-sample reference is recorded",
+  "Only the recorded Test_Save slot saved",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "persistence.cleanup-complete"
+label = "Cleanup complete before final sequence"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true before saving; if false, finish cleanup before starting persistence-save again."
+
+[[steps.fields]]
+id = "persistence.safe-position"
+label = "Final safe base position"
+type = "string"
+required = true
+source = "user"
+help = "The recorded safe base position used for the final save."
+
+[[steps.fields]]
+id = "persistence.final-state"
+label = "Intended final base/container/vehicle state"
+type = "text"
+required = true
+source = "user"
+help = "Record the final base, containers, ship, and freighter state; no item moves or cleanup belong after the save."
+
+[[steps.fields]]
+id = "persistence.pre-save-reference"
+label = "Matching pre-save list-sample reference"
+type = "string"
+required = true
+source = "user"
+help = "Cite the baseline/in-base marker and Observation_Reference to use after reload; do not use only the immediately preceding cadence state."
+
+[[steps.fields]]
+id = "persistence.pre-save-location"
+label = "Matching pre-save actual location"
+type = "string"
+required = true
+source = "user"
+help = "The actual base interior/floor/position for the selected pre-save sample."
+
+[[steps.fields]]
+id = "persistence.pre-save-containers"
+label = "Matching pre-save accessible containers"
+type = "text"
+required = true
+source = "user"
+help = "The game UI's accessible container set for the selected pre-save sample."
+
+[[steps.fields]]
+id = "persistence.pre-save-container-count"
+label = "Matching pre-save UI container count"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count of accessible containers shown by the game UI for the matching pre-save sample."
+
+[[steps.fields]]
+id = "persistence.save-time"
+label = "Save time"
+type = "timestamp"
+required = true
+source = "user"
+help = "Time of the final save in the Test_Save slot."
+
+[[steps.fields]]
+id = "persistence.files-updated"
+label = "Save files updated"
+type = "enum"
+required = true
+source = "user"
+allowed = ["automatic", "manual", "both", "unknown"]
+help = "Which member of the recorded slot pair the game updated."
+
+[[steps]]
+id = "persistence-reload"
+order = 910
+phase = "persistence-reload"
+title = "Reload the same Test_Save slot"
+instruction = "Leave the loaded state and load that same recorded Test_Save slot again. Confirm its slot marker and that it is the intended post-save state, not an older restore point or another slot. Wait for the world to become stable. Do not perform cleanup, item moves, or additional probe actions after the save. If the marker or state is wrong, stop without saving and follow the restore/confirmation procedure in test-save.md."
+next_action = "Confirm the same Test_Save slot and marker, then wait for stability before the post-reload dump."
+expected = [
+  "Same Test_Save slot reloaded",
+  "Slot marker confirmed",
+  "World stable and no cleanup or item moves performed",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "persistence.same-slot"
+label = "Same Test_Save slot reloaded"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; an older restore point is not the expected slot state."
+
+[[steps.fields]]
+id = "persistence.marker-confirmed"
+label = "Test_Save marker confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "The in-game marker still matches the recorded Test_Save."
+
+[[steps.fields]]
+id = "persistence.reload-time"
+label = "Reload time"
+type = "timestamp"
+required = true
+source = "user"
+help = "Time the same Test_Save slot was reloaded."
+
+[[steps.fields]]
+id = "persistence.loaded-state"
+label = "Post-reload loaded state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["loaded-and-stable", "loading", "wrong-slot", "unknown"]
+help = "The world must be stable before the final list sample; wrong-slot stops without saving."
+
+[[steps]]
+id = "persistence-dump"
+order = 920
+phase = "persistence-dump"
+title = "Dump the post-reload location and accessible list"
+instruction = "Once the reloaded world is stable and the character is at the same safe base position, press F8 and take one final list sample. Record the post-reload location, accessible containers, marker, and Observation_Reference. The ordered Session_Log is the dump; do not perform an item move or extra cleanup as a dump. Compare this sample with the matching pre-save sample recorded in persistence-save, not merely with the immediately preceding state."
+next_action = "Annotate the final marker and list/location observations, enter the post-reload UI values, and prepare the pre-save comparison."
+expected = [
+  "A post-reload F8 marker and forced location sample",
+  "One final list sample at the safe base position",
+  "Post-reload location and accessible containers recorded with references",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+
+[[steps.observations]]
+selector = "list_sample"
+min_count = 1
+
+[[steps.observations]]
+selector = "marker_location"
+min_count = 1
+
+[[steps.observations]]
+selector = "location_sample"
+min_count = 1
+
+[[steps.fields]]
+id = "persistence.post-reload-marker"
+label = "Post-reload F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the final list sample."
+
+[[steps.fields]]
+id = "persistence.post-reload-location"
+label = "Post-reload actual location"
+type = "string"
+required = true
+source = "user"
+help = "Base interior/floor/position after reload."
+
+[[steps.fields]]
+id = "persistence.post-reload-containers"
+label = "Post-reload accessible containers shown by the UI"
+type = "text"
+required = true
+source = "user"
+help = "Name every container offered by the post-reload storage-ingredient UI."
+
+[[steps.fields]]
+id = "persistence.post-reload-container-count"
+label = "Post-reload UI container count"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count the accessible containers shown by the post-reload game UI."
+
+[[steps.fields]]
+id = "persistence.post-reload-reference"
+label = "Post-reload Observation_Reference"
+type = "string"
+required = true
+source = "user"
+help = "Marker and list-observation reference for the final sample."
+
+[[steps.fields]]
+id = "persistence.probe-listed-count"
+label = "Post-reload probe listed_count"
+type = "integer"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+min = 0
+help = "Probe-side list count for the post-reload sample."
+
+[[steps.fields]]
+id = "persistence.probe-storage-kinds"
+label = "Post-reload probe storage_container_kinds"
+type = "text"
+required = false
+source = "log"
+selector = "list_sample"
+value_pointer = "/data/storage_container_kinds"
+help = "Probe-side filtered storage-container kinds for the post-reload sample."
+
+[[steps.fields]]
+id = "persistence.probe-location-name"
+label = "Post-reload probe location_name"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+help = "Probe-side environment location after reload."
+
+[[steps.fields]]
+id = "persistence.probe-transition-bucket"
+label = "Post-reload probe transition_bucket"
+type = "string"
+required = false
+source = "log"
+selector = "location_sample"
+value_pointer = "/data/environment/transition_bucket"
+help = "Probe-side coarse location bucket after reload."
+
+[[steps.screenshots]]
+id = "persistence-post-reload"
+prompt = "Optionally capture the post-reload storage-ingredient UI and location used for the final comparison."
+association = "list_sample"
+required = false
+
+[[steps.cross_checks]]
+id = "persistence-dump-accessible-set"
+ui_prompt = "Read the post-reload accessible container set and count from the game UI."
+probe_prompt = "Inspect the post-reload list records for listed_count, container_kinds, and storage_container_kinds; retain any difference."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "persistence-dump-location"
+ui_prompt = "Record the actual post-reload base-interior location."
+probe_prompt = "Inspect the post-reload location_name and transition_bucket."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "persistence-compare"
+order = 930
+phase = "persistence-compare"
+title = "Compare post-reload with the matching pre-save sample"
+instruction = "Compare the post-reload location and accessible containers with the matching pre-save sample recorded in persistence-save, not merely with the immediately preceding cadence state. Compare the post-reload list/location records with the earlier matching marker interval and record any changed container, kind, location, or count. Keep discrepancies visible. Finish with an overall pass, fail, or unresolved result. No cleanup, save, or additional in-game action belongs after this phase."
+next_action = "Record the pre-save/post-reload comparison and overall result, then exit NMS and run probe-check separately."
+expected = [
+  "Post-reload compared with the matching pre-save sample",
+  "Container set, count, and location differences recorded",
+  "An overall pass, fail, or unresolved result",
+]
+source = "docs/testing/probe-sessions.md#2-reach_watch"
+
+[[steps.fields]]
+id = "persistence.comparison-reference"
+label = "Pre-save sample used for comparison"
+type = "string"
+required = true
+source = "user"
+help = "Repeat the matching baseline/in-base marker and Observation_Reference from persistence-save."
+
+[[steps.fields]]
+id = "persistence.location-comparison"
+label = "Location comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["same", "changed", "unresolved"]
+help = "Compare post-reload with the matching pre-save actual location."
+
+[[steps.fields]]
+id = "persistence.container-set-comparison"
+label = "Accessible-container set comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["same", "changed", "unresolved"]
+help = "Compare the game UI's post-reload set with the matching pre-save UI set."
+
+[[steps.fields]]
+id = "persistence.list-count-before"
+label = "Matching pre-save UI container count"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "UI count recorded for the matching pre-save sample."
+
+[[steps.fields]]
+id = "persistence.list-count-after"
+label = "Post-reload UI container count"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "UI count recorded for the post-reload sample."
+
+[[steps.fields]]
+id = "persistence.discrepancies"
+label = "Comparison discrepancies"
+type = "text"
+required = true
+source = "user"
+help = "Record changed containers, kinds, counts, locations, or write none. Do not discard a mismatch."
+
+[[steps.fields]]
+id = "persistence.overall-result"
+label = "Overall post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "unresolved"]
+help = "Pass only when the post-reload location and accessible list agree with the matching pre-save sample; otherwise retain the discrepancy or unresolved state."
+
+[[steps.fields]]
+id = "persistence.notes"
+label = "Post-reload comparison notes"
+type = "text"
+required = false
+source = "user"
+help = "Record cadence or anomaly context needed to interpret the comparison."
+
+[[steps.cross_checks]]
+id = "persistence-compare-accessible-set"
+ui_prompt = "Compare the post-reload UI container set and count with the matching pre-save UI set and count."
+probe_prompt = "Compare the post-reload list records with the matching pre-save marker interval for listed_count, container_kinds, and storage_container_kinds; keep any changed entry or count."
+selector = "list_sample"
+value_pointer = "/data/listed_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "persistence-compare-storage-kinds"
+ui_prompt = "Compare the post-reload storage-container identities with the matching pre-save UI identities."
+probe_prompt = "Compare storage_container_kinds for the post-reload and matching pre-save list observations; do not infer a mapping that the evidence does not support."
+selector = "list_sample"
+value_pointer = "/data/storage_container_kinds"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "persistence-compare-location"
+ui_prompt = "Compare the post-reload actual location with the matching pre-save location."
+probe_prompt = "Compare location_name and transition_bucket for the post-reload and matching pre-save location samples."
+selector = "location_sample"
+value_pointer = "/data/environment/location_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "probe-check"
+order = 940
+phase = "procedure"
+title = "Exit NMS and run probe-check separately"
+instruction = "After the final save/reload/dump/compare sequence, exit NMS through its normal quit action and wait for the pyMHF process to exit. Do not delete or edit the log. Run ./dev probe-check 'probes/output/<session-id>/session.jsonl' using the real session directory; the input is session.jsonl, not session.json. Continue only with exit status 0, then review counts by probe and kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the closing record. A skipped hook is not an observation. A truncated log, malformed record, or out-of-order sequence is not complete evidence. Attach the checker output and completed checklist to the session record. The Companion only shows/copies this command and records the user-marked result; it does not run the checker or claim a pass."
+next_action = "Exit NMS, run probe-check on session.jsonl, record the result and integrity counts, and attach the output."
+expected = [
+  "NMS and pyMHF exited normally after the final comparison",
+  "probe-check run on the real session.jsonl with exit status 0",
+  "Counts, anomalies, skipped hooks, layout-unverified records, and closing record reviewed",
+  "Checker output and completed checklist attached to the session record",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "probe-check.exit-code"
+label = "probe-check exit code"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Continue only when the checker exits 0."
+
+[[steps.fields]]
+id = "probe-check.result"
+label = "User-marked probe-check result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run", "not-applicable"]
+help = "The user marks this after running the command; the Companion does not run the checker or infer a result."
+
+[[steps.fields]]
+id = "probe-check.errors"
+label = "Error records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count reported by probe-check."
+
+[[steps.fields]]
+id = "probe-check.anomalies"
+label = "Anomaly records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count reported by probe-check; review what each anomaly means for coverage."
+
+[[steps.fields]]
+id = "probe-check.layout-unverified"
+label = "layout_unverified records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count reported by probe-check; these records remain limited evidence."
+
+[[steps.fields]]
+id = "probe-check.skipped-hooks"
+label = "Skipped hooks"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "A skipped hook is not an observation; record the reason and evidence gap."
+
+[[steps.fields]]
+id = "probe-check.dropped-records"
+label = "Dropped records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count reported by probe-check; include the effect on list/location coverage."
+
+[[steps.fields]]
+id = "probe-check.malformed-records"
+label = "Malformed or out-of-order records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "A malformed record or out-of-order sequence is not complete evidence."
+
+[[steps.fields]]
+id = "probe-check.closing-record"
+label = "Closing record"
+type = "enum"
+required = true
+source = "user"
+allowed = ["present", "missing", "invalid"]
+help = "The writer closes the log at process exit; a missing close is an evidence gap."
+
+[[steps.fields]]
+id = "probe-check.output-reference"
+label = "Checker output reference"
+type = "string"
+required = true
+source = "user"
+help = "Where the checker output is attached to the session record."
+
+[[steps.fields]]
+id = "probe-check.counts-notes"
+label = "Counts and integrity notes"
+type = "text"
+required = false
+source = "user"
+help = "Review counts by probe and record kind, including any list/location gaps and anomalies."

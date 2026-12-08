@@ -41,6 +41,7 @@ Run these from the repository root in WSL:
 | `./dev sigscan` | Resolve the signature and NMS.rs ownership catalogs against the installed `NMS.exe` and write `.iss/sigscan.json`. |
 | `./dev re-lint` | Lint the RE notes against the conventions and question catalog; `./dev check` runs it after the other checks. |
 | `./dev probe-check <session-log>` | Validate a probe Session_Log and print its summary. |
+| `./dev companion [args]` | Run the developer-only Probe Session Companion with native Windows `cargo run -p iss-companion`; it needs neither Python nor `probes/.venv/`. `-Session`, `-OutputRoot`, `-Checklists`, and `-RepoRoot` forward as `--session`, `--output-root`, `--checklists`, and `--repo-root`. |
 | `./dev ci` | Run `check`, release and `dist` builds, the artifact scan again, `deny`, the PowerShell script tests, and the Python probe tests. |
 
 `./dev check` is the one definition of the fast checks. The `fast-checks-after-task` hook and the `ci` task both invoke it; do not maintain a separate list of equivalent checks in hooks, CI, or documentation. The GitHub Actions workflow runs `tools/dev.ps1 ci` so local and CI verification share the same entry points.

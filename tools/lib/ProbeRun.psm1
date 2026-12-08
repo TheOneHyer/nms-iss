@@ -6,7 +6,8 @@
 .DESCRIPTION
     Runs the Requirement 10 preconditions in order, writes a Probe_Session
     directory only after they all pass, and prepares the pyMHF stubs. It never
-    launches NMS or pyMHF: the user receives the exact command as a USER STEP.
+    launches NMS, pyMHF, or the Companion: the user receives the exact command
+    as a USER STEP and the optional Companion command as an OPTIONAL USER STEP.
 
     Every external result is obtained through an injectable scriptblock:
       -DoctorScript        returns the doctor exit/result and may write the
@@ -1472,6 +1473,13 @@ function Invoke-ProbeRun {
         }
         else {
             Write-ProbeRunMessage 'Probe session is ready. The runner has not launched No Man''s Sky.'
+            # Optional user action only: the runner never launches the Companion.
+            # The session id is validated above; quote it if that ever changes.
+            $companionSession = [string]$session.SessionId
+            if ($companionSession -notmatch '^[A-Za-z0-9._-]+$') {
+                $companionSession = Format-ProbeRunCommandArgument $companionSession
+            }
+            Write-ProbeRunMessage "OPTIONAL USER STEP: ./dev companion -Session $companionSession"
             $pymhfCommand = Get-ProbeRunPymhfCommand -SessionDirectory $session.SessionDirectory -ProbesRoot $ProbesRoot
             Write-ProbeRunMessage "USER STEP: $pymhfCommand"
             $userStep = $pymhfCommand

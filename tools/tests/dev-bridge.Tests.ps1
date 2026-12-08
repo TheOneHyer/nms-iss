@@ -113,6 +113,34 @@ BeforeAll {
         return [pscustomobject]@{ Bin = $bin; Log = $log }
     }
 
+    # Fake cargo that logs each argument on its own line and exits with the
+    # requested code. One line per argument keeps a value containing spaces or
+    # an apostrophe provably one argument, unlike a raw %* log. Delayed
+    # expansion makes the echoed value safe for cmd metacharacters.
+    function Add-FakeCargoArgs([pscustomobject]$Sandbox, [int]$ExitCode = 0) {
+        $bin = Join-Path -Path $Sandbox.Root -ChildPath 'fake-bin'
+        [void][IO.Directory]::CreateDirectory($bin)
+        $log = Join-Path -Path $Sandbox.Root -ChildPath 'cargo-args.log'
+        $script = @(
+            '@echo off'
+            'setlocal DisableDelayedExpansion'
+            ('set "log={0}"' -f $log)
+            '> "%log%" type nul'
+            ':next'
+            'if "%~1"=="" goto done'
+            'set "arg=%~1"'
+            'setlocal EnableDelayedExpansion'
+            '>>"%log%" echo(!arg!'
+            'endlocal'
+            'shift'
+            'goto next'
+            ':done'
+            ('exit /b {0}' -f $ExitCode)
+        ) -join "`r`n"
+        Set-Content -LiteralPath (Join-Path -Path $bin -ChildPath 'cargo.cmd') -Value $script -Encoding ascii
+        return [pscustomobject]@{ Bin = $bin; Log = $log }
+    }
+
     function New-TestScriptsFixture([pscustomobject]$Sandbox) {
         $testsDir = Join-Path -Path $Sandbox.Tools -ChildPath 'tests'
         [void][IO.Directory]::CreateDirectory($testsDir)
@@ -286,6 +314,119 @@ Describe 'tools/dev.ps1 iss-tools dispatch' {
         $lines = @(Get-Content -LiteralPath $cargo.Log)
         $lines | Should -HaveCount 1
         $lines[0].TrimEnd() | Should -BeExactly $case.Expected
+    }
+}
+
+Describe 'tools/dev.ps1 companion dispatch' {
+    It 'dispatches companion to cargo run -q -p iss-companion --' {
+        $sandbox = New-DevSandbox 'companion-dispatch'
+        $cargo = Add-FakeCargoArgs $sandbox
+
+        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $lines = @(Get-Content -LiteralPath $cargo.Log)
+        $lines | Should -Be @('run', '-q', '-p', 'iss-companion', '--')
+    }
+
+    It 'forwards <Option> as <Cli> with a path containing spaces and an apostrophe as one argument' -ForEach @(
+        @{
+            Option = '-Session'
+            Cli    = '--session'
+            Value  = '20261206T150000Z-3fa2'
+        }
+        @{
+            Option = '-OutputRoot'
+            Cli    = '--output-root'
+            Value  = "O'Brien Output"
+        }
+        @{
+            Option = '-Checklists'
+            Cli    = '--checklists'
+            Value  = "O'Brien Checklists"
+        }
+        @{
+            Option = '-RepoRoot'
+            Cli    = '--repo-root'
+            Value  = "O'Brien Repo"
+        }
+    ) {
+        $case = $_
+        $sandbox = New-DevSandbox ('companion-forward-' + $case.Cli.TrimStart('-'))
+        $cargo = Add-FakeCargoArgs $sandbox
+        # Path options resolve beneath TestDrive; the session option is an id.
+        $value = if ($case.Option -eq '-Session') {
+            $case.Value
+        }
+        else {
+            Join-Path -Path $TestDrive -ChildPath $case.Value
+        }
+
+        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin 120000 @($case.Option, $value)
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $lines = @(Get-Content -LiteralPath $cargo.Log)
+        $lines | Should -Be @('run', '-q', '-p', 'iss-companion', '--', $case.Cli, $value)
+    }
+
+    It 'forwards all four launcher options in order before pass-through arguments' {
+        $sandbox = New-DevSandbox 'companion-forward-all'
+        $cargo = Add-FakeCargoArgs $sandbox
+        $session = '20261206T150000Z-3fa2'
+        $outputRoot = Join-Path -Path $TestDrive -ChildPath "O'Brien Output"
+        $checklists = Join-Path -Path $TestDrive -ChildPath "O'Brien Checklists"
+        $repoRoot = Join-Path -Path $TestDrive -ChildPath "O'Brien Repo"
+        $taskArgs = @(
+            '-Session', $session,
+            '-OutputRoot', $outputRoot,
+            '-Checklists', $checklists,
+            '-RepoRoot', $repoRoot,
+            '--headless',
+            'C:\Fixtures\O''Brien\session file.json',
+            '$env:USERNAME'
+        )
+
+        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin 120000 $taskArgs
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $lines = @(Get-Content -LiteralPath $cargo.Log)
+        $lines | Should -Be @(
+            'run', '-q', '-p', 'iss-companion', '--',
+            '--session', $session,
+            '--output-root', $outputRoot,
+            '--checklists', $checklists,
+            '--repo-root', $repoRoot,
+            '--headless',
+            'C:\Fixtures\O''Brien\session file.json',
+            '$env:USERNAME'
+        )
+    }
+
+    It 'returns the non-zero cargo exit code' {
+        $sandbox = New-DevSandbox 'companion-cargo-failure'
+        $cargo = Add-FakeCargoArgs $sandbox 37
+
+        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 37 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $r.Stderr | Should -Match "step 'iss-companion' failed \(exit 37\)"
+        Test-Path -LiteralPath $cargo.Log | Should -BeTrue -Because 'cargo must have been invoked'
+    }
+
+    It 'returns the dispatcher unavailable exit code when Cargo.toml is missing' {
+        $sandbox = New-DevSandbox 'companion-no-manifest'
+        $cargo = Add-FakeCargoArgs $sandbox
+        Remove-Item -LiteralPath (Join-Path -Path $sandbox.Root -ChildPath 'Cargo.toml') -Force
+
+        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 3 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $r.Stderr | Should -Match "task 'companion' not available yet"
     }
 }
 

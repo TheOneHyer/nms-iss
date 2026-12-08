@@ -68,6 +68,52 @@ Complete these steps before every probe-specific script.
 6. The user, not the agent, runs the printed pyMHF command exactly as printed.
    Do not replace it with a hand-built mod path or add another mod folder.
 
+### Optional Companion workflow
+
+After step 5 creates the Session_Directory, the user may attach the external
+Probe Session Companion as a second-monitor aid. It is optional; the Markdown
+procedure and [checklist template](checklist-template.md) remain authoritative.
+
+1. Start the Companion separately with the session id printed by the runner:
+
+   ```bash
+   ./dev companion -Session <session-id>
+   ```
+
+   The runner may print this command as a hint, but the hint does not launch the
+   Companion. The Companion attaches to the existing session; it does not start
+   or control NMS, pyMHF, a Probe, or the runner.
+2. Select the compatible data-driven checklist from
+   [docs/testing/checklists/](checklists/README.md) and follow its current-step
+   guidance. The Companion reads `session.json`, `session.jsonl`, and the
+   checklist definition. Log activity and navigation do not complete a step.
+3. Perform F8/F6/F7 in the game exactly as the Probe script requires. Alt+Tab to
+   the Companion to use its app-local annotation keys or equivalent buttons, then
+   confirm the refreshed Marker or Probe_Snapshot reference. These keys work only
+   while the Companion has focus; annotation sends no input to NMS.
+4. Explicitly paste a screenshot or import one through the file picker, associate
+   it with the current step and an existing Marker or Probe_Snapshot reference,
+   and enter the user-observed UI values and Cross_Check outcomes. The Companion
+   does not capture the screen or clipboard automatically and never modifies the
+   original image.
+5. Each committed annotation and completion change is saved immediately to
+   `probes/output/<session-id>/companion/<run-id>/run-record.json`, with screenshot
+   evidence in that run's `screenshots/` directory. Resume the same run after a
+   restart rather than creating duplicate evidence. After the session, run
+   [`probe-check`](#common-finish-and-probe-check) separately; the Companion only
+   records the user-marked checker status and never claims a checker result.
+
+The Companion's only writes are its Run_Record, atomic temporary replacement, and
+screenshot evidence beneath the existing Session_Directory. It does not modify
+`session.json`, `session.jsonl`, Probe source, or checklist definitions, and never
+writes to the game installation, saves, `%USERPROFILE%\NMS-Save-Backups`, or a
+metadata-supplied backup directory.
+
+Run_Record evidence does not replace this procedure, the Test_Save and backup
+safeguards, or `probe-check`. It does not create or promote a Fact_Entry or
+assign/promote a Confirmed, Inferred, or Unknown Confidence_Tag; the existing
+evidence review, Cross_Check, and Build_Mismatch rules still apply.
+
 ### Build_Mismatch opt-in
 
 The runner stops when the installed `nmspy` version does not match the numeric

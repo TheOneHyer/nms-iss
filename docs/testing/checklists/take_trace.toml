@@ -1,0 +1,1218 @@
+schema = 1
+name = "take_trace"
+version = 1
+title = "Take trace"
+probes = ["take_trace"]
+source = "docs/testing/probe-sessions.md#3-take_trace"
+
+# F8 is a boundary only. take_trace records do not embed the marker; correlate
+# their ordered seq values and call ids with the written marker table.
+[selectors.marker]
+label = "F8 marker"
+kind = "marker"
+id_pointer = "/data/number"
+
+# Every hooked call made by the Probe: cGcInventoryStore::Add, Remove,
+# InventoryTakeKind, and QuickTransferToTarget. The marker-interval group
+# preserves the order of function/phase/call_id records for one UI action.
+[selectors.take_trace_calls]
+label = "take_trace call sequence"
+kind = "observation"
+probe = "take_trace"
+group = "marker-interval"
+id_pointer = "/data/call_id"
+context_pointers = [
+  "/data/function",
+  "/data/phase",
+  "/data/call_id",
+  "/data/catalog_id",
+  "/seq",
+]
+
+[selectors.take_trace_calls.annotation]
+action = "probe-snapshot"
+primary = true
+
+[[selectors.take_trace_calls.matches]]
+pointer = "/data/function"
+exists = true
+
+[selectors.inventory_add]
+label = "cGcInventoryStore::Add calls"
+kind = "observation"
+probe = "take_trace"
+group = "marker-interval"
+id_pointer = "/data/call_id"
+context_pointers = ["/data/function", "/data/phase", "/seq"]
+
+[[selectors.inventory_add.matches]]
+pointer = "/data/function"
+equals = "cGcInventoryStore::Add"
+
+[selectors.inventory_remove]
+label = "cGcInventoryStore::Remove calls"
+kind = "observation"
+probe = "take_trace"
+group = "marker-interval"
+id_pointer = "/data/call_id"
+context_pointers = ["/data/function", "/data/phase", "/seq"]
+
+[[selectors.inventory_remove.matches]]
+pointer = "/data/function"
+equals = "cGcInventoryStore::Remove"
+
+[selectors.inventory_take]
+label = "InventoryTakeKind calls"
+kind = "observation"
+probe = "take_trace"
+group = "marker-interval"
+id_pointer = "/data/call_id"
+context_pointers = ["/data/function", "/data/phase", "/data/kind", "/seq"]
+
+[[selectors.inventory_take.matches]]
+pointer = "/data/function"
+equals = "InventoryTakeKind"
+
+[selectors.quick_transfer]
+label = "QuickTransferToTarget calls"
+kind = "observation"
+probe = "take_trace"
+group = "marker-interval"
+id_pointer = "/data/call_id"
+context_pointers = [
+  "/data/function",
+  "/data/phase",
+  "/data/source_slot",
+  "/seq",
+]
+
+[[selectors.quick_transfer.matches]]
+pointer = "/data/function"
+equals = "QuickTransferToTarget"
+
+# ---------------------------------------------------------------------------
+# Common safety, Test_Save, pre-flight, and session creation
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "preflight-safety"
+order = 10
+phase = "preflight"
+title = "Confirm the user-only, observe-only safety scope"
+instruction = """
+Run this checklist only as a user Probe_Session on the dedicated, backed-up Test_Save. The agent may only run probe-run -DryRun. The probe reads game state and installs reviewed observe-only hooks; it does not call take or transfer functions, write game memory, move items for the player, or write under the game installation or saves. The Companion reads the session files and writes only beneath probes/output/<session-id>/. Do not add a mod, command, macro, cheat, or memory edit to make an action easier.
+"""
+next_action = "Confirm the safety scope and the dedicated Test_Save before continuing."
+expected = [
+  "A user-run session on the backed-up Test_Save",
+  "No ISS take, transfer, or other game-function call",
+]
+source = "docs/testing/probe-sessions.md#safety-and-scope"
+
+[[steps.fields]]
+id = "safety.confirmed"
+label = "Safety scope confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the session is user-run on the backed-up Test_Save and the probe remains observe-only."
+
+[[steps.fields]]
+id = "safety.operator"
+label = "Operator"
+type = "string"
+required = true
+source = "user"
+help = "Person running the in-game session."
+
+[[steps]]
+id = "preflight-test-save"
+order = 20
+phase = "preflight"
+title = "Identify the Test_Save and verified pre-session backup"
+instruction = """
+Follow docs/testing/test-save.md. Establish the dedicated slot, identify its marker and automatic/manual file pairs, and keep a verified known-good backup. Record the account folder and slot mapping in this run. Before the real session, close NMS, run ./dev check and ./dev test-probes, and run ./dev probe-run -Probes take_trace -DryRun; add -AllowBuildMismatch only under the documented opt-in rule. The real run performs its own verified backup. Record that backup; do not write to the saves tree from this checklist.
+"""
+next_action = "Enter the Test_Save mapping and verified backup, or stop before starting the session."
+expected = [
+  "A dedicated Test_Save marker and slot/file mapping",
+  "A verified pre-session backup from the real probe-run",
+]
+source = "docs/testing/test-save.md"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "test-save.account"
+label = "Test_Save account folder"
+type = "string"
+required = true
+source = "user"
+help = "The st_* account folder recorded by the user; the Companion never opens it."
+
+[[steps.fields]]
+id = "test-save.slot-marker"
+label = "Test_Save slot marker"
+type = "string"
+required = true
+source = "user"
+help = "Stable player/slot marker used to identify the dedicated test slot."
+
+[[steps.fields]]
+id = "test-save.automatic-files"
+label = "Automatic save/manifest pair"
+type = "string"
+required = true
+source = "user"
+help = "Recorded save<N>.hg and matching mf_save<N>.hg; do not infer the slot from save.hg alone."
+
+[[steps.fields]]
+id = "test-save.manual-files"
+label = "Manual save/manifest pair"
+type = "string"
+required = true
+source = "user"
+help = "Recorded manual save<N>.hg and matching mf_save<N>.hg for the same slot."
+
+[[steps.fields]]
+id = "checks.dev-check"
+label = "./dev check result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail"]
+help = "The fast checks must pass before the real session."
+
+[[steps.fields]]
+id = "checks.test-probes"
+label = "./dev test-probes result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail"]
+help = "The Probe_Test_Suite must pass before the real session."
+
+[[steps.fields]]
+id = "checks.dry-run"
+label = "take_trace dry-run result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["done-rc-0", "failed", "not-run"]
+help = "The dry run must print its plan and end DONE rc=0 without writing a session directory."
+
+[[steps.fields]]
+id = "session.game-build"
+label = "Game_Build"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/game_build"
+help = "Read from Session_Metadata; not a user-confirmed UI value."
+
+[[steps.fields]]
+id = "session.build-mismatch"
+label = "Build_Mismatch"
+type = "boolean"
+required = true
+source = "metadata"
+metadata_pointer = "/build_mismatch"
+help = "A true value keeps layout-unverified records visible; it is not proof of incompatible layouts."
+
+[[steps]]
+id = "preflight-session"
+order = 30
+phase = "preflight"
+title = "Start the real session through the printed USER STEP"
+instruction = """
+Run ./dev probe-run -Probes take_trace (with the same -AllowBuildMismatch choice as the dry run, if required). Continue only when the doctor and signature gates pass, the backup succeeds, and the output prints the session directory, backup directory, Test_Save reminder, Build_Mismatch state, and exact USER STEP command ending DONE rc=0. The user runs that command exactly; do not substitute a hand-built mod path or add another mod folder. Attach the Companion to this session only after the log exists.
+"""
+next_action = "Record the session identity and verified backup, then let the user start the printed command."
+expected = [
+  "A session directory and session.jsonl tied to this run",
+  "The verified pre-session backup and exact USER STEP command",
+]
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "session.id"
+label = "Session id"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/session_id"
+help = "Read from Session_Metadata; never invented by the Companion."
+
+[[steps.fields]]
+id = "session.backup-dir"
+label = "Verified backup directory"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/backup_dir"
+help = "Display only. The Companion does not open this directory or authorize writes there."
+
+# ---------------------------------------------------------------------------
+# Common marker protocol and starting state
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-marker-protocol"
+order = 100
+phase = "procedure"
+title = "Use F8 as the boundary for every action"
+instruction = """
+Before each scripted action press F8 once and record its number, UTC time if visible, location/UI, and planned action. Perform only that action, wait about two seconds, then press F8 again before the next action. The interval from marker N to marker N+1 is the evidence window for action N. For take_trace, use ordered seq values and call ids inside that interval; a marker shows ordering, not which game function ran. Do not press extra F8 markers during a timed action.
+"""
+next_action = "Press the first F8 in game, then annotate it as the baseline marker for this run."
+expected = [
+  "Marker numbers and the planned action table",
+  "Two-second settling windows between the action and the closing F8",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#marker-and-hotkey-protocol"
+
+[[steps.observations]]
+selector = "marker"
+min_count = 1
+
+[[steps.fields]]
+id = "markers.baseline-number"
+label = "Baseline F8 marker number"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "The first in-game F8 boundary, read from the game session and marker table."
+
+[[steps.fields]]
+id = "markers.baseline-time"
+label = "Baseline marker time"
+type = "timestamp"
+required = false
+source = "user"
+help = "UTC time if visible; leave empty rather than inventing one."
+
+[[steps]]
+id = "procedure-prepare-cases"
+order = 110
+phase = "procedure"
+title = "Prepare the partial, stack-fill, and full-inventory cases"
+instruction = """
+Use normal play only in the Test_Save. In one accessible storage container prepare: (1) partial: a source stack amount greater than 1 and an empty valid exosuit general destination slot; (2) stack-fill: source item A and an exosuit A stack below maximum with free space smaller than the source amount; (3) full-inventory: a different source item B and an exosuit general inventory with every valid slot occupied and no available B stack space. Record item names, source/destination coordinates, amounts, and maxima before starting. If any case cannot be prepared, mark it not covered and obtain it in a later session; do not report it as tested.
+"""
+next_action = "Enter the prepared item/slot identities, or record the missing starting state as a gap."
+expected = [
+  "Three distinct source cases prepared through normal play",
+  "Known source/destination coordinates and amounts before any take",
+]
+source = "docs/testing/probe-sessions.md#3-take_trace"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "partial.prepared"
+label = "Partial case prepared"
+type = "boolean"
+required = true
+source = "user"
+help = "Source amount greater than 1 and an empty valid exosuit destination slot."
+
+[[steps.fields]]
+id = "partial.source-item"
+label = "Partial source item"
+type = "string"
+required = true
+source = "user"
+help = "Item name shown by the game UI."
+
+[[steps.fields]]
+id = "partial.source-slot"
+label = "Partial source slot"
+type = "string"
+required = true
+source = "user"
+help = "Storage-container grid coordinate or slot identity shown by the UI."
+
+[[steps.fields]]
+id = "partial.destination-slot"
+label = "Partial destination slot"
+type = "string"
+required = true
+source = "user"
+help = "The empty valid exosuit general slot that will receive one item."
+
+[[steps.fields]]
+id = "stack-fill.prepared"
+label = "Stack-fill case prepared"
+type = "boolean"
+required = true
+source = "user"
+help = "Source A amount exceeds the destination A free space below its maximum."
+
+[[steps.fields]]
+id = "stack-fill.source-item"
+label = "Stack-fill item A"
+type = "string"
+required = true
+source = "user"
+help = "Item A name shown by the game UI."
+
+[[steps.fields]]
+id = "stack-fill.source-slot"
+label = "Stack-fill source slot"
+type = "string"
+required = true
+source = "user"
+help = "Source A storage-container coordinate."
+
+[[steps.fields]]
+id = "stack-fill.destination-slot"
+label = "Stack-fill destination slot"
+type = "string"
+required = true
+source = "user"
+help = "Destination A exosuit coordinate, below maximum before the take."
+
+[[steps.fields]]
+id = "stack-fill.destination-max"
+label = "Destination A maximum"
+type = "integer"
+required = true
+source = "user"
+min = 1
+unit = "items"
+help = "The destination stack's UI maximum before the take."
+
+[[steps.fields]]
+id = "full-inventory.prepared"
+label = "Full-inventory case prepared"
+type = "boolean"
+required = true
+source = "user"
+help = "Every valid exosuit general slot is occupied and no B stack space is available."
+
+[[steps.fields]]
+id = "full-inventory.source-item"
+label = "Full-inventory source item B"
+type = "string"
+required = true
+source = "user"
+help = "A different source item B, as shown by the game UI."
+
+[[steps.fields]]
+id = "full-inventory.source-slot"
+label = "Full-inventory source slot"
+type = "string"
+required = true
+source = "user"
+help = "Source B storage-container coordinate."
+
+# ---------------------------------------------------------------------------
+# Case 1: partial move of exactly one item
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-partial"
+order = 200
+phase = "procedure"
+title = "Trace a partial move of exactly one item"
+instruction = """
+Open the storage container and exosuit inventory side by side in the normal transfer UI. Confirm the partial source and empty destination and record both amounts immediately before the action. Press F8, use the game's split/take-amount control to move exactly 1 from the partial source stack into the empty exosuit slot, and do not perform a second transfer. Wait two seconds, press F8, and record source and destination amounts after the move. The two marker references bound the ordered call sequence; do not assume a function ran because the UI changed.
+"""
+next_action = "Annotate the opening/closing markers and call sequence, enter before/after UI values, and compare."
+expected = [
+  "Exactly one item moved by one UI action",
+  "An opening and closing F8 marker around the action",
+  "An ordered Add/Remove/InventoryTakeKind/QuickTransferToTarget sequence, or a documented absence",
+]
+required_markers = 2
+source = "docs/testing/probe-sessions.md#3-take_trace"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "take_trace_calls"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_take"
+min_count = 0
+
+[[steps.observations]]
+selector = "quick_transfer"
+min_count = 0
+
+[[steps.fields]]
+id = "partial.source-amount-before"
+label = "Source amount before"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "UI source stack amount immediately before the split/take-amount action."
+
+[[steps.fields]]
+id = "partial.source-amount-after"
+label = "Source amount after"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "UI source stack amount after the action and two-second wait."
+
+[[steps.fields]]
+id = "partial.destination-amount-before"
+label = "Destination amount before"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Empty destination UI amount before the action; normally 0."
+
+[[steps.fields]]
+id = "partial.destination-amount-after"
+label = "Destination amount after"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Destination UI amount after the action; normally 1 for the partial case."
+
+[[steps.fields]]
+id = "partial.marker-open"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the single split/take-amount action."
+
+[[steps.fields]]
+id = "partial.marker-close"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker after the two-second wait; it must be later than the opening marker."
+
+[[steps.fields]]
+id = "partial.call-order"
+label = "Ordered call/sequence references"
+type = "text"
+required = true
+source = "user"
+help = "List function, phase, call_id, and seq in observed order inside the marker interval, or write 'none observed' if no hooked call occurred."
+
+[[steps.fields]]
+id = "partial.probe-sequence"
+label = "First observed seq"
+type = "string"
+required = false
+source = "log"
+selector = "take_trace_calls"
+value_pointer = "/seq"
+help = "Log-derived sequence value for the selected call reference; confirm it against the written marker order."
+
+[[steps.screenshots]]
+id = "partial-before"
+prompt = "Capture the container/exosuit UI showing the partial source and empty destination before the action."
+association = "marker"
+required = false
+
+[[steps.screenshots]]
+id = "partial-after"
+prompt = "Capture the same UI after the move, including both amounts and the marker interval's call reference if available."
+association = "take_trace_calls"
+required = true
+
+[[steps.cross_checks]]
+id = "partial-source-before"
+ui_prompt = "Compare the UI source amount before with the trace amount_before for the same marker interval."
+probe_prompt = "Inspect amount_before on the ordered take/transfer records."
+selector = "take_trace_calls"
+value_pointer = "/data/amount_before"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "partial-source-after"
+ui_prompt = "Compare the UI source amount after with the trace amount_after for the same marker interval."
+probe_prompt = "Inspect amount_after on the ordered take/transfer records."
+selector = "take_trace_calls"
+value_pointer = "/data/amount_after"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "partial-destination-before"
+ui_prompt = "Compare the empty destination UI amount before with destination_amount_before when a transfer record exists."
+probe_prompt = "Inspect destination_amount_before on QuickTransferToTarget; if the path has no transfer record, use not-observed and keep the UI value."
+selector = "quick_transfer"
+value_pointer = "/data/destination_amount_before"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "partial-destination-after"
+ui_prompt = "Compare the destination amount after with destination_amount_after when a transfer record exists."
+probe_prompt = "Inspect destination_amount_after on QuickTransferToTarget; if the path has no transfer record, use not-observed and keep the UI value."
+selector = "quick_transfer"
+value_pointer = "/data/destination_amount_after"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "partial-call-order"
+ui_prompt = "Compare the one UI action and its marker interval with the ordered function/phase/call_id sequence."
+probe_prompt = "Inspect the marker-interval group in seq order, including before/after phases and call ids; do not infer NMS.rs ownership from the trace."
+selector = "take_trace_calls"
+value_pointer = "/data/function"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+# ---------------------------------------------------------------------------
+# Case 2: take-all fills the destination stack to maximum
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-stack-fill"
+order = 300
+phase = "procedure"
+title = "Trace take-all filling a destination stack to maximum"
+instruction = """
+Set up the stack-fill view without moving anything else. Record source A, destination A, and destination maximum. Press F8, then use the game's normal take-all action on source A. Wait two seconds, press F8, and record that the destination reached its maximum and how much remained in the source. Do not perform a second take to make the trace look symmetrical. Correlate the ordered seq/call_id records with the two markers.
+"""
+next_action = "Annotate the markers and ordered calls, enter source/destination before/after values, and compare."
+expected = [
+  "Destination A reaches its UI maximum after one take-all action",
+  "Any source A remainder is recorded",
+  "An ordered call sequence tied to the opening/closing F8 markers",
+]
+required_markers = 2
+source = "docs/testing/probe-sessions.md#3-take_trace"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "take_trace_calls"
+min_count = 1
+
+[[steps.observations]]
+selector = "quick_transfer"
+min_count = 0
+
+[[steps.observations]]
+selector = "inventory_add"
+min_count = 0
+
+[[steps.observations]]
+selector = "inventory_remove"
+min_count = 0
+
+[[steps.fields]]
+id = "stack-fill.source-amount-before"
+label = "Source A amount before"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Source A UI amount immediately before take-all."
+
+[[steps.fields]]
+id = "stack-fill.source-amount-after"
+label = "Source A amount after"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Source A amount remaining after take-all; record 0 if the source emptied."
+
+[[steps.fields]]
+id = "stack-fill.destination-amount-before"
+label = "Destination A amount before"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Destination A UI amount before take-all; it must be below maximum."
+
+[[steps.fields]]
+id = "stack-fill.destination-amount-after"
+label = "Destination A amount after"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Destination A UI amount after take-all; it should equal the recorded maximum."
+
+[[steps.fields]]
+id = "stack-fill.destination-max"
+label = "Destination A maximum"
+type = "integer"
+required = true
+source = "user"
+min = 1
+unit = "items"
+help = "Destination A UI maximum immediately before take-all."
+
+[[steps.fields]]
+id = "stack-fill.marker-open"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before take-all."
+
+[[steps.fields]]
+id = "stack-fill.marker-close"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker after the two-second wait following take-all."
+
+[[steps.fields]]
+id = "stack-fill.call-order"
+label = "Ordered call/sequence references"
+type = "text"
+required = true
+source = "user"
+help = "List function, phase, call_id, and seq in observed order inside the marker interval, or write 'none observed'."
+
+[[steps.fields]]
+id = "stack-fill.probe-sequence"
+label = "First observed seq"
+type = "string"
+required = false
+source = "log"
+selector = "take_trace_calls"
+value_pointer = "/seq"
+help = "Log-derived sequence value for the selected call reference."
+
+[[steps.screenshots]]
+id = "stack-fill-before"
+prompt = "Capture source A, destination A below maximum, and the destination maximum before take-all."
+association = "marker"
+required = false
+
+[[steps.screenshots]]
+id = "stack-fill-after"
+prompt = "Capture destination A at maximum and the remaining source A after take-all."
+association = "take_trace_calls"
+required = true
+
+[[steps.cross_checks]]
+id = "stack-fill-source-before"
+ui_prompt = "Compare UI source A before with the trace amount_before for the take-all marker interval."
+probe_prompt = "Inspect amount_before on the ordered take/transfer records."
+selector = "take_trace_calls"
+value_pointer = "/data/amount_before"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "stack-fill-source-after"
+ui_prompt = "Compare UI source A remainder with the trace amount_after for the same marker interval."
+probe_prompt = "Inspect amount_after on the ordered take/transfer records."
+selector = "take_trace_calls"
+value_pointer = "/data/amount_after"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "stack-fill-destination-before"
+ui_prompt = "Compare UI destination A before with destination_amount_before when a transfer record exists."
+probe_prompt = "Inspect destination_amount_before on QuickTransferToTarget; otherwise use not-observed and retain the UI value."
+selector = "quick_transfer"
+value_pointer = "/data/destination_amount_before"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "stack-fill-destination-after"
+ui_prompt = "Compare UI destination A at maximum with destination_amount_after when a transfer record exists."
+probe_prompt = "Inspect destination_amount_after on QuickTransferToTarget and the destination slot in destination_after."
+selector = "quick_transfer"
+value_pointer = "/data/destination_amount_after"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "stack-fill-maximum"
+ui_prompt = "Compare the destination UI maximum and actual after amount with max_amount on the destination element."
+probe_prompt = "Inspect max_amount in the destination store/element records; a full destination may leave source remainder."
+selector = "take_trace_calls"
+value_pointer = "/data/max_amount"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "stack-fill-call-order"
+ui_prompt = "Compare the single take-all UI action and marker interval with the ordered Add/Remove/take/transfer sequence."
+probe_prompt = "Inspect function, phase, call_id, and seq order; do not infer NMS.rs ownership from the runtime trace alone."
+selector = "take_trace_calls"
+value_pointer = "/data/function"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+# ---------------------------------------------------------------------------
+# Case 3: full inventory, including the no-hooked-call unchanged outcome
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-full-inventory"
+order = 400
+phase = "procedure"
+title = "Trace a take into a full exosuit inventory"
+instruction = """
+Set up source B and the full exosuit general inventory. Record every occupied exosuit slot and the source amount. Press F8, then attempt the normal take/transfer of B into the full exosuit. Record any UI refusal or failure animation. Wait two seconds, press F8, and compare the source and every destination stack with the before record. If the game rejects the take before it calls a hooked function, select unchanged-no-hooked-call: an empty trace for this marker interval is evidence about the UI path, not a probe failure. Do not repeat the action just to make the trace symmetrical, and do not fabricate a call reference.
+"""
+next_action = "Record the UI outcome and whether any hooked call occurred; keep source and destination values unchanged where applicable."
+expected = [
+  "A recorded UI refusal/failure or another explicit outcome",
+  "Source and every destination amount compared before/after",
+  "Either an ordered call sequence or the unchanged-no-hooked-call outcome",
+]
+required_markers = 2
+source = "docs/testing/probe-sessions.md#3-take_trace"
+allow_not_covered = true
+
+# A successful full-inventory rejection may produce no hooked call. These
+# observations are therefore optional; the required evidence is the explicit
+# UI outcome and before/after values, including the unchanged state.
+[[steps.observations]]
+selector = "take_trace_calls"
+min_count = 0
+
+[[steps.observations]]
+selector = "quick_transfer"
+min_count = 0
+
+[[steps.fields]]
+id = "full-inventory.outcome"
+label = "Full-inventory outcome"
+type = "enum"
+required = true
+source = "user"
+allowed = [
+  "unchanged-no-hooked-call",
+  "partial-move",
+  "other-change",
+  "ui-refusal-with-call",
+]
+help = "Select unchanged-no-hooked-call when no Add, Remove, InventoryTakeKind, or QuickTransferToTarget record occurs between the markers."
+
+[[steps.fields]]
+id = "full-inventory.source-amount-before"
+label = "Source B amount before"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Source B UI amount immediately before the attempted take."
+
+[[steps.fields]]
+id = "full-inventory.source-amount-after"
+label = "Source B amount after"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Source B UI amount after the attempt; it equals the before value in the unchanged outcome."
+
+[[steps.fields]]
+id = "full-inventory.destination-before"
+label = "Every destination amount before"
+type = "text"
+required = true
+source = "user"
+help = "List every occupied exosuit slot and amount before the attempt, including the absence of B stack space."
+
+[[steps.fields]]
+id = "full-inventory.destination-after"
+label = "Every destination amount after"
+type = "text"
+required = true
+source = "user"
+help = "Repeat the same slot/amount list after the attempt; compare it with the before list."
+
+[[steps.fields]]
+id = "full-inventory.marker-open"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the attempted take."
+
+[[steps.fields]]
+id = "full-inventory.marker-close"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker after the two-second wait following the attempt."
+
+[[steps.fields]]
+id = "full-inventory.call-order"
+label = "Ordered call/sequence references"
+type = "text"
+required = true
+source = "user"
+help = "List function, phase, call_id, and seq in observed order, or write 'none observed' for the unchanged-no-hooked-call outcome."
+
+[[steps.fields]]
+id = "full-inventory.no-call-note"
+label = "Unchanged-state or anomaly note"
+type = "text"
+required = false
+source = "user"
+help = "Describe the UI refusal/failure animation and unchanged values, or any unexpected partial move. Leave empty only when a normal call sequence is fully documented."
+
+[[steps.screenshots]]
+id = "full-inventory-before"
+prompt = "Capture source B and every occupied exosuit slot before the attempted take."
+association = "marker"
+required = false
+
+[[steps.screenshots]]
+id = "full-inventory-after"
+prompt = "Capture the UI outcome and unchanged/partial source and destination values after the attempt."
+association = "take_trace_calls"
+required = false
+
+[[steps.cross_checks]]
+id = "full-inventory-presence"
+ui_prompt = "Compare the UI refusal/failure or change with whether any Add, Remove, InventoryTakeKind, or QuickTransferToTarget record occurs between the markers."
+probe_prompt = "Inspect the marker-interval group. For the unchanged outcome there is no Observation_Reference: select not-observed and retain the UI values."
+selector = "take_trace_calls"
+value_pointer = "/data/function"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "full-inventory-source"
+ui_prompt = "Compare source B before/after; in the unchanged outcome both UI values are equal."
+probe_prompt = "Inspect amount_before/amount_after on any take/transfer records. If no hooked call occurs, select not-observed rather than inventing values."
+selector = "take_trace_calls"
+value_pointer = "/data/amount_after"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "full-inventory-destination"
+ui_prompt = "Compare every destination amount after with the before list, including any partial move."
+probe_prompt = "Inspect destination_amount_before/destination_amount_after and destination_before/destination_after on any QuickTransferToTarget record."
+selector = "quick_transfer"
+value_pointer = "/data/destination_amount_after"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "full-inventory-call-order"
+ui_prompt = "Compare the single attempted take and marker interval with any ordered function/phase/call_id sequence."
+probe_prompt = "Inspect seq order when calls exist. With no call, record the empty marker interval as evidence about the UI path."
+selector = "take_trace_calls"
+value_pointer = "/data/function"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "procedure-cleanup"
+order = 500
+phase = "procedure"
+title = "Leave the intended final state before persistence"
+instruction = """
+Finish all probe actions and any required cleanup now, before the final persistence section. Leave the Test_Save in its intended state at the recorded safe base position. Do not repeat an action for symmetry, do not move an item as a dump, and do not add cleanup after save, reload, dump, or compare. Record any skipped hook, missing starting state, or failed case as a gap or anomaly; a skipped hook is not an observation.
+"""
+next_action = "Record anomalies/gaps and confirm the final in-game state before saving."
+expected = [
+  "All take actions and cleanup complete before the persistence phases",
+  "No further item movement needed for the post-reload dump",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "cleanup.final-state"
+label = "Intended final state"
+type = "text"
+required = true
+source = "user"
+help = "Describe the intended source/destination amounts and safe base position before saving."
+
+[[steps.fields]]
+id = "cleanup.anomalies"
+label = "Anomalies, skipped hooks, or not-covered cases"
+type = "text"
+required = false
+source = "user"
+help = "Record every gap, missing case, skipped hook, or unexpected outcome without turning it into a successful observation."
+
+# ---------------------------------------------------------------------------
+# Final persistence: save -> reload -> dump -> compare, in that order.
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "persistence-save"
+order = 900
+phase = "persistence-save"
+title = "Save the same Test_Save slot"
+instruction = """
+Save in the same Test_Save slot used for this session and wait for the game to finish saving. Do not save in another slot and do not perform another take. This is the first of the four ordered final persistence steps.
+"""
+next_action = "Save the Test_Save slot and confirm the save completed before reloading."
+expected = ["The dedicated Test_Save slot saved in its intended final state"]
+source = "docs/testing/probe-sessions.md#3-take_trace"
+
+[[steps.fields]]
+id = "persistence.save-confirmed"
+label = "Test_Save saved"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the same marked Test_Save slot completed its normal save; no other slot was written."
+
+[[steps]]
+id = "persistence-reload"
+order = 910
+phase = "persistence-reload"
+title = "Reload the same Test_Save slot and confirm its marker"
+instruction = """
+Reload the same Test_Save slot through the normal game UI and confirm its recorded marker. Wait for the world to be stable. Do not load or change another slot. This is the second final persistence step; do not add cleanup here.
+"""
+next_action = "Reload the same slot, confirm the marker and stable world, then continue to the dump."
+expected = [
+  "The same Test_Save marker loaded",
+  "A stable world with the intended inventories available",
+]
+source = "docs/testing/probe-sessions.md#3-take_trace"
+
+[[steps.fields]]
+id = "persistence.reload-marker"
+label = "Reloaded slot marker"
+type = "string"
+required = true
+source = "user"
+help = "The marker shown after reload; it must match the recorded Test_Save marker."
+
+[[steps.fields]]
+id = "persistence.reload-confirmed"
+label = "Same slot reloaded"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm only the recorded Test_Save slot was loaded and it reached a stable world."
+
+[[steps]]
+id = "persistence-dump"
+order = 920
+phase = "persistence-dump"
+title = "Dump post-reload values with F8 and the ordered log"
+instruction = """
+Reopen the storage container and exosuit UI. Press F8, then record the post-reload source and destination amounts for the partial, stack-fill, and full-inventory cases. The ordered Session_Log around the markers is the dump; do not perform another item move as a dump. Wait two seconds and press F8 to close the evidence window. Any unexpected hooked call here is an anomaly to retain, not evidence to hide.
+"""
+next_action = "Annotate the post-reload marker interval, enter post-reload amounts, and prepare the comparison."
+expected = [
+  "Post-reload UI amounts for all three prepared cases",
+  "An ordered post-reload marker window with no deliberate item move",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#3-take_trace"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "marker"
+min_count = 1
+
+[[steps.observations]]
+selector = "take_trace_calls"
+min_count = 0
+
+[[steps.fields]]
+id = "persistence.partial-source-after-reload"
+label = "Partial source amount after reload"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Post-reload source amount for the partial case."
+
+[[steps.fields]]
+id = "persistence.partial-destination-after-reload"
+label = "Partial destination amount after reload"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Post-reload destination amount for the partial case; expected 1 if the case ran."
+
+[[steps.fields]]
+id = "persistence.stack-fill-source-after-reload"
+label = "Stack-fill source amount after reload"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Post-reload source A remainder for the stack-fill case."
+
+[[steps.fields]]
+id = "persistence.stack-fill-destination-after-reload"
+label = "Stack-fill destination amount after reload"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Post-reload destination A amount; expected at maximum if the case ran."
+
+[[steps.fields]]
+id = "persistence.full-inventory-source-after-reload"
+label = "Full-inventory source amount after reload"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "items"
+help = "Post-reload source B amount for the full-inventory case."
+
+[[steps.fields]]
+id = "persistence.full-inventory-destination-after-reload"
+label = "Full-inventory destination amounts after reload"
+type = "text"
+required = true
+source = "user"
+help = "Post-reload list of every occupied exosuit slot and amount for the full-inventory case."
+
+[[steps.fields]]
+id = "persistence.dump-marker-open"
+label = "Post-reload opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "F8 pressed after reopening the container/exosuit UI."
+
+[[steps.fields]]
+id = "persistence.dump-marker-close"
+label = "Post-reload closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "F8 after the two-second post-reload observation window."
+
+[[steps.fields]]
+id = "persistence.dump-call-order"
+label = "Post-reload ordered call/sequence references"
+type = "text"
+required = true
+source = "user"
+help = "List any records in the dump window in seq/call_id order, or write 'none observed' because no item move was performed."
+
+[[steps.screenshots]]
+id = "persistence-post-reload"
+prompt = "Capture the reopened container/exosuit UI showing the post-reload amounts used for comparison."
+association = "marker"
+required = true
+
+[[steps.cross_checks]]
+id = "persistence-dump-calls"
+ui_prompt = "Confirm the dump window contains no deliberate take and identify any unexpected call."
+probe_prompt = "Inspect the post-reload marker interval. No observation is expected; select not-observed when the log is empty and retain the UI amounts."
+selector = "take_trace_calls"
+value_pointer = "/data/function"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "persistence-compare"
+order = 930
+phase = "persistence-compare"
+title = "Compare post-reload values, then run probe-check"
+instruction = """
+Compare the post-reload source and destination values with the expected post-take values recorded in the partial, stack-fill, and full-inventory steps. Keep both values for every discrepancy and do not select the probe value merely because it has more digits. This completes the ordered save, reload, dump, compare sequence; do not add in-game cleanup afterwards. Exit NMS through its normal quit action and wait for pyMHF to exit. Then run ./dev probe-check "probes/output/<session-id>/session.jsonl" with the actual session id. Record the checker's exit status and findings here; the Companion does not run probe-check or claim its result. Attach the checker output and this run record to the session evidence; any Fact_Entry still needs its own review and confidence decision.
+"""
+next_action = "Record each post-reload comparison and the user-observed probe-check result."
+expected = [
+  "Partial, stack-fill, and full-inventory post-reload values compared with expected post-take values",
+  "The user-run probe-check exit status and integrity findings",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "persistence.partial-comparison"
+label = "Partial post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare post-reload source/destination values with the step's expected post-take values."
+
+[[steps.fields]]
+id = "persistence.stack-fill-comparison"
+label = "Stack-fill post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare post-reload source A remainder and destination A maximum with the expected post-take values."
+
+[[steps.fields]]
+id = "persistence.full-inventory-comparison"
+label = "Full-inventory post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare post-reload source B and every destination amount with the expected unchanged or changed state."
+
+[[steps.fields]]
+id = "persistence.discrepancies"
+label = "Comparison discrepancies"
+type = "text"
+required = false
+source = "user"
+help = "Keep both UI and probe values for every mismatch; do not choose a value by precision or convenience."
+
+[[steps.fields]]
+id = "probe-check.status"
+label = "probe-check status"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass-exit-0", "fail-nonzero", "not-run"]
+help = "User-marked result of ./dev probe-check on session.jsonl; the Companion does not run it."
+
+[[steps.fields]]
+id = "probe-check.output"
+label = "probe-check output and integrity summary"
+type = "text"
+required = false
+source = "user"
+help = "Attach or summarize counts by kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the close record."
+
+[[steps.cross_checks]]
+id = "persistence-post-reload-values"
+ui_prompt = "Compare the post-reload source/destination values with the pre-save expected post-take values and any post-reload trace values."
+probe_prompt = "Inspect amount_before/amount_after and destination_amount_before/destination_amount_after in the ordered session records."
+selector = "take_trace_calls"
+value_pointer = "/data/amount_after"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]

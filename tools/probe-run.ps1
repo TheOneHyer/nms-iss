@@ -13,8 +13,9 @@
     session.json, mods/<probe>.py stubs, and mods/pymhf.toml (mod_dir =
     "{CURR_DIR}", log output directed to the session directory with the log
     console disabled, and the pyMHF GUI disabled). It then prints the
-    backup/session details and a USER STEP with the exact pyMHF command. The
-    runner never launches NMS.
+    backup/session details, an optional `./dev companion -Session <session-id>`
+    user action, and a USER STEP with the exact pyMHF command. The runner
+    never launches NMS or the Companion.
 
     Every external result is injectable. The scriptblock parameters are
     intended for Pester and receive a context object with the paths they need:

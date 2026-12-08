@@ -1,0 +1,2718 @@
+schema = 1
+name = "picker_scroll"
+version = 1
+title = "Picker and inventory-page scrolling"
+probes = ["picker_scroll"]
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+
+# The two offset observations stay separate throughout this checklist:
+# - inventory_page_scroll is the lfScrollOffset argument to
+#   cGcFrontendPageFunctions::DoInventorySlots;
+# - picker_popup_scroll is the i32 first-card index at popup + 0x14D18.
+# Neither value may be substituted for the other.
+
+[selectors.marker]
+label = "F8 marker"
+kind = "marker"
+id_pointer = "/data/number"
+
+[selectors.inventory_page_scroll]
+label = "Inventory page lfScrollOffset changes"
+kind = "observation"
+probe = "picker_scroll"
+group = "marker-interval"
+id_pointer = "/data/lf_scroll_offset"
+context_pointers = [
+  "/data/event",
+  "/data/lf_scroll_offset",
+  "/data/previous",
+  "/data/page",
+  "/data/layer",
+  "/data/inventory",
+  "/marker",
+  "/seq",
+]
+
+[selectors.inventory_page_scroll.annotation]
+action = "probe-snapshot"
+primary = true
+
+[[selectors.inventory_page_scroll.matches]]
+pointer = "/data/event"
+equals = "inventory_slots_scroll"
+
+[selectors.picker_popup_scroll]
+label = "Picker popup first-card offset changes"
+kind = "observation"
+probe = "picker_scroll"
+group = "marker-interval"
+id_pointer = "/data/value"
+context_pointers = [
+  "/data/event",
+  "/data/source",
+  "/data/value",
+  "/data/previous",
+  "/data/offset",
+  "/data/type",
+  "/data/popup",
+  "/data/address",
+  "/marker",
+  "/seq",
+]
+
+[[selectors.picker_popup_scroll.matches]]
+pointer = "/data/event"
+equals = "popup_scroll"
+
+# The PickerTweaks predicate is the authoritative source for the popup address
+# while the picker is open. The other popup sources remain in the main
+# picker_popup_scroll context so one source cannot be mistaken for another.
+[selectors.picker_popup_predicate]
+label = "PickerPredicate popup offset samples"
+kind = "observation"
+probe = "picker_scroll"
+group = "marker-interval"
+id_pointer = "/data/value"
+context_pointers = [
+  "/data/event",
+  "/data/source",
+  "/data/value",
+  "/data/previous",
+  "/data/offset",
+  "/data/type",
+  "/data/popup",
+  "/marker",
+  "/seq",
+]
+
+[[selectors.picker_popup_predicate.matches]]
+pointer = "/data/event"
+equals = "popup_scroll"
+
+[[selectors.picker_popup_predicate.matches]]
+pointer = "/data/source"
+equals = "PickerPredicate"
+
+# A failed popup address/read is an anomaly, not an observation. Keep it
+# available as optional evidence whenever an expected popup record is absent.
+[selectors.picker_popup_read_failure]
+label = "Picker popup offset read failures"
+kind = "anomaly"
+probe = "picker_scroll"
+group = "none"
+
+[[selectors.picker_popup_read_failure.matches]]
+pointer = "/data/reason"
+equals = "picker popup scroll read failed"
+
+# ---------------------------------------------------------------------------
+# Common safety, Test_Save, pre-flight, and session creation
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "preflight-safety"
+order = 10
+phase = "preflight"
+title = "Confirm the user-only, observe-only safety scope"
+instruction = """
+Run this checklist only as a user Probe_Session on the dedicated, backed-up Test_Save. The agent may only run probe-run -DryRun. The probe reads game state and installs reviewed observe-only hooks; it does not call inventory or picker functions, write game memory, scroll for the player, move items, or write under the game installation or saves. The Companion reads the session files and writes only beneath probes/output/<session-id>/. Do not add a mod, command, macro, cheat, or memory edit to make either scroll path easier.
+"""
+next_action = "Confirm the safety scope and dedicated Test_Save before continuing."
+expected = [
+  "A user-run session on the backed-up Test_Save",
+  "No synthetic mouse wheel, controller input, or ISS game-function call",
+]
+source = "docs/testing/probe-sessions.md#safety-and-scope"
+
+[[steps.fields]]
+id = "safety.confirmed"
+label = "Safety scope confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the session is user-run on the backed-up Test_Save and the probe remains observe-only."
+
+[[steps.fields]]
+id = "safety.operator"
+label = "Operator"
+type = "string"
+required = true
+source = "user"
+help = "Person performing the in-game mouse-wheel and controller actions."
+
+[[steps]]
+id = "preflight-test-save"
+order = 20
+phase = "preflight"
+title = "Identify the Test_Save and verified pre-session backup"
+instruction = """
+Follow docs/testing/test-save.md. Establish the dedicated slot, identify its marker and automatic/manual file pairs, and keep a verified known-good backup. Record the account folder and slot mapping. Before the real session, close NMS, run ./dev check and ./dev test-probes, and run ./dev probe-run -Probes picker_scroll -DryRun; add -AllowBuildMismatch only under the documented opt-in rule. The real run performs its own verified backup. Record that backup; do not read or write the saves tree from this checklist.
+"""
+next_action = "Enter the Test_Save mapping, pre-flight results, and verified backup, or stop before starting."
+expected = [
+  "A dedicated Test_Save marker and slot/file mapping",
+  "Passing ./dev check and ./dev test-probes",
+  "A picker_scroll dry run ending DONE rc=0",
+  "A verified pre-session backup from the real probe-run",
+]
+source = "docs/testing/test-save.md"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "test-save.account"
+label = "Test_Save account folder"
+type = "string"
+required = true
+source = "user"
+help = "The st_* account folder recorded by the user; the Companion never opens it."
+
+[[steps.fields]]
+id = "test-save.slot-marker"
+label = "Test_Save slot marker"
+type = "string"
+required = true
+source = "user"
+help = "Stable player/slot marker used to identify the dedicated test slot."
+
+[[steps.fields]]
+id = "test-save.automatic-files"
+label = "Automatic save/manifest pair"
+type = "string"
+required = true
+source = "user"
+help = "Recorded save<N>.hg and matching mf_save<N>.hg; do not infer the slot from save.hg alone."
+
+[[steps.fields]]
+id = "test-save.manual-files"
+label = "Manual save/manifest pair"
+type = "string"
+required = true
+source = "user"
+help = "Recorded manual save<N>.hg and matching mf_save<N>.hg for the same slot."
+
+[[steps.fields]]
+id = "test-save.known-good-backup"
+label = "Known-good backup directory"
+type = "string"
+required = true
+source = "user"
+help = "Verified backup established by test-save.md; record only and never browse or modify it here."
+
+[[steps.fields]]
+id = "checks.dev-check"
+label = "./dev check result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail"]
+help = "The fast checks must pass before the real session."
+
+[[steps.fields]]
+id = "checks.test-probes"
+label = "./dev test-probes result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail"]
+help = "The Probe_Test_Suite must pass before the real session."
+
+[[steps.fields]]
+id = "checks.dry-run"
+label = "picker_scroll dry-run result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["done-rc-0", "failed", "not-run"]
+help = "The dry run must print its plan and end DONE rc=0 without writing a session directory."
+
+[[steps.fields]]
+id = "session.game-build"
+label = "Game_Build"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/game_build"
+help = "The doctor-established build recorded in Session_Metadata; not a Steam depot id."
+
+[[steps.fields]]
+id = "session.nmspy"
+label = "nmspy version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/nmspy"
+help = "Record the installed nmspy version for later citation."
+
+[[steps.fields]]
+id = "session.pymhf"
+label = "pyMHF version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/pymhf"
+help = "Record the pyMHF version from Session_Metadata."
+
+[[steps.fields]]
+id = "session.build-mismatch"
+label = "Build_Mismatch"
+type = "boolean"
+required = true
+source = "metadata"
+metadata_pointer = "/build_mismatch"
+help = "True means layout-derived observations carry layout_unverified and cannot alone Confirm a Fact_Entry."
+
+[[steps]]
+id = "preflight-starting-state"
+order = 30
+phase = "preflight"
+title = "Prepare two scrollable UIs and the controller input path"
+instruction = """
+Through normal play in the Test_Save only, prepare the exosuit general inventory with enough stacks to require at least two pages of scrolling. Prepare a refiner or crafting-station item picker with more entries than fit in its visible list. Connect the controller before NMS starts so both mouse-wheel and controller paths can be observed. Record the exact picker screen, category/page, initial first and last visible entries, and selected item. If any required starting state or input device is unavailable, mark this step not covered and record the reason and affected path; do not treat a later absent observation as proof that scrolling did not occur.
+"""
+next_action = "Enter the prepared inventory/picker state and controller availability, or record the missing starting state as a gap."
+expected = [
+  "At least two pages of exosuit general scrolling",
+  "A picker with more entries than its visible list",
+  "A controller connected before NMS starts",
+  "Exact picker screen and initial visible state recorded",
+]
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "starting.inventory-pages"
+label = "Exosuit general scrollable pages"
+type = "integer"
+required = true
+source = "user"
+min = 2
+unit = "pages"
+help = "Enough stacks must be present to require at least two pages of scrolling."
+
+[[steps.fields]]
+id = "starting.inventory-first-visible"
+label = "Initial first visible inventory item/row"
+type = "string"
+required = true
+source = "user"
+help = "First visible entry when the prepared exosuit general page is opened."
+
+[[steps.fields]]
+id = "starting.inventory-last-visible"
+label = "Initial last visible inventory item/row"
+type = "string"
+required = true
+source = "user"
+help = "Last visible entry when the prepared exosuit general page is opened."
+
+[[steps.fields]]
+id = "starting.inventory-selected"
+label = "Initial selected inventory item"
+type = "string"
+required = true
+source = "user"
+help = "Selected item before the first scripted wheel or controller action."
+
+[[steps.fields]]
+id = "starting.picker-screen"
+label = "Exact picker screen"
+type = "string"
+required = true
+source = "user"
+help = "For example the refiner item picker or a named crafting-station picker."
+
+[[steps.fields]]
+id = "starting.picker-category"
+label = "Picker category/page"
+type = "string"
+required = true
+source = "user"
+help = "The category or page that will be reopened for the persistence comparison."
+
+[[steps.fields]]
+id = "starting.picker-entry-count"
+label = "Prepared picker entries"
+type = "integer"
+required = true
+source = "user"
+min = 1
+unit = "entries"
+help = "Must exceed the visible list capacity so the picker can scroll."
+
+[[steps.fields]]
+id = "starting.picker-visible-capacity"
+label = "Picker visible-list capacity"
+type = "integer"
+required = true
+source = "user"
+min = 1
+unit = "cards"
+help = "Number of cards/rows visible without scrolling in the prepared picker."
+
+[[steps.fields]]
+id = "starting.controller-connected"
+label = "Controller connected before NMS starts"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true for the controller path; otherwise record that path as not covered."
+
+[[steps.fields]]
+id = "starting.controller-input"
+label = "Controller direction input used"
+type = "string"
+required = true
+source = "user"
+help = "Name the D-pad, stick, or other normal controller direction input used; do not use synthetic input."
+
+[[steps]]
+id = "preflight-session"
+order = 40
+phase = "preflight"
+title = "Start the real session through the printed USER STEP"
+instruction = """
+Run ./dev probe-run -Probes picker_scroll (with the same -AllowBuildMismatch choice as the dry run, if required). Continue only when the doctor and signature gates pass, the backup succeeds, and the output prints the session directory, backup directory, Test_Save reminder, Build_Mismatch state, and exact USER STEP command ending DONE rc=0. The user runs that command exactly; do not substitute a hand-built mod path, add another mod folder, or start NMS from this checklist. Attach the Companion only after the session exists.
+"""
+next_action = "Record the session id, backup, and user-step confirmation, or stop at the failed gate."
+expected = [
+  "Doctor, signature, loader-conflict, and backup gates pass",
+  "The verified backup and exact USER STEP command",
+  "A session.jsonl produced by the user-run pyMHF command",
+]
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "session.id"
+label = "Session id"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/session_id"
+help = "Read from Session_Metadata; must match the Session_Directory and Session_Header."
+
+[[steps.fields]]
+id = "session.backup-dir"
+label = "Verified backup directory"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/backup_dir"
+help = "Display only. The Companion does not open this directory or authorize writes there."
+
+[[steps.fields]]
+id = "session.started-at"
+label = "Session start time"
+type = "timestamp"
+required = false
+source = "metadata"
+metadata_pointer = "/started_at"
+help = "The runner's recorded start time when present."
+
+[[steps.fields]]
+id = "session.user-step-confirmed"
+label = "Printed USER STEP run exactly"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the user ran the exact printed pyMHF command and no other loader/mod path was added."
+
+[[steps.fields]]
+id = "session.log-reference"
+label = "Session_Log path"
+type = "string"
+required = true
+source = "user"
+help = "probes/output/<session-id>/session.jsonl for this run; this is the probe-check input, not session.json."
+
+# ---------------------------------------------------------------------------
+# Common marker protocol
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-marker-protocol"
+order = 100
+phase = "procedure"
+title = "Use F8 as the boundary for every scroll action"
+instruction = """
+Before each scripted action press F8 once in game and record its number, UTC time if visible, location/UI, and planned action. Perform only that action, wait about one second after wheel movement or two seconds after controller movement, then press F8 again before the next action. The interval from marker N to marker N+1 is the evidence window for action N. picker_scroll observations also carry the current marker, but the written marker table remains necessary to distinguish mouse-wheel from controller intervals. Do not press extra F8 markers during an action.
+"""
+next_action = "Press the first F8 in game and annotate it as the baseline marker for this run."
+expected = [
+  "Marker numbers, times, open UI, and planned actions recorded",
+  "Mouse-wheel and controller actions assigned to separate marker intervals",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#marker-and-hotkey-protocol"
+
+[[steps.observations]]
+selector = "marker"
+min_count = 1
+
+[[steps.fields]]
+id = "markers.baseline-number"
+label = "Baseline F8 marker number"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "The first in-game F8 boundary, read from the game session and marker table."
+
+[[steps.fields]]
+id = "markers.baseline-time"
+label = "Baseline marker time"
+type = "timestamp"
+required = false
+source = "user"
+help = "UTC time if visible; leave empty rather than inventing one."
+
+[[steps.fields]]
+id = "markers.action-table"
+label = "Marker and action table"
+type = "text"
+required = true
+source = "user"
+help = "For each marker record time, inventory/picker UI, planned mouse-wheel/controller action, and resulting first/last visible state."
+
+# ---------------------------------------------------------------------------
+# Inventory page: baseline, mouse wheel, and controller
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "inventory-baseline"
+order = 110
+phase = "procedure"
+title = "Record the open exosuit inventory baseline"
+instruction = """
+Open the exosuit general inventory with the picker closed. Record the first visible item/row, last visible item/row, and selected item before any scripted action. Keep the picker closed for this baseline; the popup value must not be used for the inventory page's lfScrollOffset.
+"""
+next_action = "Enter the inventory baseline and confirm the picker is closed."
+expected = [
+  "Exosuit general inventory open with the picker closed",
+  "First/last visible entries and selection recorded",
+]
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "inventory-baseline.open-ui"
+label = "Open inventory UI"
+type = "string"
+required = true
+source = "user"
+help = "The exact page, normally exosuit general inventory."
+
+[[steps.fields]]
+id = "inventory-baseline.first-visible"
+label = "First visible item/row"
+type = "string"
+required = true
+source = "user"
+help = "First visible inventory entry before either input path is exercised."
+
+[[steps.fields]]
+id = "inventory-baseline.last-visible"
+label = "Last visible item/row"
+type = "string"
+required = true
+source = "user"
+help = "Last visible inventory entry before either input path is exercised."
+
+[[steps.fields]]
+id = "inventory-baseline.selected"
+label = "Selected item"
+type = "string"
+required = true
+source = "user"
+help = "Selected item before scrolling; record the UI value, not a probe value."
+
+[[steps.fields]]
+id = "inventory-baseline.picker-closed"
+label = "Picker closed"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true so inventory page scrolling cannot be confused with picker scrolling."
+
+[[steps.screenshots]]
+id = "inventory-baseline-grid"
+prompt = "Optionally capture the exosuit general inventory with its first/last visible entries, selection, and closed picker state."
+association = "marker"
+required = false
+
+[[steps]]
+id = "inventory-wheel"
+order = 200
+phase = "procedure"
+title = "Scroll the inventory page down and up with the mouse wheel"
+instruction = """
+Put the pointer over the inventory grid. Press F8, move the mouse wheel down exactly one notch, wait one second, and record the first/last visible items and selected item. Press F8, move the wheel up one notch, wait one second, and record the restored state. Keep the picker closed. Compare the two separate marker intervals. If no inventory_slots_scroll record appears, note whether the visible offset actually changed; the probe only writes changed values. If this action cannot be performed, mark the step not covered with the reason and affected evidence.
+"""
+next_action = "Annotate each marker interval and inventory_slots_scroll record, enter first/last/selection/direction, and complete both Cross_Checks."
+expected = [
+  "A down marker interval followed by an up marker interval",
+  "First/last visible entries, selection, and direction for both wheel actions",
+  "inventory_slots_scroll records, or an explained unchanged-offset/no-record outcome",
+]
+required_markers = 2
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "inventory_page_scroll"
+min_count = 1
+
+[[steps.observations]]
+selector = "picker_popup_scroll"
+min_count = 0
+
+[[steps.fields]]
+id = "inventory.wheel-down.open-ui"
+label = "Open UI for wheel-down"
+type = "string"
+required = true
+source = "user"
+help = "Name the exosuit inventory page; this value must not be the picker."
+
+[[steps.fields]]
+id = "inventory.wheel-down.first-visible"
+label = "First visible item/row after wheel-down"
+type = "string"
+required = true
+source = "user"
+help = "First visible inventory entry after one down notch and the one-second wait."
+
+[[steps.fields]]
+id = "inventory.wheel-down.last-visible"
+label = "Last visible item/row after wheel-down"
+type = "string"
+required = true
+source = "user"
+help = "Last visible inventory entry after one down notch."
+
+[[steps.fields]]
+id = "inventory.wheel-down.selected"
+label = "Selected item after wheel-down"
+type = "string"
+required = true
+source = "user"
+help = "Selection after the wheel action; record even when it is unchanged."
+
+[[steps.fields]]
+id = "inventory.wheel-down.direction"
+label = "Observed inventory direction for wheel-down"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "unchanged", "unresolved"]
+help = "Direction of visible-window movement, not merely the wheel direction."
+
+[[steps.fields]]
+id = "inventory.wheel-down.scroll-offset"
+label = "Probe lf_scroll_offset for wheel-down"
+type = "number"
+required = false
+source = "log"
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+help = "Optional log-derived value for the selected down marker interval; never auto-fills the UI fields."
+
+[[steps.fields]]
+id = "inventory.wheel-down.previous"
+label = "Probe previous offset for wheel-down"
+type = "number"
+required = false
+source = "log"
+selector = "inventory_page_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the same interval."
+
+[[steps.fields]]
+id = "inventory.wheel-up.open-ui"
+label = "Open UI for wheel-up"
+type = "string"
+required = true
+source = "user"
+help = "The same exosuit inventory page; the picker must remain closed."
+
+[[steps.fields]]
+id = "inventory.wheel-up.first-visible"
+label = "First visible item/row after wheel-up"
+type = "string"
+required = true
+source = "user"
+help = "First visible entry after one up notch and the one-second wait."
+
+[[steps.fields]]
+id = "inventory.wheel-up.last-visible"
+label = "Last visible item/row after wheel-up"
+type = "string"
+required = true
+source = "user"
+help = "Last visible entry after one up notch; normally restores the baseline."
+
+[[steps.fields]]
+id = "inventory.wheel-up.selected"
+label = "Selected item after wheel-up"
+type = "string"
+required = true
+source = "user"
+help = "Selection after the up action, including an unchanged selection."
+
+[[steps.fields]]
+id = "inventory.wheel-up.direction"
+label = "Observed inventory direction for wheel-up"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "unchanged", "unresolved"]
+help = "Direction of visible-window movement for the up interval."
+
+[[steps.fields]]
+id = "inventory.wheel-up.scroll-offset"
+label = "Probe lf_scroll_offset for wheel-up"
+type = "number"
+required = false
+source = "log"
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+help = "Optional log-derived value for the selected up marker interval."
+
+[[steps.fields]]
+id = "inventory.wheel-up.previous"
+label = "Probe previous offset for wheel-up"
+type = "number"
+required = false
+source = "log"
+selector = "inventory_page_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the up interval."
+
+[[steps.fields]]
+id = "inventory.wheel.record-absence-notes"
+label = "Unchanged-offset or absent-record notes"
+type = "text"
+required = false
+source = "user"
+help = "If no record appears, state whether the visible offset changed, whether a hook was skipped, and the effect on evidence."
+
+[[steps.screenshots]]
+id = "inventory-wheel-down-state"
+prompt = "Optionally capture the inventory after wheel-down with first/last visible entries and selection."
+association = "inventory_page_scroll"
+required = false
+
+[[steps.screenshots]]
+id = "inventory-wheel-up-state"
+prompt = "Optionally capture the restored inventory after wheel-up."
+association = "inventory_page_scroll"
+required = false
+
+[[steps.cross_checks]]
+id = "inventory-wheel-down-value"
+ui_prompt = "Read the exosuit inventory first visible item/row, last visible item/row, selection, and observed direction after wheel-down."
+probe_prompt = "In the same down marker interval, inspect event = inventory_slots_scroll, lf_scroll_offset, previous, page, layer, and inventory. Do not use a popup_scroll value."
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "inventory-wheel-up-value"
+ui_prompt = "Read the restored exosuit inventory first/last visible entries, selection, and observed direction after wheel-up."
+probe_prompt = "In the separate up marker interval, compare lf_scroll_offset and previous with the restored visible window and direction."
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "inventory-controller"
+order = 210
+phase = "procedure"
+title = "Scroll the inventory page with controller direction input"
+instruction = """
+Press F8, then use the recorded controller direction input to move the selection until the inventory page scrolls. Record the input used, selection before and after, first/last visible entries, and direction. Press F8 and scroll back with the controller; record the restored state in its own marker interval. Keep the picker closed. Mouse-wheel and controller evidence must remain separate: a wheel offset change does not establish the controller path. If the controller is unavailable or the action cannot be performed, mark this step not covered and retain the wheel evidence separately.
+"""
+next_action = "Annotate the controller marker intervals and inventory records, enter before/after selection and direction, and compare."
+expected = [
+  "Controller direction input recorded",
+  "Selection and first/last visible entries before and after scrolling",
+  "A distinct controller marker interval and return interval",
+]
+required_markers = 2
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "inventory_page_scroll"
+min_count = 1
+
+[[steps.observations]]
+selector = "picker_popup_scroll"
+min_count = 0
+
+[[steps.fields]]
+id = "inventory.controller.input"
+label = "Controller input used"
+type = "string"
+required = true
+source = "user"
+help = "The D-pad, stick, or other normal controller direction input used for this interval."
+
+[[steps.fields]]
+id = "inventory.controller.before.first-visible"
+label = "First visible item/row before controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Inventory window immediately before controller movement."
+
+[[steps.fields]]
+id = "inventory.controller.before.last-visible"
+label = "Last visible item/row before controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Last visible inventory entry immediately before controller movement."
+
+[[steps.fields]]
+id = "inventory.controller.before.selected"
+label = "Selection before controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Selected inventory item before controller movement."
+
+[[steps.fields]]
+id = "inventory.controller.after.first-visible"
+label = "First visible item/row after controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "First visible entry after the selection movement changed the page."
+
+[[steps.fields]]
+id = "inventory.controller.after.last-visible"
+label = "Last visible item/row after controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Last visible entry after the selection movement changed the page."
+
+[[steps.fields]]
+id = "inventory.controller.after.selected"
+label = "Selection after controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Selected item after the page scrolled."
+
+[[steps.fields]]
+id = "inventory.controller.after.direction"
+label = "Observed controller scroll direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "left", "right", "unchanged", "unresolved"]
+help = "Direction of visible-window movement; keep it distinct from the physical input name."
+
+[[steps.fields]]
+id = "inventory.controller.after.scroll-offset"
+label = "Probe lf_scroll_offset for controller interval"
+type = "number"
+required = false
+source = "log"
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+help = "Optional log-derived value for the controller marker interval."
+
+[[steps.fields]]
+id = "inventory.controller.after.previous"
+label = "Probe previous offset for controller interval"
+type = "number"
+required = false
+source = "log"
+selector = "inventory_page_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the same interval."
+
+[[steps.fields]]
+id = "inventory.controller.return.first-visible"
+label = "First visible item/row after controller return"
+type = "string"
+required = true
+source = "user"
+help = "First visible entry after scrolling back with the controller."
+
+[[steps.fields]]
+id = "inventory.controller.return.last-visible"
+label = "Last visible item/row after controller return"
+type = "string"
+required = true
+source = "user"
+help = "Last visible entry after scrolling back with the controller."
+
+[[steps.fields]]
+id = "inventory.controller.return.selected"
+label = "Selection after controller return"
+type = "string"
+required = true
+source = "user"
+help = "Selection after the return interval."
+
+[[steps.fields]]
+id = "inventory.controller.return.direction"
+label = "Observed controller return direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "left", "right", "unchanged", "unresolved"]
+help = "Direction of visible-window movement while returning."
+
+[[steps.fields]]
+id = "inventory.controller.return-record"
+label = "Controller return record outcome"
+type = "enum"
+required = true
+source = "user"
+allowed = ["offset-changed", "offset-unchanged", "no-record", "unresolved"]
+help = "A missing return record is valid when the offset did not change; explain it rather than inventing a value."
+
+[[steps.fields]]
+id = "inventory.controller.record-absence-notes"
+label = "Controller absent-record notes"
+type = "text"
+required = false
+source = "user"
+help = "Record unchanged offsets, skipped hooks, or why controller evidence is incomplete."
+
+[[steps.screenshots]]
+id = "inventory-controller-scrolled"
+prompt = "Optionally capture the inventory after controller scrolling, including selection and first/last visible entries."
+association = "inventory_page_scroll"
+required = false
+
+[[steps.cross_checks]]
+id = "inventory-controller-value"
+ui_prompt = "Read the controller-scrolled inventory first/last visible entries, selection, and observed direction."
+probe_prompt = "In the controller marker interval, compare inventory_slots_scroll lf_scroll_offset and previous with the visible window and direction. Keep it separate from the wheel intervals."
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "inventory-controller-return-value"
+ui_prompt = "Read the restored inventory first/last visible entries, selection, and return direction."
+probe_prompt = "In the controller return marker interval, inspect any inventory_slots_scroll record and retain an unchanged/no-record outcome honestly."
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+# ---------------------------------------------------------------------------
+# Item picker: baseline, mouse wheel, controller, and category/page reopening
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "picker-baseline"
+order = 300
+phase = "procedure"
+title = "Open the prepared item picker and record its baseline"
+instruction = """
+Close the inventory, then open the prepared refiner or crafting-station item picker. Record its exact title, screen, category/page, first visible card/row, last visible card/row, and selected entry. Confirm that no item was changed while opening or preparing the picker. Keep this popup state distinct from the inventory page.
+"""
+next_action = "Enter the picker identity and baseline first/last visible cards and selection."
+expected = [
+  "The prepared refiner/crafting-station picker is open",
+  "Exact title, screen, category/page, first/last cards, and selected entry recorded",
+  "No item changed",
+]
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "picker-baseline.screen"
+label = "Picker screen"
+type = "string"
+required = true
+source = "user"
+help = "The same exact refiner/crafting-station picker screen recorded during pre-flight."
+
+[[steps.fields]]
+id = "picker-baseline.title"
+label = "Picker title"
+type = "string"
+required = true
+source = "user"
+help = "Title shown by the game UI."
+
+[[steps.fields]]
+id = "picker-baseline.category"
+label = "Picker category/page"
+type = "string"
+required = true
+source = "user"
+help = "Category or page containing the prepared scrollable entries."
+
+[[steps.fields]]
+id = "picker-baseline.first-visible"
+label = "First visible card/row"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry before the picker wheel or controller action."
+
+[[steps.fields]]
+id = "picker-baseline.last-visible"
+label = "Last visible card/row"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry before the picker wheel or controller action."
+
+[[steps.fields]]
+id = "picker-baseline.selected"
+label = "Selected picker entry"
+type = "string"
+required = true
+source = "user"
+help = "Selected picker entry before the picker wheel or controller action."
+
+[[steps.fields]]
+id = "picker-baseline.popup-open"
+label = "Picker popup open"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the picker popup, not the inventory page, is the open UI."
+
+[[steps.fields]]
+id = "picker-baseline.inventory-closed"
+label = "Inventory page closed"
+type = "boolean"
+required = true
+source = "user"
+help = "Keeps the inventory lfScrollOffset and picker popup offset observations separate."
+
+[[steps.fields]]
+id = "picker-baseline.item-changed"
+label = "Item changed while opening"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be false; opening or preparing the picker must not start a craft or consume an item."
+
+[[steps.screenshots]]
+id = "picker-baseline-cards"
+prompt = "Optionally capture the picker title, category, first/last visible cards, and selected entry."
+association = "marker"
+required = false
+
+[[steps]]
+id = "picker-wheel"
+order = 310
+phase = "procedure"
+title = "Scroll the picker down and up with the mouse wheel"
+instruction = """
+With the pointer over the picker, press F8, move the mouse wheel down one notch, wait one second, and record the first visible card/row and selection. Press F8 and move the wheel up one notch; wait one second and record the change, including the last visible card and direction. Record which UI was open for every value. If no popup_scroll record appears, note whether the offset changed and check the optional read-failure selector; the probe only writes changed values. If this action cannot be performed, mark it not covered with the reason and affected evidence.
+"""
+next_action = "Annotate both picker marker intervals and popup records, enter first/last/selection/direction, and verify offset/type/source identity."
+expected = [
+  "Separate picker wheel-down and wheel-up marker intervals",
+  "First/last visible cards, selection, direction, and exact open UI recorded",
+  "popup_scroll value/previous compared with the picker UI",
+  "offset = 0x14D18, type = i32, and source retained",
+]
+required_markers = 2
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "picker_popup_scroll"
+min_count = 1
+
+[[steps.observations]]
+selector = "picker_popup_predicate"
+min_count = 0
+
+[[steps.observations]]
+selector = "picker_popup_read_failure"
+min_count = 0
+
+[[steps.observations]]
+selector = "inventory_page_scroll"
+min_count = 0
+
+[[steps.fields]]
+id = "picker.wheel-down.open-ui"
+label = "Open UI for picker wheel-down"
+type = "string"
+required = true
+source = "user"
+help = "Name the exact picker screen and category; this must not be the inventory page."
+
+[[steps.fields]]
+id = "picker.wheel-down.first-visible"
+label = "First visible card/row after picker wheel-down"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry after one down notch and the wait."
+
+[[steps.fields]]
+id = "picker.wheel-down.last-visible"
+label = "Last visible card/row after picker wheel-down"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry after one down notch."
+
+[[steps.fields]]
+id = "picker.wheel-down.selected"
+label = "Selected entry after picker wheel-down"
+type = "string"
+required = true
+source = "user"
+help = "Selection after the wheel action, including an unchanged selection."
+
+[[steps.fields]]
+id = "picker.wheel-down.direction"
+label = "Observed picker direction for wheel-down"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "unchanged", "unresolved"]
+help = "Direction of the picker's visible card window."
+
+[[steps.fields]]
+id = "picker.wheel-down.popup-value"
+label = "Probe popup value for wheel-down"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+help = "Optional log-derived i32 first-card value for the selected interval."
+
+[[steps.fields]]
+id = "picker.wheel-down.previous"
+label = "Probe popup previous for wheel-down"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the same interval."
+
+[[steps.fields]]
+id = "picker.wheel-down.offset-identity"
+label = "Probe popup offset identity"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/offset"
+help = "Expected 0x14D18 (85272); this is probe identity, not a game UI value."
+
+[[steps.fields]]
+id = "picker.wheel-down.type-identity"
+label = "Probe popup type identity"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/type"
+help = "Expected i32."
+
+[[steps.fields]]
+id = "picker.wheel-down.source-hook"
+label = "Probe popup source hook"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/source"
+help = "Retain the actual hook, such as PickerPredicate, DoInventorySlots, DoItemPopup, DoEmptySlotPopup, or SetPopupBasics."
+
+[[steps.fields]]
+id = "picker.wheel-down.identity-check"
+label = "Popup identity check for wheel-down"
+type = "enum"
+required = true
+source = "user"
+allowed = ["offset-0x14D18-i32", "unexpected", "not-observed"]
+help = "Confirm the referenced popup record retains offset 0x14D18 and type i32; record an anomaly if not."
+
+[[steps.fields]]
+id = "picker.wheel-up.open-ui"
+label = "Open UI for picker wheel-up"
+type = "string"
+required = true
+source = "user"
+help = "The same picker screen and category; do not switch to the inventory page."
+
+[[steps.fields]]
+id = "picker.wheel-up.first-visible"
+label = "First visible card/row after picker wheel-up"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry after one up notch and the wait."
+
+[[steps.fields]]
+id = "picker.wheel-up.last-visible"
+label = "Last visible card/row after picker wheel-up"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry after one up notch; normally restores the baseline."
+
+[[steps.fields]]
+id = "picker.wheel-up.selected"
+label = "Selected entry after picker wheel-up"
+type = "string"
+required = true
+source = "user"
+help = "Selection after the up action, including an unchanged selection."
+
+[[steps.fields]]
+id = "picker.wheel-up.direction"
+label = "Observed picker direction for wheel-up"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "unchanged", "unresolved"]
+help = "Direction of the picker's visible card window for the up interval."
+
+[[steps.fields]]
+id = "picker.wheel-up.popup-value"
+label = "Probe popup value for wheel-up"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+help = "Optional log-derived value for the selected up marker interval."
+
+[[steps.fields]]
+id = "picker.wheel-up.previous"
+label = "Probe popup previous for wheel-up"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the up interval."
+
+[[steps.fields]]
+id = "picker.wheel-up.offset-identity"
+label = "Probe popup offset identity for wheel-up"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/offset"
+help = "Expected 0x14D18 (85272)."
+
+[[steps.fields]]
+id = "picker.wheel-up.type-identity"
+label = "Probe popup type identity for wheel-up"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/type"
+help = "Expected i32."
+
+[[steps.fields]]
+id = "picker.wheel-up.source-hook"
+label = "Probe popup source hook for wheel-up"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/source"
+help = "Retain the hook that observed the up interval."
+
+[[steps.fields]]
+id = "picker.wheel-up.identity-check"
+label = "Popup identity check for wheel-up"
+type = "enum"
+required = true
+source = "user"
+allowed = ["offset-0x14D18-i32", "unexpected", "not-observed"]
+help = "Confirm the up record retains offset 0x14D18 and type i32."
+
+[[steps.fields]]
+id = "picker.wheel.record-absence-notes"
+label = "Picker unchanged-offset or absent-record notes"
+type = "text"
+required = false
+source = "user"
+help = "Record whether the visible picker window changed, any read-failure anomaly, skipped hooks, and the evidence effect."
+
+[[steps.screenshots]]
+id = "picker-wheel-down-cards"
+prompt = "Optionally capture the picker after wheel-down with its title, first/last visible cards, and selection."
+association = "picker_popup_scroll"
+required = false
+
+[[steps.screenshots]]
+id = "picker-wheel-up-cards"
+prompt = "Optionally capture the picker after wheel-up."
+association = "picker_popup_scroll"
+required = false
+
+[[steps.cross_checks]]
+id = "picker-wheel-down-value"
+ui_prompt = "Read the picker first/last visible card/row, selection, observed direction, and exact open picker UI after wheel-down."
+probe_prompt = "In the same down marker interval, inspect popup_scroll value and previous, offset = 0x14D18, type = i32, and source. Never substitute the inventory lf_scroll_offset."
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "picker-wheel-up-value"
+ui_prompt = "Read the restored picker first/last visible cards, selection, direction, and exact open picker UI after wheel-up."
+probe_prompt = "In the separate up marker interval, compare popup_scroll value and previous with the restored picker window and direction."
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "picker-controller"
+order = 320
+phase = "procedure"
+title = "Scroll the picker with controller direction input"
+instruction = """
+Press F8, then use the controller to move through picker entries until the visible window changes. Record the input used, before/after first visible card/row, last visible card/row, selection, direction, and exact open UI. Press F8 and scroll back with the controller; record the return state in its own marker interval. Keep this controller evidence separate from the picker wheel evidence. If the controller is unavailable or no visible-window change can be produced, mark this step not covered with the reason and affected evidence.
+"""
+next_action = "Annotate the picker controller intervals, enter before/after cards and selection, and complete the Cross_Check."
+expected = [
+  "Controller input and distinct marker intervals recorded",
+  "Before/after first/last cards, selection, direction, and exact picker UI",
+  "popup_scroll evidence for the controller path, kept separate from wheel evidence",
+]
+required_markers = 2
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "picker_popup_scroll"
+min_count = 1
+
+[[steps.observations]]
+selector = "picker_popup_predicate"
+min_count = 0
+
+[[steps.observations]]
+selector = "picker_popup_read_failure"
+min_count = 0
+
+[[steps.fields]]
+id = "picker.controller.input"
+label = "Controller input used"
+type = "string"
+required = true
+source = "user"
+help = "The normal controller direction input used to move through picker entries."
+
+[[steps.fields]]
+id = "picker.controller.before.first-visible"
+label = "First visible card/row before controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Picker window immediately before controller movement."
+
+[[steps.fields]]
+id = "picker.controller.before.last-visible"
+label = "Last visible card/row before controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry immediately before controller movement."
+
+[[steps.fields]]
+id = "picker.controller.before.selected"
+label = "Selection before controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Selected picker entry before controller movement."
+
+[[steps.fields]]
+id = "picker.controller.after.first-visible"
+label = "First visible card/row after controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry after the visible window changed."
+
+[[steps.fields]]
+id = "picker.controller.after.last-visible"
+label = "Last visible card/row after controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry after the visible window changed."
+
+[[steps.fields]]
+id = "picker.controller.after.selected"
+label = "Selection after controller scroll"
+type = "string"
+required = true
+source = "user"
+help = "Selected picker entry after the visible window changed."
+
+[[steps.fields]]
+id = "picker.controller.after.direction"
+label = "Observed picker controller direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "left", "right", "unchanged", "unresolved"]
+help = "Direction of visible-window movement during controller selection."
+
+[[steps.fields]]
+id = "picker.controller.after.open-ui"
+label = "Open UI for picker controller interval"
+type = "string"
+required = true
+source = "user"
+help = "Exact picker screen/category for the controller observation."
+
+[[steps.fields]]
+id = "picker.controller.after.popup-value"
+label = "Probe popup value for controller interval"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+help = "Optional log-derived i32 value for the controller interval."
+
+[[steps.fields]]
+id = "picker.controller.after.previous"
+label = "Probe popup previous for controller interval"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the controller interval."
+
+[[steps.fields]]
+id = "picker.controller.after.offset-identity"
+label = "Probe popup offset identity for controller interval"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/offset"
+help = "Expected 0x14D18 (85272)."
+
+[[steps.fields]]
+id = "picker.controller.after.type-identity"
+label = "Probe popup type identity for controller interval"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/type"
+help = "Expected i32."
+
+[[steps.fields]]
+id = "picker.controller.after.source-hook"
+label = "Probe popup source hook for controller interval"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/source"
+help = "Retain the source hook for the controller observation."
+
+[[steps.fields]]
+id = "picker.controller.after.identity-check"
+label = "Popup identity check for controller interval"
+type = "enum"
+required = true
+source = "user"
+allowed = ["offset-0x14D18-i32", "unexpected", "not-observed"]
+help = "Confirm offset 0x14D18 and type i32 on the referenced popup record."
+
+[[steps.fields]]
+id = "picker.controller.return.first-visible"
+label = "First visible card/row after controller return"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry after scrolling back."
+
+[[steps.fields]]
+id = "picker.controller.return.last-visible"
+label = "Last visible card/row after controller return"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry after scrolling back."
+
+[[steps.fields]]
+id = "picker.controller.return.selected"
+label = "Selection after controller return"
+type = "string"
+required = true
+source = "user"
+help = "Selection after the controller return interval."
+
+[[steps.fields]]
+id = "picker.controller.return.direction"
+label = "Observed picker controller return direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "left", "right", "unchanged", "unresolved"]
+help = "Direction of visible-window movement while returning."
+
+[[steps.fields]]
+id = "picker.controller.return-record"
+label = "Picker controller return record outcome"
+type = "enum"
+required = true
+source = "user"
+allowed = ["offset-changed", "offset-unchanged", "no-record", "unresolved"]
+help = "Retain an unchanged/no-record result instead of inventing a popup value."
+
+[[steps.fields]]
+id = "picker.controller.record-absence-notes"
+label = "Picker controller absent-record notes"
+type = "text"
+required = false
+source = "user"
+help = "Record unchanged offsets, read failures, skipped hooks, or controller-only evidence gaps."
+
+[[steps.screenshots]]
+id = "picker-controller-scrolled"
+prompt = "Optionally capture the picker after controller scrolling, including selection and first/last visible cards."
+association = "picker_popup_scroll"
+required = false
+
+[[steps.cross_checks]]
+id = "picker-controller-value"
+ui_prompt = "Read the controller-scrolled picker first/last visible cards, selection, direction, and exact picker UI."
+probe_prompt = "In the controller marker interval, compare popup_scroll value and previous with the picker window and direction; verify offset/type/source and keep it separate from wheel intervals."
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "picker-controller-return-value"
+ui_prompt = "Read the restored picker first/last visible cards, selection, and return direction."
+probe_prompt = "In the controller return interval, inspect any popup_scroll record and retain an unchanged/no-record outcome honestly."
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "picker-reopen"
+order = 330
+phase = "procedure"
+title = "Switch picker category/page and back, then repeat one wheel action"
+instruction = """
+Switch to a different picker category or page and back to the original category without changing an item. Record both categories and confirm the original category and item state were restored. Press F8, then repeat one wheel action (normally one down notch). Wait one second and record first/last visible cards, selection, direction, and the popup offset identity/source. This checks whether the same popup state and offset behavior apply after reopening the picker. If the category cannot be changed or the action cannot be performed, mark this step not covered with the reason.
+"""
+next_action = "Annotate the reopened-picker marker and popup record, enter the restored category and wheel result, and compare."
+expected = [
+  "Different category/page visited and original category restored without an item change",
+  "A fresh marker interval with one picker wheel action",
+  "First/last cards, selection, direction, and popup offset/type/source recorded",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "picker_popup_scroll"
+min_count = 1
+
+[[steps.observations]]
+selector = "picker_popup_predicate"
+min_count = 0
+
+[[steps.observations]]
+selector = "picker_popup_read_failure"
+min_count = 0
+
+[[steps.fields]]
+id = "picker.reopen.from-category"
+label = "Original picker category/page"
+type = "string"
+required = true
+source = "user"
+help = "The prepared category before switching away."
+
+[[steps.fields]]
+id = "picker.reopen.other-category"
+label = "Other picker category/page"
+type = "string"
+required = true
+source = "user"
+help = "The different category/page visited before returning."
+
+[[steps.fields]]
+id = "picker.reopen.returned-category"
+label = "Restored picker category/page"
+type = "string"
+required = true
+source = "user"
+help = "Must match the original category for a direct comparison."
+
+[[steps.fields]]
+id = "picker.reopen.item-unchanged"
+label = "Item unchanged"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; switching categories must not start a craft or consume an item."
+
+[[steps.fields]]
+id = "picker.reopen.wheel-direction"
+label = "Repeated wheel action"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up"]
+help = "The single wheel action repeated after reopening, normally down."
+
+[[steps.fields]]
+id = "picker.reopen.first-visible-before"
+label = "First visible card/row before repeated wheel"
+type = "string"
+required = true
+source = "user"
+help = "Picker window before the repeated wheel action."
+
+[[steps.fields]]
+id = "picker.reopen.last-visible-before"
+label = "Last visible card/row before repeated wheel"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry before the repeated wheel action."
+
+[[steps.fields]]
+id = "picker.reopen.selected-before"
+label = "Selection before repeated wheel"
+type = "string"
+required = true
+source = "user"
+help = "Selected picker entry before the repeated wheel action."
+
+[[steps.fields]]
+id = "picker.reopen.first-visible"
+label = "First visible card/row after repeated wheel"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry after the repeated wheel action."
+
+[[steps.fields]]
+id = "picker.reopen.last-visible"
+label = "Last visible card/row after repeated wheel"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry after the repeated wheel action."
+
+[[steps.fields]]
+id = "picker.reopen.selected"
+label = "Selection after repeated wheel"
+type = "string"
+required = true
+source = "user"
+help = "Selected picker entry after the repeated wheel action."
+
+[[steps.fields]]
+id = "picker.reopen.direction"
+label = "Observed direction after reopening"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "unchanged", "unresolved"]
+help = "Direction of visible-window movement after the category/page round trip."
+
+[[steps.fields]]
+id = "picker.reopen.popup-value"
+label = "Probe popup value after reopening"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+help = "Optional log-derived value for the reopened-picker interval."
+
+[[steps.fields]]
+id = "picker.reopen.previous"
+label = "Probe popup previous after reopening"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the reopened-picker interval."
+
+[[steps.fields]]
+id = "picker.reopen.offset-identity"
+label = "Probe popup offset identity after reopening"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/offset"
+help = "Expected 0x14D18 (85272)."
+
+[[steps.fields]]
+id = "picker.reopen.type-identity"
+label = "Probe popup type identity after reopening"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/type"
+help = "Expected i32."
+
+[[steps.fields]]
+id = "picker.reopen.source-hook"
+label = "Probe popup source hook after reopening"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/source"
+help = "Retain the source hook after the category/page round trip."
+
+[[steps.fields]]
+id = "picker.reopen.identity-check"
+label = "Popup identity check after reopening"
+type = "enum"
+required = true
+source = "user"
+allowed = ["offset-0x14D18-i32", "unexpected", "not-observed"]
+help = "Confirm that the reopened picker retains the separate popup offset and type identity."
+
+[[steps.fields]]
+id = "picker.reopen.record-absence-notes"
+label = "Reopened-picker absent-record notes"
+type = "text"
+required = false
+source = "user"
+help = "Record an unchanged offset, read failure, different popup state, or other reason evidence is incomplete."
+
+[[steps.screenshots]]
+id = "picker-reopen-state"
+prompt = "Optionally capture the restored picker category and the repeated-wheel visible state."
+association = "picker_popup_scroll"
+required = false
+
+[[steps.cross_checks]]
+id = "picker-reopen-value"
+ui_prompt = "Read the restored category, first/last visible cards, selection, and direction after the repeated wheel action."
+probe_prompt = "Compare popup_scroll value and previous with the reopened picker window, and confirm the same offset/type/source identity."
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+# ---------------------------------------------------------------------------
+# Cleanup before the final save -> reload -> dump -> compare sequence
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-close-popups"
+order = 340
+phase = "procedure"
+title = "Close all popups and finish cleanup before persistence"
+instruction = """
+Close the picker and every other popup before the final persistence check. Confirm the inventory and picker were not left in a crafting/consumption action and that no item changed. Finish all cleanup now. The following save/reload/dump/compare phases contain no cleanup, item moves, crafts, or consumption.
+"""
+next_action = "Confirm all popups are closed and cleanup is complete before starting persistence-save."
+expected = [
+  "All popups closed",
+  "No craft started and no item consumed or changed",
+  "All cleanup finished before persistence-save",
+]
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+
+[[steps.fields]]
+id = "cleanup.popups-closed"
+label = "All popups closed"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true before the final persistence sequence."
+
+[[steps.fields]]
+id = "cleanup.no-craft"
+label = "No craft started"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; this probe never starts a craft."
+
+[[steps.fields]]
+id = "cleanup.no-consume"
+label = "No item consumed or changed"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; category changes and wheel/controller actions must not consume an item."
+
+[[steps.fields]]
+id = "cleanup.final-inventory-state"
+label = "Final inventory/picker state"
+type = "text"
+required = true
+source = "user"
+help = "Record the prepared items and visible state left for the persistence comparison."
+
+[[steps.fields]]
+id = "cleanup.notes"
+label = "Cleanup notes"
+type = "text"
+required = false
+source = "user"
+help = "Record any remaining state that could affect the post-reload comparison."
+
+# ---------------------------------------------------------------------------
+# Final persistence: save -> reload -> dump -> compare, in this order.
+# Finish every probe action and cleanup before persistence-save. Post-reload
+# comparisons use the matching pre-save wheel observations, not merely the
+# immediately preceding controller or reopened-picker state.
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "persistence-save"
+order = 900
+phase = "persistence-save"
+title = "Final save: finish cleanup and save the Test_Save"
+instruction = """
+Finish every probe action and all cleanup before starting this four-phase persistence sequence; never add cleanup after it. Confirm all popups are closed. Identify the matching pre-save inventory wheel and picker wheel references for the post-reload comparison (normally the wheel-down observations, not the controller intervals). Record their first/last visible entries, selection, and direction. Save only the recorded Test_Save slot through the normal game UI, then verify the expected automatic/manual files changed.
+"""
+next_action = "Confirm cleanup and matching pre-save references, then save only the Test_Save."
+expected = [
+  "All cleanup and popup closure completed before the final sequence",
+  "Matching pre-save inventory and picker wheel references recorded",
+  "Only the recorded Test_Save slot saved",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "persistence.cleanup-complete"
+label = "Cleanup complete before final sequence"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true before saving; if false, finish cleanup before restarting persistence-save."
+
+[[steps.fields]]
+id = "persistence.popups-closed"
+label = "All popups closed before save"
+type = "boolean"
+required = true
+source = "user"
+help = "The picker and inventory popups must be closed before the final save."
+
+[[steps.fields]]
+id = "persistence.final-state"
+label = "Intended final inventory/picker state"
+type = "text"
+required = true
+source = "user"
+help = "Record items and UI state; no item moves, crafts, consumption, or cleanup belong after the save."
+
+[[steps.fields]]
+id = "persistence.inventory-pre-save-reference"
+label = "Matching pre-save inventory wheel reference"
+type = "string"
+required = true
+source = "user"
+help = "Marker interval and Observation_Reference for the inventory wheel-down observation used for comparison."
+
+[[steps.fields]]
+id = "persistence.inventory-first-visible"
+label = "Pre-save inventory first visible item/row"
+type = "string"
+required = true
+source = "user"
+help = "First visible entry in the matching pre-save wheel interval."
+
+[[steps.fields]]
+id = "persistence.inventory-last-visible"
+label = "Pre-save inventory last visible item/row"
+type = "string"
+required = true
+source = "user"
+help = "Last visible entry in the matching pre-save wheel interval."
+
+[[steps.fields]]
+id = "persistence.inventory-selected"
+label = "Pre-save inventory selection"
+type = "string"
+required = true
+source = "user"
+help = "Selected item in the matching pre-save wheel interval."
+
+[[steps.fields]]
+id = "persistence.inventory-wheel-direction"
+label = "Pre-save inventory wheel direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up"]
+help = "Direction to repeat after reload for a like-for-like comparison."
+
+[[steps.fields]]
+id = "persistence.picker-pre-save-reference"
+label = "Matching pre-save picker wheel reference"
+type = "string"
+required = true
+source = "user"
+help = "Marker interval and Observation_Reference for the picker wheel-down observation used for comparison."
+
+[[steps.fields]]
+id = "persistence.picker-screen"
+label = "Pre-save picker screen"
+type = "string"
+required = true
+source = "user"
+help = "Exact refiner/crafting-station picker to reopen after reload."
+
+[[steps.fields]]
+id = "persistence.picker-category"
+label = "Pre-save picker category/page"
+type = "string"
+required = true
+source = "user"
+help = "Exact category/page to reopen after reload."
+
+[[steps.fields]]
+id = "persistence.picker-first-visible"
+label = "Pre-save picker first visible card/row"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry in the matching pre-save wheel interval."
+
+[[steps.fields]]
+id = "persistence.picker-last-visible"
+label = "Pre-save picker last visible card/row"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry in the matching pre-save wheel interval."
+
+[[steps.fields]]
+id = "persistence.picker-selected"
+label = "Pre-save picker selection"
+type = "string"
+required = true
+source = "user"
+help = "Selected picker entry in the matching pre-save wheel interval."
+
+[[steps.fields]]
+id = "persistence.picker-wheel-direction"
+label = "Pre-save picker wheel direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up"]
+help = "Direction to repeat after reload for a like-for-like comparison."
+
+[[steps.fields]]
+id = "persistence.save-time"
+label = "Save time"
+type = "timestamp"
+required = false
+source = "user"
+help = "UTC time if visible; leave empty rather than inventing one."
+
+[[steps.fields]]
+id = "persistence.files-updated"
+label = "Save files updated"
+type = "enum"
+required = true
+source = "user"
+allowed = ["automatic", "manual", "both", "unknown"]
+help = "Compare the updated files with the recorded automatic/manual pair mapping; do not infer from save.hg alone."
+
+[[steps]]
+id = "persistence-reload"
+order = 910
+phase = "persistence-reload"
+title = "Reload the same Test_Save slot"
+instruction = """
+Load only the recorded Test_Save slot and confirm its marker. Wait for the world to become stable. Do not perform cleanup, item moves, crafts, consumption, or additional probe actions after the save. Reopen only the same inventory page and the same prepared picker screen/category for the dump steps. If the marker or state is wrong, stop without saving and follow the restore/confirmation procedure in docs/testing/test-save.md.
+"""
+next_action = "Confirm the same slot and marker, then prepare the same inventory and picker for the post-reload dump."
+expected = [
+  "Same Test_Save slot reloaded and marker confirmed",
+  "World stable with no cleanup or item changes",
+  "Same inventory page, picker screen, and picker category selected",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "persistence.same-slot"
+label = "Same Test_Save slot reloaded"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; never load another slot for this checklist."
+
+[[steps.fields]]
+id = "persistence.marker-confirmed"
+label = "Test_Save marker confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirms the loaded slot is the dedicated Test_Save."
+
+[[steps.fields]]
+id = "persistence.reload-time"
+label = "Reload time"
+type = "timestamp"
+required = false
+source = "user"
+help = "UTC time if visible."
+
+[[steps.fields]]
+id = "persistence.loaded-state"
+label = "Post-reload loaded state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["stable-world", "loading", "main-menu", "wrong-slot", "unresolved"]
+help = "Continue only after stable-world; a wrong slot or marker stops the session."
+
+[[steps.fields]]
+id = "persistence.no-cleanup"
+label = "No cleanup or item changes after save"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true through the dump and compare phases."
+
+[[steps.fields]]
+id = "persistence.same-inventory-page"
+label = "Same inventory page reopened"
+type = "string"
+required = true
+source = "user"
+help = "The same exosuit general inventory page used for the pre-save observation."
+
+[[steps.fields]]
+id = "persistence.same-picker-screen"
+label = "Same picker screen reopened"
+type = "string"
+required = true
+source = "user"
+help = "The exact refiner/crafting-station picker used before the save."
+
+[[steps.fields]]
+id = "persistence.same-picker-category"
+label = "Same picker category/page reopened"
+type = "string"
+required = true
+source = "user"
+help = "The same category/page as the matching pre-save picker wheel observation."
+
+[[steps.fields]]
+id = "persistence.no-craft-or-consume"
+label = "No craft started and no item consumed"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true throughout the post-reload dump."
+
+[[steps]]
+id = "persistence-dump-inventory"
+order = 920
+phase = "persistence-dump"
+title = "Post-reload dump: repeat one inventory wheel movement"
+instruction = """
+Reopen the same exosuit general inventory page with the picker closed. Record the first/last visible entries and selection. Press F8, make one wheel movement in the same direction recorded for the matching pre-save inventory observation, wait one second, and record the resulting first/last visible entries, selection, and direction. Do not start a craft or consume an item. If the expected inventory record is absent, retain the unchanged-offset/no-record reason rather than inventing a value.
+"""
+next_action = "Annotate the post-reload inventory marker and inventory_slots_scroll record, then enter the post-reload UI values."
+expected = [
+  "Same exosuit inventory page with the picker closed",
+  "One post-reload wheel movement in the recorded pre-save direction",
+  "Post-reload first/last entries, selection, direction, and inventory offset evidence",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "inventory_page_scroll"
+min_count = 1
+
+[[steps.observations]]
+selector = "picker_popup_scroll"
+min_count = 0
+
+[[steps.fields]]
+id = "post-reload.inventory.open-ui"
+label = "Post-reload open inventory UI"
+type = "string"
+required = true
+source = "user"
+help = "The same exosuit general page; the picker must remain closed."
+
+[[steps.fields]]
+id = "post-reload.inventory.marker"
+label = "Post-reload inventory F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.inventory.wheel-direction"
+label = "Post-reload inventory wheel direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up"]
+help = "Repeat the direction recorded in persistence.inventory-wheel-direction."
+
+[[steps.fields]]
+id = "post-reload.inventory.first-visible-before"
+label = "Post-reload inventory first visible before wheel"
+type = "string"
+required = true
+source = "user"
+help = "First visible entry before the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.inventory.last-visible-before"
+label = "Post-reload inventory last visible before wheel"
+type = "string"
+required = true
+source = "user"
+help = "Last visible entry before the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.inventory.selected-before"
+label = "Post-reload inventory selection before wheel"
+type = "string"
+required = true
+source = "user"
+help = "Selected item before the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.inventory.first-visible"
+label = "Post-reload inventory first visible after wheel"
+type = "string"
+required = true
+source = "user"
+help = "First visible entry after the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.inventory.last-visible"
+label = "Post-reload inventory last visible after wheel"
+type = "string"
+required = true
+source = "user"
+help = "Last visible entry after the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.inventory.selected"
+label = "Post-reload inventory selection after wheel"
+type = "string"
+required = true
+source = "user"
+help = "Selected item after the post-reload wheel movement, including unchanged."
+
+[[steps.fields]]
+id = "post-reload.inventory.direction"
+label = "Post-reload inventory observed direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "unchanged", "unresolved"]
+help = "Direction of visible-window movement after reload."
+
+[[steps.fields]]
+id = "post-reload.inventory.scroll-offset"
+label = "Post-reload probe lf_scroll_offset"
+type = "number"
+required = false
+source = "log"
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+help = "Optional log-derived value for the post-reload inventory interval."
+
+[[steps.fields]]
+id = "post-reload.inventory.previous"
+label = "Post-reload probe previous offset"
+type = "number"
+required = false
+source = "log"
+selector = "inventory_page_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the post-reload inventory interval."
+
+[[steps.fields]]
+id = "post-reload.inventory.record-absence-notes"
+label = "Post-reload inventory absent-record notes"
+type = "text"
+required = false
+source = "user"
+help = "Record an unchanged offset, skipped hook, or other missing-evidence reason."
+
+[[steps.screenshots]]
+id = "post-reload-inventory-state"
+prompt = "Optionally capture the post-reload inventory after the wheel movement with first/last visible entries and selection."
+association = "inventory_page_scroll"
+required = false
+
+[[steps.cross_checks]]
+id = "post-reload-inventory-value"
+ui_prompt = "Read the post-reload inventory first/last visible entries, selection, direction, and exact open UI."
+probe_prompt = "Inspect the post-reload inventory_slots_scroll lf_scroll_offset and previous. Keep this inventory-page value separate from any popup_scroll value."
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "persistence-dump-picker"
+order = 925
+phase = "persistence-dump"
+title = "Post-reload dump: repeat one picker wheel movement"
+instruction = """
+Close the inventory, reopen the same prepared picker screen and category/page, and confirm no craft or consumption occurred. Record the first/last visible cards and selection. Press F8, make one wheel movement in the same direction recorded for the matching pre-save picker observation, wait one second, and record the resulting first/last visible cards, selection, and direction. Verify the popup record's offset = 0x14D18, type = i32, and source hook. If no popup record appears, retain the unchanged-offset or read-failure reason.
+"""
+next_action = "Annotate the post-reload picker marker and popup record, enter the post-reload UI values, and verify popup identity."
+expected = [
+  "Same picker screen and category/page reopened",
+  "One post-reload wheel movement in the recorded pre-save direction",
+  "Post-reload first/last cards, selection, direction, and popup value/previous",
+  "offset = 0x14D18, type = i32, and source retained",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#4-picker_scroll"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "picker_popup_scroll"
+min_count = 1
+
+[[steps.observations]]
+selector = "picker_popup_predicate"
+min_count = 0
+
+[[steps.observations]]
+selector = "picker_popup_read_failure"
+min_count = 0
+
+[[steps.fields]]
+id = "post-reload.picker.open-ui"
+label = "Post-reload picker screen"
+type = "string"
+required = true
+source = "user"
+help = "The same exact refiner/crafting-station picker used before the save."
+
+[[steps.fields]]
+id = "post-reload.picker.category"
+label = "Post-reload picker category/page"
+type = "string"
+required = true
+source = "user"
+help = "The same category/page as the matching pre-save picker observation."
+
+[[steps.fields]]
+id = "post-reload.picker.marker"
+label = "Post-reload picker F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the post-reload picker wheel movement."
+
+[[steps.fields]]
+id = "post-reload.picker.wheel-direction"
+label = "Post-reload picker wheel direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up"]
+help = "Repeat the direction recorded in persistence.picker-wheel-direction."
+
+[[steps.fields]]
+id = "post-reload.picker.first-visible-before"
+label = "Post-reload picker first visible before wheel"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry before the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.picker.last-visible-before"
+label = "Post-reload picker last visible before wheel"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry before the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.picker.selected-before"
+label = "Post-reload picker selection before wheel"
+type = "string"
+required = true
+source = "user"
+help = "Selected picker entry before the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.picker.first-visible"
+label = "Post-reload picker first visible after wheel"
+type = "string"
+required = true
+source = "user"
+help = "First visible picker entry after the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.picker.last-visible"
+label = "Post-reload picker last visible after wheel"
+type = "string"
+required = true
+source = "user"
+help = "Last visible picker entry after the post-reload wheel movement."
+
+[[steps.fields]]
+id = "post-reload.picker.selected"
+label = "Post-reload picker selection after wheel"
+type = "string"
+required = true
+source = "user"
+help = "Selected picker entry after the post-reload wheel movement, including unchanged."
+
+[[steps.fields]]
+id = "post-reload.picker.direction"
+label = "Post-reload picker observed direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "unchanged", "unresolved"]
+help = "Direction of visible-window movement after reload."
+
+[[steps.fields]]
+id = "post-reload.picker.popup-value"
+label = "Post-reload probe popup value"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+help = "Optional log-derived i32 value for the post-reload picker interval."
+
+[[steps.fields]]
+id = "post-reload.picker.previous"
+label = "Post-reload probe popup previous"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/previous"
+help = "Optional log-derived previous value for the post-reload picker interval."
+
+[[steps.fields]]
+id = "post-reload.picker.offset-identity"
+label = "Post-reload probe popup offset identity"
+type = "integer"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/offset"
+help = "Expected 0x14D18 (85272)."
+
+[[steps.fields]]
+id = "post-reload.picker.type-identity"
+label = "Post-reload probe popup type identity"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/type"
+help = "Expected i32."
+
+[[steps.fields]]
+id = "post-reload.picker.source-hook"
+label = "Post-reload probe popup source hook"
+type = "string"
+required = false
+source = "log"
+selector = "picker_popup_scroll"
+value_pointer = "/data/source"
+help = "Retain the post-reload source hook for the later NMS.rs ownership comparison."
+
+[[steps.fields]]
+id = "post-reload.picker.identity-check"
+label = "Post-reload popup identity check"
+type = "enum"
+required = true
+source = "user"
+allowed = ["offset-0x14D18-i32", "unexpected", "not-observed"]
+help = "Confirm offset 0x14D18 and type i32 on the post-reload popup record."
+
+[[steps.fields]]
+id = "post-reload.picker.no-craft-or-consume"
+label = "No craft or consumption after reload"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; the post-reload wheel observation must not alter an item."
+
+[[steps.fields]]
+id = "post-reload.picker.record-absence-notes"
+label = "Post-reload picker absent-record notes"
+type = "text"
+required = false
+source = "user"
+help = "Record an unchanged offset, read-failure anomaly, skipped hook, or other missing-evidence reason."
+
+[[steps.screenshots]]
+id = "post-reload-picker-cards"
+prompt = "Optionally capture the post-reload picker after the wheel movement with title, first/last cards, and selection."
+association = "picker_popup_scroll"
+required = false
+
+[[steps.cross_checks]]
+id = "post-reload-picker-value"
+ui_prompt = "Read the post-reload picker first/last visible cards, selection, direction, and exact picker UI."
+probe_prompt = "Compare popup_scroll value and previous with the post-reload picker window and direction. Confirm offset = 0x14D18, type = i32, and source; never use lf_scroll_offset here."
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "persistence-compare"
+order = 930
+phase = "persistence-compare"
+title = "Compare post-reload inventory and picker scrolling"
+instruction = """
+Compare the post-reload first/last visible entries, selection, direction, and offset evidence with the matching pre-save inventory and picker wheel observations recorded in persistence-save, not merely with the immediately preceding controller or reopened-picker state. Keep inventory_slots_scroll/lf_scroll_offset separate from popup_scroll/value and its offset = 0x14D18, type = i32, source identity. Keep mouse-wheel and controller marker intervals separate: an offset change on one path does not establish the other. Retain every mismatch and unexplained difference, record an overall result, and finish with no further in-game action.
+"""
+next_action = "Record both pre-save/post-reload comparisons and the overall result, then exit NMS and run probe-check separately."
+expected = [
+  "Post-reload inventory compared with the matching pre-save inventory wheel interval",
+  "Post-reload picker compared with the matching pre-save picker wheel interval",
+  "Inventory and popup offsets never substituted",
+  "Mouse and controller evidence kept separate",
+  "All differences and the overall result recorded",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "compare.inventory-reference"
+label = "Pre-save inventory comparison reference"
+type = "string"
+required = true
+source = "user"
+help = "Repeat the matching inventory marker interval and Observation_Reference from persistence-save."
+
+[[steps.fields]]
+id = "compare.inventory-post-reference"
+label = "Post-reload inventory reference"
+type = "string"
+required = true
+source = "user"
+help = "Post-reload inventory marker interval and Observation_Reference."
+
+[[steps.fields]]
+id = "compare.inventory-first-visible"
+label = "Inventory first-visible comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload first visible item/row with the matching pre-save observation."
+
+[[steps.fields]]
+id = "compare.inventory-last-visible"
+label = "Inventory last-visible comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload last visible item/row with the matching pre-save observation."
+
+[[steps.fields]]
+id = "compare.inventory-selection"
+label = "Inventory selection comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload selected item with the matching pre-save observation."
+
+[[steps.fields]]
+id = "compare.inventory-direction"
+label = "Inventory direction comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload observed direction with the pre-save wheel direction."
+
+[[steps.fields]]
+id = "compare.inventory-offset"
+label = "Inventory lf_scroll_offset comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare post-reload lf_scroll_offset and previous with the pre-save inventory record values."
+
+[[steps.fields]]
+id = "compare.picker-reference"
+label = "Pre-save picker comparison reference"
+type = "string"
+required = true
+source = "user"
+help = "Repeat the matching picker marker interval and Observation_Reference from persistence-save."
+
+[[steps.fields]]
+id = "compare.picker-post-reference"
+label = "Post-reload picker reference"
+type = "string"
+required = true
+source = "user"
+help = "Post-reload picker marker interval and Observation_Reference."
+
+[[steps.fields]]
+id = "compare.picker-first-visible"
+label = "Picker first-visible comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload first visible card/row with the matching pre-save observation."
+
+[[steps.fields]]
+id = "compare.picker-last-visible"
+label = "Picker last-visible comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload last visible card/row with the matching pre-save observation."
+
+[[steps.fields]]
+id = "compare.picker-selection"
+label = "Picker selection comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload selected picker entry with the matching pre-save observation."
+
+[[steps.fields]]
+id = "compare.picker-direction"
+label = "Picker direction comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload observed picker direction with the pre-save wheel direction."
+
+[[steps.fields]]
+id = "compare.picker-offset"
+label = "Picker popup value comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare post-reload popup value and previous with the pre-save popup record values."
+
+[[steps.fields]]
+id = "compare.popup-identity"
+label = "Popup identity retained after reload"
+type = "enum"
+required = true
+source = "user"
+allowed = ["offset-0x14D18-i32", "unexpected", "not-observed"]
+help = "Confirm the post-reload record retains offset 0x14D18, type i32, and a source hook."
+
+[[steps.fields]]
+id = "compare.selector-separation"
+label = "Inventory/popup selector separation"
+type = "enum"
+required = true
+source = "user"
+allowed = ["separate-confirmed", "substituted", "unresolved"]
+help = "Confirm lf_scroll_offset was never replaced by the picker popup value, or vice versa."
+
+[[steps.fields]]
+id = "compare.input-path-separation"
+label = "Mouse/controller evidence separation"
+type = "enum"
+required = true
+source = "user"
+allowed = ["separate-confirmed", "not-separate", "unresolved"]
+help = "Keep mouse-wheel and controller marker intervals and conclusions separate."
+
+[[steps.fields]]
+id = "compare.discrepancy-notes"
+label = "Discrepancy notes"
+type = "text"
+required = false
+source = "user"
+help = "Keep both UI and probe values and every difference; do not select a value because it has more digits."
+
+[[steps.fields]]
+id = "compare.result"
+label = "Final comparison result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "unresolved"]
+help = "Pass only when post-reload state agrees with the matching pre-save observations or every difference is explained."
+
+[[steps.cross_checks]]
+id = "compare-inventory-post-reload"
+ui_prompt = "Compare the post-reload inventory first/last visible entries, selection, and direction with the matching pre-save wheel observation."
+probe_prompt = "Compare post-reload inventory_slots_scroll lf_scroll_offset and previous with the same pre-save marker interval values; record every difference."
+selector = "inventory_page_scroll"
+value_pointer = "/data/lf_scroll_offset"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "compare-picker-post-reload"
+ui_prompt = "Compare the post-reload picker first/last visible cards, selection, and direction with the matching pre-save wheel observation."
+probe_prompt = "Compare post-reload popup_scroll value and previous with the same pre-save marker interval values; retain offset/type/source and every difference."
+selector = "picker_popup_scroll"
+value_pointer = "/data/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "probe-check"
+order = 940
+phase = "procedure"
+title = "Exit NMS and run the Probe_Output_Checker"
+instruction = """
+After the final save/reload/dump/compare sequence, exit NMS through its normal quit action and wait for the pyMHF process to exit. Do not delete or edit the log. Run ./dev probe-check 'probes/output/<session-id>/session.jsonl' using the real session directory; the input is session.jsonl, not session.json. Continue only with exit status 0, then review counts by probe and kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the closing record. A skipped hook is not an observation. Attach the checker output and completed checklist to the session record. The Companion only shows/copies this command and records the user-marked result; it does not run the checker or claim a pass.
+"""
+next_action = "Record the checker exit status and counts, attach its output, or keep the evidence incomplete."
+expected = [
+  "NMS exited normally and the session writer closed the log",
+  "probe-check exits 0 on the actual session.jsonl",
+  "Counts and integrity findings reviewed",
+  "Checker output and checklist attached",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "probe-check.exit-code"
+label = "probe-check exit code"
+type = "integer"
+required = true
+source = "user"
+min = 0
+max = 255
+help = "The actual command exit status; 0 is required to continue."
+
+[[steps.fields]]
+id = "probe-check.result"
+label = "User-marked probe-check result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run", "not-applicable"]
+help = "This is a user-recorded result; the Companion does not run or certify the checker."
+
+[[steps.fields]]
+id = "probe-check.errors"
+label = "Error records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "records"
+help = "Error count from the checker summary."
+
+[[steps.fields]]
+id = "probe-check.anomalies"
+label = "Anomaly records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "records"
+help = "Anomaly count; review popup read failures and other anomalies before citing evidence."
+
+[[steps.fields]]
+id = "probe-check.layout-unverified"
+label = "layout_unverified records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "records"
+help = "Records read through unverified layouts during a Build_Mismatch."
+
+[[steps.fields]]
+id = "probe-check.skipped-hooks"
+label = "Skipped hooks"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "hooks"
+help = "Skipped hooks are not observations; record their reasons and the affected input path."
+
+[[steps.fields]]
+id = "probe-check.dropped-records"
+label = "Dropped records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "records"
+help = "Dropped-record count from the checker summary."
+
+[[steps.fields]]
+id = "probe-check.closing-record"
+label = "Closing record"
+type = "enum"
+required = true
+source = "user"
+allowed = ["present", "missing", "unknown"]
+help = "A missing close means the log is incomplete even when observations parsed."
+
+[[steps.fields]]
+id = "probe-check.output-reference"
+label = "Checker output reference"
+type = "string"
+required = true
+source = "user"
+help = "Where the checker output and completed checklist are attached to the session record."
+
+[[steps.fields]]
+id = "probe-check.counts-notes"
+label = "Counts and integrity notes"
+type = "text"
+required = false
+source = "user"
+help = "Record counts by kind, malformed/out-of-order records, popup read failures, and any inventory/picker or mouse/controller evidence gaps."

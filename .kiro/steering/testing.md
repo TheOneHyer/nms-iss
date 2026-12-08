@@ -27,6 +27,18 @@ Implement only properties named and numbered in the design. If a new property is
 
 Run Rust tests with `./dev test`; `./dev check` runs them as part of the fast checks.
 
+## Companion tests
+
+- Keep Companion universal properties in `iss-logic`, with `proptest` suites in `crates/iss-logic/tests/companion_*_props.rs` and at least 256 cases per property. Use the existing `// Feature: probe-session-companion, Property <N>: <title>` tag and `/// **Validates: Requirements <x.y>, <x.y>**` annotation, and implement only properties named and numbered in the design.
+- Put Companion I/O and GUI integration tests in `crates/iss-companion/tests/`. Use `tempfile` directory trees with synthetic `session.json`, `session.jsonl`, checklist, screenshot, and Run_Record fixtures; inject output roots, clocks, file failures, and platform capabilities.
+- Companion tests are temp-only: they must not read or write the real game installation, real Probe output, `%APPDATA%\HelloGames\NMS`, or `%USERPROFILE%\NMS-Save-Backups`, and must not require NMS, pyMHF, Python, or `probes/.venv`.
+- Keep the forbidden-capability source scan over the Companion source. It rejects global hotkeys, Windows hooks, synthetic input, process-memory access, screen-capture APIs/crates, and any pyMHF/nmspy dependency.
+- Keep GUI tests headless: drive egui frames without opening a window or capturing a screen. Cover accessible names, keyboard reachability and visible focus, non-color status, app-local hotkey focus scope, and required actions at 100%, 150%, and 200% zoom.
+- Delivered-definition tests load all six `docs/testing/checklists/*.toml` files and a synthetic future-Probe definition from a temp directory.
+- The manual second-monitor keyboard/accessibility review runs without NMS and supplements the automated checks; it does not replace the Test_Save procedure or `probe-check`.
+
+The Companion is a workspace member, so `./dev test` runs its suites and `./dev check` covers them in the fast checks.
+
 ## PowerShell tests
 
 - Use Pester 5 for scripts, with test files under `tools/tests/` named `*.Tests.ps1`. Prefer table-driven cases for variations of the same behavior.

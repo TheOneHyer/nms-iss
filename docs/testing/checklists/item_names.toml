@@ -1,0 +1,3521 @@
+# Schema-1 Checklist_Definition for the read-only item_names Probe.
+#
+# Source procedure: docs/testing/probe-sessions.md#5-item_names
+# Common procedure: docs/testing/probe-sessions.md#safety-and-scope,
+#   #common-pre-flight, #marker-and-hotkey-protocol, and
+#   #common-finish-and-probe-check
+# Test-save safety: docs/testing/test-save.md
+# Final persistence order: docs/testing/checklist-template.md#final-persistence-check
+#
+# This file is self-contained; schema 1 has no include mechanism. The F7
+# selector identifies snapshot-complete records. Store selectors distinguish
+# exosuit general (mInventories[0]), exosuit technology (mInventories[1]),
+# exosuit cargo (mInventories[2]), and storage_container_0 (mInventories[12]).
+# Candidate indices are reference-derived starting points, not Confirmed
+# facts: every storage view requires the tester to verify that the open
+# container actually matches mInventories[12] instead of assuming it.
+#
+# The custom -> default -> custom sequence is:
+#   ISS-PROBE-ALPHA (snapshot 2) -> unnamed fallback (snapshot 4) ->
+#   ISS-PROBE-BETA (snapshot 5).
+# Snapshots 1 and 3 cover exosuit general and technology; the post-reload dump
+# reopens both exosuit and container views. Text pairs are observed only when
+# the game itself performs a lookup: a missing pair means the lookup was not
+# observed, never that the item has no name.
+
+schema = 1
+name = "item_names"
+version = 1
+title = "Item identity, display names, and container names"
+probes = ["item_names"]
+source = "docs/testing/probe-sessions.md#5-item_names"
+
+# ---------------------------------------------------------------------------
+# Selectors: constrained record/JSON-Pointer adapters only; no code.
+# ---------------------------------------------------------------------------
+
+[selectors.marker]
+label = "F8 marker"
+kind = "marker"
+id_pointer = "/data/number"
+
+[selectors.f7_snapshot]
+label = "F7 item_names snapshot completion"
+kind = "observation"
+probe = "item_names"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+  "/data/snapshot",
+  "/data/context_available",
+  "/data/stores_read",
+  "/data/stores_failed",
+  "/data/definitions_matched",
+  "/data/definitions_missing",
+  "/data/text_pairs_observed",
+  "/data/text_read_failures",
+]
+
+[selectors.f7_snapshot.annotation]
+action = "probe-snapshot"
+primary = true
+binding = "F7"
+label = "Annotate latest item_names F7 snapshot"
+
+[[selectors.f7_snapshot.matches]]
+pointer = "/data/record"
+equals = "snapshot-complete"
+
+[selectors.exosuit_general_store]
+label = "F7 exosuit general candidate mInventories[0]"
+kind = "observation"
+probe = "item_names"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+  "/data/snapshot",
+  "/data/role",
+  "/data/array",
+  "/data/store_index",
+  "/data/readable",
+  "/data/name",
+  "/data/display_name",
+  "/data/mStore/length",
+]
+
+[[selectors.exosuit_general_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.exosuit_general_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.exosuit_general_store.matches]]
+pointer = "/data/store_index"
+equals = 0
+
+[selectors.exosuit_technology_store]
+label = "F7 exosuit technology candidate mInventories[1]"
+kind = "observation"
+probe = "item_names"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+  "/data/snapshot",
+  "/data/role",
+  "/data/array",
+  "/data/store_index",
+  "/data/readable",
+  "/data/name",
+  "/data/display_name",
+  "/data/mStore/length",
+]
+
+[[selectors.exosuit_technology_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.exosuit_technology_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.exosuit_technology_store.matches]]
+pointer = "/data/store_index"
+equals = 1
+
+[selectors.exosuit_cargo_store]
+label = "F7 exosuit cargo candidate mInventories[2]"
+kind = "observation"
+probe = "item_names"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+  "/data/snapshot",
+  "/data/role",
+  "/data/array",
+  "/data/store_index",
+  "/data/readable",
+  "/data/name",
+  "/data/display_name",
+  "/data/mStore/length",
+]
+
+[[selectors.exosuit_cargo_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.exosuit_cargo_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.exosuit_cargo_store.matches]]
+pointer = "/data/store_index"
+equals = 2
+
+[selectors.storage_container_store]
+label = "F7 storage_container_0 candidate mInventories[12]"
+kind = "observation"
+probe = "item_names"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+  "/data/snapshot",
+  "/data/role",
+  "/data/array",
+  "/data/store_index",
+  "/data/readable",
+  "/data/name",
+  "/data/name_is_placeholder",
+  "/data/custom_name",
+  "/data/display_name",
+  "/data/fallback/id",
+  "/data/fallback/string",
+  "/data/fallback/reason",
+  "/data/mStore/length",
+]
+
+[[selectors.storage_container_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.storage_container_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.storage_container_store.matches]]
+pointer = "/data/store_index"
+equals = 12
+
+[selectors.definition]
+label = "F7 item definitions (all kinds)"
+kind = "observation"
+probe = "item_names"
+group = "field"
+group_pointer = "/data/id"
+id_pointer = "/data/id"
+context_pointers = [
+  "/data/id",
+  "/data/kind",
+  "/data/table",
+  "/data/table_index",
+  "/data/name",
+  "/data/name_lower",
+  "/data/name_source",
+  "/data/display_name",
+  "/data/name_translation",
+  "/data/id_translation",
+]
+
+[[selectors.definition.matches]]
+pointer = "/data/record"
+equals = "definition"
+
+[selectors.product_definition]
+label = "F7 product definitions"
+kind = "observation"
+probe = "item_names"
+group = "field"
+group_pointer = "/data/id"
+id_pointer = "/data/id"
+context_pointers = [
+  "/data/id",
+  "/data/kind",
+  "/data/table",
+  "/data/table_index",
+  "/data/name",
+  "/data/display_name",
+  "/data/name_translation",
+  "/data/id_translation",
+  "/data/product_category/name",
+  "/data/substance_category/name",
+  "/data/rarity/name",
+  "/data/stack_multiplier",
+  "/data/base_value",
+  "/data/charge_value",
+]
+
+[[selectors.product_definition.matches]]
+pointer = "/data/record"
+equals = "definition"
+
+[[selectors.product_definition.matches]]
+pointer = "/data/kind"
+equals = "product"
+
+[selectors.substance_definition]
+label = "F7 substance definitions"
+kind = "observation"
+probe = "item_names"
+group = "field"
+group_pointer = "/data/id"
+id_pointer = "/data/id"
+context_pointers = [
+  "/data/id",
+  "/data/kind",
+  "/data/table",
+  "/data/table_index",
+  "/data/name",
+  "/data/display_name",
+  "/data/name_translation",
+  "/data/id_translation",
+  "/data/symbol",
+  "/data/category/name",
+  "/data/rarity/name",
+  "/data/stack_multiplier",
+  "/data/base_value",
+  "/data/charge_value",
+]
+
+[[selectors.substance_definition.matches]]
+pointer = "/data/record"
+equals = "definition"
+
+[[selectors.substance_definition.matches]]
+pointer = "/data/kind"
+equals = "substance"
+
+[selectors.technology_definition]
+label = "F7 technology definitions"
+kind = "observation"
+probe = "item_names"
+group = "field"
+group_pointer = "/data/id"
+id_pointer = "/data/id"
+context_pointers = [
+  "/data/id",
+  "/data/kind",
+  "/data/table",
+  "/data/table_index",
+  "/data/name",
+  "/data/display_name",
+  "/data/name_translation",
+  "/data/id_translation",
+  "/data/technology_category/name",
+  "/data/charge_type/name",
+  "/data/rarity/name",
+  "/data/charge_amount",
+  "/data/charge_multiplier",
+  "/data/required_level",
+]
+
+[[selectors.technology_definition.matches]]
+pointer = "/data/record"
+equals = "definition"
+
+[[selectors.technology_definition.matches]]
+pointer = "/data/kind"
+equals = "technology"
+
+[selectors.definition_missing]
+label = "F7 wanted definitions not found"
+kind = "observation"
+probe = "item_names"
+group = "field"
+group_pointer = "/data/id"
+id_pointer = "/data/id"
+context_pointers = ["/data/id", "/data/kind", "/data/id_hex"]
+
+[[selectors.definition_missing.matches]]
+pointer = "/data/record"
+equals = "definition-missing"
+
+[selectors.text_pair]
+label = "Observed text lookup id/string pairs"
+kind = "observation"
+probe = "item_names"
+group = "field"
+group_pointer = "/data/id"
+id_pointer = "/data/id"
+context_pointers = [
+  "/data/id",
+  "/data/string",
+  "/data/default",
+  "/marker",
+  "/seq",
+]
+
+[[selectors.text_pair.matches]]
+pointer = "/data/record"
+equals = "text-pair"
+
+[selectors.storage_name_text_pair]
+label = "Observed BLD_STORAGE_NAME text pair"
+kind = "observation"
+probe = "item_names"
+group = "none"
+id_pointer = "/data/id"
+context_pointers = [
+  "/data/id",
+  "/data/string",
+  "/data/default",
+  "/marker",
+  "/seq",
+]
+
+[[selectors.storage_name_text_pair.matches]]
+pointer = "/data/record"
+equals = "text-pair"
+
+[[selectors.storage_name_text_pair.matches]]
+pointer = "/data/id"
+equals = "BLD_STORAGE_NAME"
+
+[selectors.item_names_anomaly]
+label = "item_names anomalies"
+kind = "anomaly"
+probe = "item_names"
+group = "marker-interval"
+context_pointers = [
+  "/data/reason",
+  "/data/snapshot",
+  "/data/store_index",
+  "/data/role",
+  "/marker",
+  "/seq",
+]
+
+# ---------------------------------------------------------------------------
+# Common safety, Test_Save, pre-flight, and session creation
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "preflight-safety"
+order = 10
+phase = "preflight"
+title = "Confirm the user-only, observe-only safety scope"
+instruction = """
+Run this checklist only as a user Probe_Session on the dedicated, backed-up Test_Save. The agent may only run probe-run -DryRun; only the user runs the printed pyMHF command, launches NMS, renames containers, opens item views, and presses F8/F7. The probe reads game state and installs the reviewed observe-only Translate_internal hook; it does not call the game's translate function, write game memory, or write under the game installation or saves. The Companion reads session files and writes only beneath probes/output/<session-id>/. Do not add a mod, command, macro, cheat, or memory edit to make any name lookup or container rename easier.
+"""
+next_action = "Confirm the safety scope, operator, and dedicated Test_Save before continuing."
+expected = [
+  "A user-run session on the backed-up Test_Save",
+  "No synthetic input, game-function calls, or writes to game/saves",
+]
+source = "docs/testing/probe-sessions.md#safety-and-scope"
+
+[[steps.fields]]
+id = "safety.confirmed"
+label = "Safety scope confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the session is user-run on the backed-up Test_Save and remains observe-only."
+
+[[steps.fields]]
+id = "safety.operator"
+label = "Operator"
+type = "string"
+required = true
+source = "user"
+help = "Person performing the in-game container renames, item-detail views, and F8/F7 presses."
+
+[[steps.fields]]
+id = "safety.nms-closed-for-setup"
+label = "NMS closed for setup and checks"
+type = "boolean"
+required = true
+source = "user"
+help = "Keep NMS closed for backups and automated checks; the user starts it only through the later USER STEP."
+
+[[steps]]
+id = "preflight-test-save"
+order = 20
+phase = "preflight"
+title = "Identify the Test_Save, slot pairs, and verified backups"
+instruction = """
+Follow docs/testing/test-save.md. Establish the dedicated slot, identify its marker and automatic/manual file pairs, and keep a verified known-good backup. Record the account folder and slot mapping. Before the real session, close NMS so ./dev backup-saves reads stable files. The real probe-run performs its own immediate pre-session backup; continue only when it exits 0 with every SHA-256 hash matched and records backup-manifest.json. Do not read, copy, rename, restore, or write the saves tree from this checklist or through the Companion. If this run follows a restore, complete the Steam Cloud conflict-prevention sequence first.
+"""
+next_action = "Record the slot mapping, known-good backup, fresh pre-session backup, and hash verification, or stop before starting."
+expected = [
+  "A dedicated Test_Save marker and automatic/manual file pairs",
+  "A verified known-good backup",
+  "A fresh pre-session backup with every SHA-256 hash matched",
+]
+source = "docs/testing/test-save.md#2-back-up-before-every-test-session"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "test-save.account"
+label = "Test_Save account folder"
+type = "string"
+required = true
+source = "user"
+help = "The st_* account folder recorded by the user; the Companion never opens it."
+
+[[steps.fields]]
+id = "test-save.slot-marker"
+label = "Test_Save slot marker"
+type = "string"
+required = true
+source = "user"
+help = "The stable in-game marker, such as the dedicated test player name."
+
+[[steps.fields]]
+id = "test-save.automatic-files"
+label = "Automatic restore-point files"
+type = "string"
+required = true
+source = "user"
+help = "The save<N>.hg + mf_save<N>.hg pair from test-save.md; save1.hg does not exist."
+
+[[steps.fields]]
+id = "test-save.manual-files"
+label = "Manual-save files"
+type = "string"
+required = true
+source = "user"
+help = "The matching save<M>.hg + mf_save<M>.hg pair for the same slot."
+
+[[steps.fields]]
+id = "test-save.known-good-backup"
+label = "Known-good backup directory"
+type = "string"
+required = true
+source = "user"
+help = "The verified backup of the established Test_Save recorded in the run notes."
+
+[[steps.fields]]
+id = "test-save.pre-session-backup"
+label = "Pre-session backup directory"
+type = "string"
+required = true
+source = "user"
+help = "The new verified backup made immediately before this session."
+
+[[steps.fields]]
+id = "test-save.backup-verification"
+label = "Backup verification"
+type = "enum"
+required = true
+source = "user"
+allowed = ["all-sha256-matched", "failed", "not-recorded"]
+help = "Do not start the session unless the backup exits 0 with matching hashes and backup-manifest.json."
+
+[[steps.fields]]
+id = "test-save.cloud-state"
+label = "Steam Cloud state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["off", "on", "not-applicable", "unknown"]
+help = "Relevant before any restore; follow the conflict-prevention sequence in test-save.md."
+
+[[steps.fields]]
+id = "test-save.cloud-conflict-choice"
+label = "Steam Cloud conflict choice"
+type = "string"
+required = false
+source = "user"
+help = "Record only a choice actually presented, with the local/cloud state it selected."
+
+[[steps]]
+id = "preflight-automated-checks"
+order = 30
+phase = "preflight"
+title = "Run automated checks and the item_names dry run"
+instruction = """
+With NMS closed, run ./dev check and ./dev test-probes from the repository root; both must pass. Confirm ./dev doctor has no required failure relevant to this run and no unresolved Binaries\\winhttp.dll conflict. Then run ./dev probe-run -Probes item_names -DryRun, adding -AllowBuildMismatch only under the documented opt-in rule, and require DONE rc=0. The dry run writes no session directory and starts no game. Keep the same Build_Mismatch opt-in for the real session. The opt-in never bypasses per-hook signature checks; layout_unverified records remain limited evidence.
+"""
+next_action = "Record each check result and the dry-run outcome, or resolve the failure before continuing."
+expected = [
+  "cargo fmt, clippy, tests, artifact scan, and re-lint pass",
+  "Probe tests pass",
+  "No relevant doctor failure or winhttp.dll conflict",
+  "item_names dry run ends DONE rc=0",
+]
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+
+[[steps.fields]]
+id = "checks.dev-check"
+label = "./dev check"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run"]
+help = "The single fast-check entry point must pass before the session."
+
+[[steps.fields]]
+id = "checks.test-probes"
+label = "./dev test-probes"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run"]
+help = "The Probe_Test_Suite must pass before the session."
+
+[[steps.fields]]
+id = "checks.doctor"
+label = "Doctor result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["no-relevant-failure", "relevant-failure", "not-run"]
+help = "Include the NMS.rs loader/ASI/winhttp conflict gate; do not bypass it."
+
+[[steps.fields]]
+id = "checks.dry-run"
+label = "item_names dry run"
+type = "enum"
+required = true
+source = "user"
+allowed = ["done-rc-0", "failed", "not-run"]
+help = "Use -AllowBuildMismatch only under the opt-in rule, and use the same choice for the real session."
+
+[[steps.fields]]
+id = "checks.build-mismatch-opt-in"
+label = "Build_Mismatch handling"
+type = "enum"
+required = true
+source = "user"
+allowed = ["not-applicable", "allow-build-mismatch-recorded", "stopped"]
+help = "The opt-in does not bypass per-hook signature checks; layout_unverified records stay limited evidence."
+
+[[steps]]
+id = "preflight-starting-state"
+order = 40
+phase = "preflight"
+title = "Prepare known items and the renameable storage container"
+instruction = """
+Through normal play in the Test_Save only, prepare: exosuit general with at least one product and one substance; exosuit technology with one technology item; exosuit cargo with one additional known item; and one base storage container with known items that can be renamed through the normal game UI. Record the expected display name, item category, rarity/classification, stack amount, and maximum shown by the UI for every known item, plus the container's exact original UI title so it can be restored before persistence. Do not spawn, duplicate, rename through a mod, or move items with a memory edit. If any required state cannot be prepared, record the gap and use the step's not-covered path rather than treating an absent observation as proof.
+"""
+next_action = "Record every known item's UI identity/stack values and the container's original name, or record why the state is unavailable."
+expected = [
+  "Known product and substance in exosuit general",
+  "Known technology in exosuit technology",
+  "Known additional item in exosuit cargo",
+  "Known storage-container items and an exact original container title",
+]
+source = "docs/testing/probe-sessions.md#5-item_names"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "start.base-location"
+label = "Base and safe position"
+type = "string"
+required = true
+source = "user"
+help = "A recognizable base location and safe position used before the final save."
+
+[[steps.fields]]
+id = "start.storage-container"
+label = "Prepared storage container and location"
+type = "string"
+required = true
+source = "user"
+help = "The physically selected container used for the custom/default/custom sequence."
+
+[[steps.fields]]
+id = "start.container-original-name"
+label = "Container's original UI title"
+type = "string"
+required = true
+source = "user"
+help = "Record the exact UI title before any probe rename; restore this name before the final persistence check."
+
+[[steps.fields]]
+id = "start.container-renamable"
+label = "Container can be renamed through the normal UI"
+type = "boolean"
+required = true
+source = "user"
+help = "False requires the not-covered path on the container steps."
+
+[[steps.fields]]
+id = "start.product-name"
+label = "Product display name (exosuit general)"
+type = "string"
+required = true
+source = "user"
+help = "Exact localized display name shown by the game UI."
+
+[[steps.fields]]
+id = "start.product-category"
+label = "Product category"
+type = "string"
+required = true
+source = "user"
+help = "Category shown by the item detail UI, or 'not UI-visible'."
+
+[[steps.fields]]
+id = "start.product-rarity"
+label = "Product rarity/classification"
+type = "string"
+required = true
+source = "user"
+help = "Rarity or classification shown by the UI; do not infer it from the probe value."
+
+[[steps.fields]]
+id = "start.product-stack"
+label = "Product stack amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current stack amount shown by the UI."
+
+[[steps.fields]]
+id = "start.product-max"
+label = "Product maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum stack amount shown by the UI."
+
+[[steps.fields]]
+id = "start.substance-name"
+label = "Substance display name (exosuit general)"
+type = "string"
+required = true
+source = "user"
+help = "Exact localized display name shown by the game UI."
+
+[[steps.fields]]
+id = "start.substance-category"
+label = "Substance category"
+type = "string"
+required = true
+source = "user"
+help = "Category shown by the item detail UI, or 'not UI-visible'."
+
+[[steps.fields]]
+id = "start.substance-rarity"
+label = "Substance rarity/classification"
+type = "string"
+required = true
+source = "user"
+help = "Rarity or classification shown by the UI."
+
+[[steps.fields]]
+id = "start.substance-stack"
+label = "Substance stack amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current stack amount shown by the UI."
+
+[[steps.fields]]
+id = "start.substance-max"
+label = "Substance maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum stack amount shown by the UI."
+
+[[steps.fields]]
+id = "start.technology-name"
+label = "Technology display name (exosuit technology)"
+type = "string"
+required = true
+source = "user"
+help = "Exact localized display name shown by the game UI."
+
+[[steps.fields]]
+id = "start.technology-category"
+label = "Technology category"
+type = "string"
+required = true
+source = "user"
+help = "Category shown by the technology UI, or 'not UI-visible'."
+
+[[steps.fields]]
+id = "start.technology-classification"
+label = "Technology rarity/classification"
+type = "string"
+required = true
+source = "user"
+help = "Classification or rarity shown by the UI; do not infer it from the probe value."
+
+[[steps.fields]]
+id = "start.technology-charge"
+label = "Technology charge"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Charge or amount shown by the UI."
+
+[[steps.fields]]
+id = "start.technology-max-charge"
+label = "Technology maximum charge"
+type = "integer"
+required = false
+source = "user"
+unit = "charge"
+min = 0
+help = "Maximum charge if the UI exposes it; leave empty rather than inventing a value."
+
+[[steps.fields]]
+id = "start.cargo-item-name"
+label = "Known exosuit cargo item"
+type = "string"
+required = true
+source = "user"
+help = "Exact display name shown by the cargo UI."
+
+[[steps.fields]]
+id = "start.cargo-item-category"
+label = "Cargo item category"
+type = "string"
+required = true
+source = "user"
+help = "Category shown by the UI, or 'not UI-visible'."
+
+[[steps.fields]]
+id = "start.cargo-item-rarity"
+label = "Cargo item rarity/classification"
+type = "string"
+required = true
+source = "user"
+help = "Rarity or classification shown by the UI."
+
+[[steps.fields]]
+id = "start.cargo-stack"
+label = "Cargo stack amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current stack amount shown by the cargo UI."
+
+[[steps.fields]]
+id = "start.cargo-max"
+label = "Cargo maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum stack amount shown by the cargo UI."
+
+[[steps.fields]]
+id = "start.container-known-items"
+label = "Known storage-container items"
+type = "text"
+required = true
+source = "user"
+help = "For each known container item, list exact display name, category, rarity/classification, amount, maximum, and visible position."
+
+[[steps.fields]]
+id = "start.preparation-gap"
+label = "Preparation gap"
+type = "text"
+required = false
+source = "user"
+help = "If any required item, container, or rename ability is unavailable, record the reason here and on the affected steps."
+
+[[steps]]
+id = "preflight-session"
+order = 50
+phase = "preflight"
+title = "Start the real session through the printed USER STEP"
+instruction = """
+Run ./dev probe-run -Probes item_names with the same -AllowBuildMismatch choice recorded in the dry run, if any. Continue only when the doctor and signature gates pass, the backup succeeds, and output prints the verified backup directory, probes/output/<session-id>/, the Test_Save marker reminder, the Build_Mismatch state, and the exact USER STEP command ending DONE rc=0. The user, not the agent, runs that command exactly as printed; do not substitute a hand-built mod path, add another mod folder, or reuse a directory from a failed attempt. Attach the Companion only after the session log exists. Record any skipped/overlapping hook so missing observations can be interpreted later; a skipped hook is not an observation.
+"""
+next_action = "Record the session identity, backup, Build_Mismatch state, user command, and hook outcomes before entering the game."
+expected = [
+  "Verified immediate pre-session backup",
+  "A new Session_Directory and session.jsonl path",
+  "Build_Mismatch state is known",
+  "Exact USER STEP command and any skipped/overlapping hook reason",
+]
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+
+[[steps.fields]]
+id = "session.directory"
+label = "Session directory"
+type = "string"
+required = true
+source = "user"
+help = "The probes/output/<session-id>/ path printed by the runner."
+
+[[steps.fields]]
+id = "session.log-path"
+label = "Session_Log path"
+type = "string"
+required = true
+source = "user"
+help = "The actual probes/output/<session-id>/session.jsonl used later by probe-check; not session.json."
+
+[[steps.fields]]
+id = "session.id"
+label = "Session id"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/session_id"
+help = "Session identity from session.json; the Companion preserves it as source data."
+
+[[steps.fields]]
+id = "session.game-build"
+label = "Game_Build"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/game_build"
+help = "The build recorded by the runner/doctor, not the Steam depot id."
+
+[[steps.fields]]
+id = "session.nmspy"
+label = "nmspy version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/nmspy"
+help = "Record this with Game_Build for any later probe citation."
+
+[[steps.fields]]
+id = "session.pymhf"
+label = "pyMHF version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/pymhf"
+help = "The pyMHF version recorded in session.json."
+
+[[steps.fields]]
+id = "session.build-mismatch"
+label = "Build_Mismatch"
+type = "boolean"
+required = true
+source = "metadata"
+metadata_pointer = "/build_mismatch"
+help = "True means layout-derived values stay layout_unverified and cannot alone make a fact Confirmed."
+
+[[steps.fields]]
+id = "session.started-at"
+label = "Session start time"
+type = "timestamp"
+required = false
+source = "metadata"
+metadata_pointer = "/started_at"
+help = "The runner's recorded start time when present."
+
+[[steps.fields]]
+id = "session.backup-dir"
+label = "Runner backup directory"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/backup_dir"
+help = "Displayed from session.json only; the Companion never opens this directory."
+
+[[steps.fields]]
+id = "session.real-run"
+label = "Real probe-run result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["done-rc-0", "failed"]
+help = "Do not reuse a session directory from a failed earlier attempt."
+
+[[steps.fields]]
+id = "session.user-step-command"
+label = "Printed USER STEP command"
+type = "text"
+required = true
+source = "user"
+help = "Copy the exact command the user runs; neither the Companion nor the agent executes it."
+
+[[steps.fields]]
+id = "session.test-save-reminder"
+label = "Test_Save reminder confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the runner's reminder before loading only the recorded slot."
+
+[[steps.fields]]
+id = "session.hook-state"
+label = "Skipped/overlapping hook state"
+type = "text"
+required = false
+source = "user"
+help = "Record skipped, overlapping, or layout-unverified hooks and their reasons; do not treat a skipped hook as a zero-call observation."
+
+# ---------------------------------------------------------------------------
+# Common marker protocol, then the probe-specific F8/F7 views
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-marker-protocol"
+order = 100
+phase = "procedure"
+title = "Use F8 boundaries and annotate game-produced observations"
+instruction = """
+Before each scripted action press F8 once and record its number, UTC time if visible, current location/UI, and planned action. Perform only that action, wait about two seconds, then press F8 again before the next action. For an F7 view, press F8 first, record the marker, then press F7 once and wait for the snapshot to finish before changing the UI. The interval between marker N and marker N+1 is the evidence window for action N. F7 snapshots also have their own snapshot number; correlate by seq and timestamp, not by assuming every record embeds the marker. Alt+Tab to the Companion only to annotate the latest Marker or Probe_Snapshot; annotation never sends input to NMS.
+"""
+next_action = "Keep the marker table current for every action and each F7 snapshot; annotate only after Alt+Tab."
+expected = [
+  "An F8 boundary before and after each scripted action",
+  "F8 before each F7 snapshot",
+  "A marker table with snapshot numbers, locations, and planned actions",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#marker-and-hotkey-protocol"
+
+[[steps.observations]]
+selector = "marker"
+min_count = 1
+
+[[steps.fields]]
+id = "markers.baseline-number"
+label = "Baseline F8 marker number"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "The game-produced marker number; the Companion never allocates one."
+
+[[steps.fields]]
+id = "markers.baseline-time"
+label = "Baseline marker time"
+type = "timestamp"
+required = false
+source = "user"
+help = "UTC time if visible; leave empty rather than inventing one."
+
+[[steps.fields]]
+id = "marker-table.location"
+label = "Current location and open UI"
+type = "string"
+required = true
+source = "user"
+help = "The location and UI for this marker interval; update the marker table as you go."
+
+[[steps.fields]]
+id = "marker-table.planned-action"
+label = "Planned action"
+type = "string"
+required = true
+source = "user"
+help = "The single action between the surrounding F8 boundaries."
+
+[[steps.fields]]
+id = "marker-table.notes"
+label = "Marker/snapshot correlation notes"
+type = "text"
+required = false
+source = "user"
+help = "Record marker number, F7 snapshot number, UTC time, and any mismatch or unexpected record."
+
+[[steps]]
+id = "procedure-alpha-text-lookups"
+order = 110
+phase = "procedure"
+title = "Set ISS-PROBE-ALPHA and open every known item detail"
+instruction = """
+Through the normal storage-container UI, give the prepared container the unique custom name ISS-PROBE-ALPHA and record the UI title exactly. Open exosuit general, exosuit technology, and exosuit cargo, and open each known item's detail view so the game itself performs and displays its text lookups. Open the custom-named container's known item names as well. Do not press F7 yet. Return to exosuit general after these lookups. The observed text pairs will be used by later F7 snapshots; opening a view is evidence of a lookup opportunity, not proof that a translation was recorded.
+"""
+next_action = "Record the exact ALPHA title and every opened known-item detail view, then return to exosuit general."
+expected = [
+  "Container UI title is exactly ISS-PROBE-ALPHA",
+  "Product, substance, technology, cargo, and container detail views opened",
+  "Game-performed text lookups available for later F7 snapshots",
+]
+source = "docs/testing/probe-sessions.md#5-item_names"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "alpha.ui-name"
+label = "Container UI title after rename"
+type = "string"
+required = true
+source = "user"
+help = "Exact user-observed title; expected ISS-PROBE-ALPHA, but record what the UI actually shows."
+
+[[steps.fields]]
+id = "alpha.rename-confirmed"
+label = "Normal-UI rename completed"
+type = "boolean"
+required = true
+source = "user"
+help = "False requires a not-covered reason; do not use a mod or memory edit to rename."
+
+[[steps.fields]]
+id = "lookups.general-opened"
+label = "Exosuit general opened"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the general view was opened before the F7 snapshot."
+
+[[steps.fields]]
+id = "lookups.technology-opened"
+label = "Exosuit technology opened"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the technology view was opened."
+
+[[steps.fields]]
+id = "lookups.cargo-opened"
+label = "Exosuit cargo opened"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the cargo view was opened."
+
+[[steps.fields]]
+id = "lookups.detail-views"
+label = "Known item detail views opened"
+type = "text"
+required = true
+source = "user"
+help = "List the product, substance, technology, cargo, and container item detail views actually opened so text lookups can occur."
+
+[[steps.fields]]
+id = "lookups.notes"
+label = "Text-lookup observations"
+type = "text"
+required = false
+source = "user"
+help = "Record any missing view, unexpected name, or lookup that could not be performed."
+
+[[steps.screenshots]]
+id = "alpha-name-ui"
+prompt = "Capture the storage-container UI showing the exact custom title ISS-PROBE-ALPHA after the normal-UI rename."
+association = "marker"
+required = true
+
+[[steps]]
+id = "procedure-snapshot-1-general"
+order = 120
+phase = "procedure"
+title = "Snapshot 1: exosuit general product, substance, and cargo definitions"
+instruction = """
+Return to exosuit general. Press F8, then F7, and record this as snapshot 1. Keep the UI open while the snapshot completes. F7 reads mInventories[0], [1], [2], and [12] regardless of which of those views is open, so also record the cargo evidence from the earlier cargo view. Match the visible product and substance to their element id/type and definition records; match the cargo item to its definition. Compare only fields the game UI actually exposes and label the rest not UI-visible. Do not change the container name or move items during the snapshot.
+"""
+next_action = "Confirm marker and snapshot 1 references, enter the visible item values, and complete the identity Cross_Checks."
+expected = [
+  "F8 marker and F7 snapshot-complete record for snapshot 1",
+  "mInventories[0] exosuit general store record",
+  "Product and substance definition records",
+  "Cargo definition evidence from mInventories[2]",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#5-item_names"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "f7_snapshot"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_general_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_technology_store"
+min_count = 0
+
+[[steps.observations]]
+selector = "exosuit_cargo_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "product_definition"
+min_count = 1
+
+[[steps.observations]]
+selector = "substance_definition"
+min_count = 1
+
+[[steps.observations]]
+selector = "definition"
+min_count = 0
+
+[[steps.observations]]
+selector = "definition_missing"
+min_count = 0
+
+[[steps.observations]]
+selector = "text_pair"
+min_count = 0
+
+[[steps.fields]]
+id = "snap1.product-display-name"
+label = "Visible product display name"
+type = "string"
+required = true
+source = "user"
+help = "Exact localized product name shown by the game UI at snapshot 1."
+
+[[steps.fields]]
+id = "snap1.product-category"
+label = "Visible product category"
+type = "string"
+required = true
+source = "user"
+help = "Category exposed by the UI, or 'not UI-visible'."
+
+[[steps.fields]]
+id = "snap1.product-rarity"
+label = "Visible product rarity/classification"
+type = "string"
+required = true
+source = "user"
+help = "Rarity/classification exposed by the UI; do not auto-fill from the log."
+
+[[steps.fields]]
+id = "snap1.product-stack"
+label = "Visible product amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current amount shown by the UI."
+
+[[steps.fields]]
+id = "snap1.product-max"
+label = "Visible product maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum shown by the UI."
+
+[[steps.fields]]
+id = "snap1.substance-display-name"
+label = "Visible substance display name"
+type = "string"
+required = true
+source = "user"
+help = "Exact localized substance name shown by the game UI at snapshot 1."
+
+[[steps.fields]]
+id = "snap1.substance-category"
+label = "Visible substance category"
+type = "string"
+required = true
+source = "user"
+help = "Category exposed by the UI, or 'not UI-visible'."
+
+[[steps.fields]]
+id = "snap1.substance-rarity"
+label = "Visible substance rarity/classification"
+type = "string"
+required = true
+source = "user"
+help = "Rarity/classification exposed by the UI."
+
+[[steps.fields]]
+id = "snap1.substance-stack"
+label = "Visible substance amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current amount shown by the UI."
+
+[[steps.fields]]
+id = "snap1.substance-max"
+label = "Visible substance maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum shown by the UI."
+
+[[steps.fields]]
+id = "snap1.cargo-display-name"
+label = "Visible cargo item display name"
+type = "string"
+required = true
+source = "user"
+help = "Exact display name recorded from the earlier exosuit cargo view."
+
+[[steps.fields]]
+id = "snap1.cargo-category"
+label = "Visible cargo item category"
+type = "string"
+required = true
+source = "user"
+help = "Category exposed by the UI, or 'not UI-visible'."
+
+[[steps.fields]]
+id = "snap1.cargo-rarity"
+label = "Visible cargo item rarity/classification"
+type = "string"
+required = true
+source = "user"
+help = "Rarity/classification exposed by the UI."
+
+[[steps.fields]]
+id = "snap1.cargo-stack"
+label = "Visible cargo amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current amount recorded from the cargo UI."
+
+[[steps.fields]]
+id = "snap1.cargo-max"
+label = "Visible cargo maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum recorded from the cargo UI."
+
+[[steps.fields]]
+id = "snap1.snapshot-number"
+label = "F7 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Probe observation for snapshot 1; correlate it with the F8 marker, not a replacement for it."
+
+[[steps.fields]]
+id = "snap1.context-available"
+label = "Probe context available"
+type = "boolean"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/context_available"
+help = "False means the snapshot could not read the application/player/reality context; record a gap."
+
+[[steps.fields]]
+id = "snap1.stores-read"
+label = "Stores read"
+type = "integer"
+required = false
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/stores_read"
+min = 0
+help = "Probe-derived count for this snapshot."
+
+[[steps.fields]]
+id = "snap1.stores-failed"
+label = "Stores failed"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/stores_failed"
+min = 0
+help = "Non-zero means one or more required stores were not read; record an anomaly."
+
+[[steps.fields]]
+id = "snap1.definitions-matched"
+label = "Definitions matched"
+type = "integer"
+required = false
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/definitions_matched"
+min = 0
+help = "Probe-derived count of matched wanted definitions."
+
+[[steps.fields]]
+id = "snap1.definitions-missing"
+label = "Definitions missing"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/definitions_missing"
+min = 0
+help = "Non-zero keeps the affected identity mapping open; missing is not evidence of a wrong name."
+
+[[steps.fields]]
+id = "snap1.text-pairs-observed"
+label = "Text pairs observed"
+type = "integer"
+required = false
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/text_pairs_observed"
+min = 0
+help = "Count of game lookups observed so far, not a count of all possible names."
+
+[[steps.fields]]
+id = "snap1.text-read-failures"
+label = "Text read failures"
+type = "integer"
+required = false
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/text_read_failures"
+min = 0
+help = "Probe-side text argument read failures, not a UI conclusion."
+
+[[steps.fields]]
+id = "snap1.exosuit-array"
+label = "Exosuit general array"
+type = "string"
+required = true
+source = "log"
+selector = "exosuit_general_store"
+value_pointer = "/data/array"
+help = "Probe observation; expected mInventories for this candidate view."
+
+[[steps.fields]]
+id = "snap1.exosuit-store-index"
+label = "Exosuit general store index"
+type = "integer"
+required = true
+source = "log"
+selector = "exosuit_general_store"
+value_pointer = "/data/store_index"
+min = 0
+help = "Probe observation; expected 0 for the exosuit general candidate."
+
+[[steps.fields]]
+id = "snap1.exosuit-role"
+label = "Exosuit general role"
+type = "string"
+required = true
+source = "log"
+selector = "exosuit_general_store"
+value_pointer = "/data/role"
+help = "Probe observation; expected exosuit for mInventories[0]."
+
+[[steps.fields]]
+id = "snap1.exosuit-readable"
+label = "Exosuit general store readable"
+type = "boolean"
+required = true
+source = "log"
+selector = "exosuit_general_store"
+value_pointer = "/data/readable"
+help = "False requires an anomaly/not-covered record."
+
+[[steps.fields]]
+id = "snap1.exosuit-mstore-length"
+label = "Exosuit general element count"
+type = "integer"
+required = true
+source = "log"
+selector = "exosuit_general_store"
+value_pointer = "/data/mStore/length"
+min = 0
+help = "Probe-derived mStore length; compare with visible occupied slots without inferring names from it."
+
+[[steps.fields]]
+id = "snap1.product-id"
+label = "Product element/definition id"
+type = "string"
+required = true
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/id"
+help = "Probe-derived id for the selected product definition; correlate with the store element id."
+
+[[steps.fields]]
+id = "snap1.product-kind"
+label = "Product definition kind"
+type = "string"
+required = true
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/kind"
+help = "Probe-derived kind; expected product."
+
+[[steps.fields]]
+id = "snap1.product-table"
+label = "Product definition table"
+type = "string"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/table"
+help = "The cGcRealityManager table that supplied this definition."
+
+[[steps.fields]]
+id = "snap1.product-table-index"
+label = "Product table index"
+type = "integer"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/table_index"
+min = 0
+help = "Probe-derived table index for the selected product definition."
+
+[[steps.fields]]
+id = "snap1.product-definition-name"
+label = "Product definition Name"
+type = "string"
+required = true
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/name"
+help = "Raw definition Name, not automatically the localized display name."
+
+[[steps.fields]]
+id = "snap1.product-display-log"
+label = "Product definition display_name"
+type = "string"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/display_name"
+help = "Derived from name_translation/id_translation when observed; absence means the lookup was not observed."
+
+[[steps.fields]]
+id = "snap1.product-name-translation"
+label = "Product name_translation"
+type = "string"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/name_translation"
+help = "Observed translation for the definition Name; absence is not proof of no name."
+
+[[steps.fields]]
+id = "snap1.product-id-translation"
+label = "Product id_translation"
+type = "string"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/id_translation"
+help = "Observed translation for the item ID; absence is not proof of no name."
+
+[[steps.fields]]
+id = "snap1.product-category-log"
+label = "Product category value"
+type = "string"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/product_category/name"
+help = "Probe-derived category; compare only with fields the UI actually exposes."
+
+[[steps.fields]]
+id = "snap1.product-rarity-log"
+label = "Product rarity value"
+type = "string"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/rarity/name"
+help = "Probe-derived rarity; compare only with fields the UI actually exposes."
+
+[[steps.fields]]
+id = "snap1.product-stack-multiplier"
+label = "Product stack_multiplier"
+type = "integer"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/stack_multiplier"
+help = "Probe-derived stack field; not by itself the visible maximum."
+
+[[steps.fields]]
+id = "snap1.substance-id"
+label = "Substance element/definition id"
+type = "string"
+required = true
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/id"
+help = "Probe-derived id for the selected substance definition."
+
+[[steps.fields]]
+id = "snap1.substance-kind"
+label = "Substance definition kind"
+type = "string"
+required = true
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/kind"
+help = "Probe-derived kind; expected substance."
+
+[[steps.fields]]
+id = "snap1.substance-definition-name"
+label = "Substance definition Name"
+type = "string"
+required = true
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/name"
+help = "Raw definition Name, not automatically the localized display name."
+
+[[steps.fields]]
+id = "snap1.substance-display-log"
+label = "Substance definition display_name"
+type = "string"
+required = false
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/display_name"
+help = "Derived from an observed translation; absence means the lookup was not observed."
+
+[[steps.fields]]
+id = "snap1.substance-category-log"
+label = "Substance category value"
+type = "string"
+required = false
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/category/name"
+help = "Probe-derived category; compare only with UI-exposed fields."
+
+[[steps.fields]]
+id = "snap1.substance-rarity-log"
+label = "Substance rarity value"
+type = "string"
+required = false
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/rarity/name"
+help = "Probe-derived rarity; compare only with UI-exposed fields."
+
+[[steps.fields]]
+id = "snap1.substance-stack-multiplier"
+label = "Substance stack_multiplier"
+type = "integer"
+required = false
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/stack_multiplier"
+help = "Probe-derived stack field; not by itself the visible maximum."
+
+[[steps.fields]]
+id = "snap1.cargo-id"
+label = "Cargo item definition id"
+type = "string"
+required = true
+source = "log"
+selector = "definition"
+value_pointer = "/data/id"
+help = "Select the definition record matching the known cargo item and its store element id/type."
+
+[[steps.fields]]
+id = "snap1.cargo-definition-name"
+label = "Cargo item definition Name"
+type = "string"
+required = true
+source = "log"
+selector = "definition"
+value_pointer = "/data/name"
+help = "Raw definition Name for the selected cargo item."
+
+[[steps.fields]]
+id = "snap1.cargo-display-log"
+label = "Cargo item definition display_name"
+type = "string"
+required = false
+source = "log"
+selector = "definition"
+value_pointer = "/data/display_name"
+help = "Observed localized display name when a translation exists; otherwise leave empty and use the not-observed path."
+
+[[steps.fields]]
+id = "snap1.anomaly-notes"
+label = "Snapshot 1 anomalies"
+type = "text"
+required = false
+source = "user"
+help = "Record missing definitions, unreadable stores, marker/snapshot mismatches, or unexpected records."
+
+[[steps.screenshots]]
+id = "snap1-general-ui"
+prompt = "Capture exosuit general at snapshot 1 with the known product and substance names and amounts visible."
+association = "f7_snapshot"
+required = true
+
+[[steps.screenshots]]
+id = "snap1-item-detail"
+prompt = "Optionally capture the known item detail views showing category, rarity/classification, amount, and maximum."
+association = "marker"
+required = false
+
+[[steps.cross_checks]]
+id = "snap1-product-identity"
+ui_prompt = "Compare the visible product display name, category, rarity/classification, amount, and maximum with the selected product element id/type and definition. Label fields the UI does not expose as not UI-visible."
+probe_prompt = "Inspect the matching store element id/type and definition id, table, table_index, name, display_name, name_translation, id_translation, product_category, rarity, and stack_multiplier. Preserve both values on disagreement."
+selector = "product_definition"
+value_pointer = "/data/display_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap1-substance-identity"
+ui_prompt = "Compare the visible substance display name, category, rarity/classification, amount, and maximum with the selected substance element id/type and definition."
+probe_prompt = "Inspect the matching store element id/type and definition id, table, table_index, name, display_name, category, rarity, and stack_multiplier."
+selector = "substance_definition"
+value_pointer = "/data/display_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap1-cargo-identity"
+ui_prompt = "Compare the known cargo item's UI display name, category, rarity/classification, amount, and maximum with its selected definition."
+probe_prompt = "Inspect the mInventories[2] element id/type and the matching definition id, table, table_index, name, display_name, category/rarity, and stack fields."
+selector = "definition"
+value_pointer = "/data/display_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap1-text-pair"
+ui_prompt = "Compare the displayed localized product/substance name with the observed text-pair id -> string. A missing pair means the lookup was not observed, not that the item has no name."
+probe_prompt = "Inspect text-pair.id, text-pair.string, and the definition name_translation/id_translation. Use not-observed and keep the UI value when no pair exists."
+selector = "text_pair"
+value_pointer = "/data/string"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "procedure-snapshot-2-alpha"
+order = 130
+phase = "procedure"
+title = "Snapshot 2: custom-named storage container (ISS-PROBE-ALPHA)"
+instruction = """
+Open the custom-named storage container, display its known item names, and press F8 then F7 for snapshot 2. Record whether the UI title and contents actually match the storage_container_0 record for mInventories[12]. The physically selected container must be cross-checked against index 12; do not assume the mapping. If the title or contents belong to a different record, keep the index mapping as an open question and do not attach this name evidence to another container.
+"""
+next_action = "Record the exact container title and contents, then verify the mInventories[12] mapping before accepting the name evidence."
+expected = [
+  "F8 marker and F7 snapshot 2",
+  "storage_container_0 store record at mInventories[12]",
+  "UI title ISS-PROBE-ALPHA and known container contents",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#5-item_names"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "f7_snapshot"
+min_count = 1
+
+[[steps.observations]]
+selector = "storage_container_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "definition"
+min_count = 0
+
+[[steps.observations]]
+selector = "text_pair"
+min_count = 0
+
+[[steps.fields]]
+id = "snap2.ui-container-title"
+label = "Container UI title"
+type = "string"
+required = true
+source = "user"
+help = "Exact title shown by the game UI; expected ISS-PROBE-ALPHA."
+
+[[steps.fields]]
+id = "snap2.visible-items"
+label = "Visible container items and amounts"
+type = "text"
+required = true
+source = "user"
+help = "List the known item names, amounts, maxima, and visible positions used to verify the container contents."
+
+[[steps.fields]]
+id = "snap2.contents-match"
+label = "UI contents match the mInventories[12] record"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "A mismatch or unresolved result is an open index-mapping question, not permission to use another container's record."
+
+[[steps.fields]]
+id = "snap2.snapshot-number"
+label = "F7 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Probe observation for snapshot 2."
+
+[[steps.fields]]
+id = "snap2.context-available"
+label = "Probe context available"
+type = "boolean"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/context_available"
+help = "False requires an anomaly/not-covered record."
+
+[[steps.fields]]
+id = "snap2.stores-failed"
+label = "Stores failed"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/stores_failed"
+min = 0
+help = "Non-zero limits the snapshot evidence."
+
+[[steps.fields]]
+id = "snap2.container-role"
+label = "Storage record role"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/role"
+help = "Probe observation; expected storage_container_0."
+
+[[steps.fields]]
+id = "snap2.container-array"
+label = "Storage record array"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/array"
+help = "Probe observation; expected mInventories."
+
+[[steps.fields]]
+id = "snap2.container-store-index"
+label = "Storage record store_index"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/store_index"
+min = 0
+help = "Probe observation; expected 12. The UI title/contents must independently match this record."
+
+[[steps.fields]]
+id = "snap2.container-name"
+label = "Store raw mInventoryName"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name"
+help = "Raw name text from the store; may be custom text or the BLD_STORAGE_NAME placeholder."
+
+[[steps.fields]]
+id = "snap2.container-custom-name"
+label = "Store custom_name"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/custom_name"
+help = "Probe-derived custom_name; expected ISS-PROBE-ALPHA for this snapshot."
+
+[[steps.fields]]
+id = "snap2.container-display-name"
+label = "Store display_name"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/display_name"
+help = "Probe-derived display_name from custom_name or fallback translation."
+
+[[steps.fields]]
+id = "snap2.name-is-placeholder"
+label = "Store name is placeholder"
+type = "boolean"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name_is_placeholder"
+help = "Expected false for the custom-named ALPHA state."
+
+[[steps.fields]]
+id = "snap2.container-readable"
+label = "Storage record readable"
+type = "boolean"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/readable"
+help = "False requires an anomaly and leaves the container evidence incomplete."
+
+[[steps.fields]]
+id = "snap2.mstore-length"
+label = "Storage mStore length"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/mStore/length"
+min = 0
+help = "Probe-derived element count; inspect mStore items for the actual ids and positions."
+
+[[steps.fields]]
+id = "snap2.index-mapping-question"
+label = "Open index-mapping question"
+type = "text"
+required = false
+source = "user"
+help = "If the title or contents do not match mInventories[12], describe the mismatch and leave the mapping unresolved."
+
+[[steps.screenshots]]
+id = "snap2-container-title"
+prompt = "Capture the open container showing the custom title ISS-PROBE-ALPHA and its known contents."
+association = "storage_container_store"
+required = true
+
+[[steps.cross_checks]]
+id = "snap2-container-index"
+ui_prompt = "Compare the physically open container's title and known contents with the storage_container_0 record for mInventories[12]."
+probe_prompt = "Inspect array=mInventories, store_index=12, role=storage_container_0, and the mStore items. If the open container does not match, keep the index mapping open rather than attaching evidence to another container."
+selector = "storage_container_store"
+value_pointer = "/data/store_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap2-container-name"
+ui_prompt = "Compare the container UI title ISS-PROBE-ALPHA with store.name, custom_name, and display_name."
+probe_prompt = "Inspect store.name, custom_name, name_is_placeholder, and display_name for the verified mInventories[12] record."
+selector = "storage_container_store"
+value_pointer = "/data/custom_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap2-container-contents"
+ui_prompt = "Compare the visible known item names, positions, amounts, and maxima with the verified container record."
+probe_prompt = "Inspect mStore.length and mStore.items id/type/x/y/amount/max_amount for the same mInventories[12] record. Item ids are probe values; do not claim the UI displayed an id it did not expose."
+selector = "storage_container_store"
+value_pointer = "/data/mStore/length"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap2-text-pair"
+ui_prompt = "Compare the visible localized item name with the observed text-pair id -> string when a pair exists."
+probe_prompt = "Inspect text-pair.id/string for the known item names. Use not-observed when the game's lookup was not captured; this does not mean the item has no name."
+selector = "text_pair"
+value_pointer = "/data/string"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "procedure-snapshot-3-technology"
+order = 140
+phase = "procedure"
+title = "Snapshot 3: exosuit technology identity, category, and charge"
+instruction = """
+Open exosuit technology and display the technology item's name, category, and charge. Press F8, then F7, and record snapshot 3. Keep the technology UI open until the snapshot completes. Match the visible technology to its element id/type and technology definition record. Compare category, rarity/classification, and charge only where the UI exposes them; charge amount and stack multipliers are not interchangeable.
+"""
+next_action = "Record the visible technology values and complete the definition Cross_Check for snapshot 3."
+expected = [
+  "F8 marker and F7 snapshot 3",
+  "mInventories[1] exosuit technology store record",
+  "A technology definition with category and charge fields",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#5-item_names"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "f7_snapshot"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_technology_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "technology_definition"
+min_count = 1
+
+[[steps.observations]]
+selector = "definition_missing"
+min_count = 0
+
+[[steps.observations]]
+selector = "text_pair"
+min_count = 0
+
+[[steps.fields]]
+id = "snap3.technology-display-name"
+label = "Visible technology display name"
+type = "string"
+required = true
+source = "user"
+help = "Exact localized technology name shown by the UI at snapshot 3."
+
+[[steps.fields]]
+id = "snap3.technology-category"
+label = "Visible technology category"
+type = "string"
+required = true
+source = "user"
+help = "Category exposed by the UI, or 'not UI-visible'."
+
+[[steps.fields]]
+id = "snap3.technology-classification"
+label = "Visible technology rarity/classification"
+type = "string"
+required = true
+source = "user"
+help = "Classification/rarity exposed by the UI; do not infer it from the log."
+
+[[steps.fields]]
+id = "snap3.technology-charge"
+label = "Visible technology charge"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Charge shown by the technology UI."
+
+[[steps.fields]]
+id = "snap3.snapshot-number"
+label = "F7 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Probe observation for snapshot 3."
+
+[[steps.fields]]
+id = "snap3.context-available"
+label = "Probe context available"
+type = "boolean"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/context_available"
+help = "False requires an anomaly/not-covered record."
+
+[[steps.fields]]
+id = "snap3.stores-failed"
+label = "Stores failed"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/stores_failed"
+min = 0
+help = "Non-zero limits the snapshot evidence."
+
+[[steps.fields]]
+id = "snap3.technology-array"
+label = "Technology store array"
+type = "string"
+required = true
+source = "log"
+selector = "exosuit_technology_store"
+value_pointer = "/data/array"
+help = "Probe observation; expected mInventories."
+
+[[steps.fields]]
+id = "snap3.technology-store-index"
+label = "Technology store index"
+type = "integer"
+required = true
+source = "log"
+selector = "exosuit_technology_store"
+value_pointer = "/data/store_index"
+min = 0
+help = "Probe observation; expected 1 for exosuit technology."
+
+[[steps.fields]]
+id = "snap3.technology-role"
+label = "Technology store role"
+type = "string"
+required = true
+source = "log"
+selector = "exosuit_technology_store"
+value_pointer = "/data/role"
+help = "Probe observation; expected exosuit_technology."
+
+[[steps.fields]]
+id = "snap3.technology-readable"
+label = "Technology store readable"
+type = "boolean"
+required = true
+source = "log"
+selector = "exosuit_technology_store"
+value_pointer = "/data/readable"
+help = "False requires an anomaly/not-covered record."
+
+[[steps.fields]]
+id = "snap3.technology-mstore-length"
+label = "Technology mStore length"
+type = "integer"
+required = true
+source = "log"
+selector = "exosuit_technology_store"
+value_pointer = "/data/mStore/length"
+min = 0
+help = "Probe-derived element count; compare with the visible technology slots."
+
+[[steps.fields]]
+id = "snap3.technology-id"
+label = "Technology element/definition id"
+type = "string"
+required = true
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/id"
+help = "Probe-derived id for the selected technology definition."
+
+[[steps.fields]]
+id = "snap3.technology-kind"
+label = "Technology definition kind"
+type = "string"
+required = true
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/kind"
+help = "Probe-derived kind; expected technology."
+
+[[steps.fields]]
+id = "snap3.technology-table"
+label = "Technology definition table"
+type = "string"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/table"
+help = "The cGcRealityManager table that supplied this definition."
+
+[[steps.fields]]
+id = "snap3.technology-table-index"
+label = "Technology table index"
+type = "integer"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/table_index"
+min = 0
+help = "Probe-derived table index for the selected technology definition."
+
+[[steps.fields]]
+id = "snap3.technology-definition-name"
+label = "Technology definition Name"
+type = "string"
+required = true
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/name"
+help = "Raw definition Name, not automatically the localized display name."
+
+[[steps.fields]]
+id = "snap3.technology-display-log"
+label = "Technology definition display_name"
+type = "string"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/display_name"
+help = "Derived from an observed translation; absence means the lookup was not observed."
+
+[[steps.fields]]
+id = "snap3.technology-name-translation"
+label = "Technology name_translation"
+type = "string"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/name_translation"
+help = "Observed translation for the definition Name."
+
+[[steps.fields]]
+id = "snap3.technology-id-translation"
+label = "Technology id_translation"
+type = "string"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/id_translation"
+help = "Observed translation for the item ID."
+
+[[steps.fields]]
+id = "snap3.technology-category-log"
+label = "Technology category value"
+type = "string"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/technology_category/name"
+help = "Probe-derived category; compare only with UI-exposed fields."
+
+[[steps.fields]]
+id = "snap3.technology-rarity-log"
+label = "Technology rarity value"
+type = "string"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/rarity/name"
+help = "Probe-derived rarity/classification."
+
+[[steps.fields]]
+id = "snap3.technology-charge-amount"
+label = "Technology definition charge_amount"
+type = "integer"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/charge_amount"
+min = 0
+help = "Probe-derived charge amount; compare with the UI charge where exposed."
+
+[[steps.fields]]
+id = "snap3.technology-charge-multiplier"
+label = "Technology charge_multiplier"
+type = "number"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/charge_multiplier"
+help = "Probe-derived charge multiplier; not a second charge reading."
+
+[[steps.fields]]
+id = "snap3.anomaly-notes"
+label = "Snapshot 3 anomalies"
+type = "text"
+required = false
+source = "user"
+help = "Record missing technology definitions, unreadable stores, or marker/snapshot mismatches."
+
+[[steps.screenshots]]
+id = "snap3-technology-ui"
+prompt = "Capture exosuit technology at snapshot 3 with the technology name, category, and charge visible."
+association = "f7_snapshot"
+required = true
+
+[[steps.cross_checks]]
+id = "snap3-technology-identity"
+ui_prompt = "Compare the visible technology display name, category, rarity/classification, and charge with the selected technology element id/type and definition."
+probe_prompt = "Inspect the mInventories[1] element id/type and definition id, table, table_index, name, display_name, technology_category, rarity, charge_amount, and charge_multiplier."
+selector = "technology_definition"
+value_pointer = "/data/display_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap3-technology-charge"
+ui_prompt = "Compare the charge shown by the technology UI with the selected definition's charge_amount; do not substitute charge_multiplier."
+probe_prompt = "Inspect technology charge_amount and charge_multiplier on the same definition record, and the store element amount/max_amount."
+selector = "technology_definition"
+value_pointer = "/data/charge_amount"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap3-text-pair"
+ui_prompt = "Compare the displayed localized technology name with the observed text-pair id -> string and the definition's name_translation/id_translation."
+probe_prompt = "Inspect text-pair.id/string and the technology definition translation fields. Use not-observed when no lookup was captured."
+selector = "text_pair"
+value_pointer = "/data/string"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "procedure-snapshot-4-fallback"
+order = 150
+phase = "procedure"
+title = "Snapshot 4: remove custom name and capture fallback text"
+instruction = """
+Through the normal UI, remove/reset the container's custom name so the game uses its unnamed fallback. Record the exact fallback shown in the UI. Reopen the container, display its items, press F8 then F7 for snapshot 4, and keep the UI open until completion. Verify the same physically selected container still matches mInventories[12]. Compare the fallback title with store.name, fallback.id (expected BLD_STORAGE_NAME), and fallback.string. A missing BLD_STORAGE_NAME text pair means that lookup was not observed; the UI fallback title remains required user evidence.
+"""
+next_action = "Record the exact fallback title, verify mInventories[12], and compare fallback fields and any observed text pair."
+expected = [
+  "Custom name removed/reset through the normal UI",
+  "F8 marker and F7 snapshot 4",
+  "Exact user-observed fallback title",
+  "Store fallback id/string and name_is_placeholder evidence",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#5-item_names"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "f7_snapshot"
+min_count = 1
+
+[[steps.observations]]
+selector = "storage_container_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "storage_name_text_pair"
+min_count = 0
+
+[[steps.observations]]
+selector = "text_pair"
+min_count = 0
+
+[[steps.observations]]
+selector = "definition"
+min_count = 0
+
+[[steps.fields]]
+id = "snap4.reset-action"
+label = "Custom-name removal/reset"
+type = "enum"
+required = true
+source = "user"
+allowed = ["removed", "reset-to-default", "not-completed"]
+help = "Use the normal game UI. not-completed requires a not-covered reason; do not edit memory."
+
+[[steps.fields]]
+id = "snap4.fallback-ui-title"
+label = "Fallback title shown by UI"
+type = "string"
+required = true
+source = "user"
+help = "Exact unnamed/fallback title shown by the game UI; do not infer it from BLD_STORAGE_NAME."
+
+[[steps.fields]]
+id = "snap4.visible-items"
+label = "Visible container items after reset"
+type = "text"
+required = true
+source = "user"
+help = "List known item names, amounts, maxima, and visible positions after removing the custom name."
+
+[[steps.fields]]
+id = "snap4.snapshot-number"
+label = "F7 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Probe observation for snapshot 4."
+
+[[steps.fields]]
+id = "snap4.context-available"
+label = "Probe context available"
+type = "boolean"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/context_available"
+help = "False requires an anomaly/not-covered record."
+
+[[steps.fields]]
+id = "snap4.stores-failed"
+label = "Stores failed"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/stores_failed"
+min = 0
+help = "Non-zero limits the snapshot evidence."
+
+[[steps.fields]]
+id = "snap4.container-role"
+label = "Storage record role"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/role"
+help = "Probe observation; expected storage_container_0."
+
+[[steps.fields]]
+id = "snap4.container-array"
+label = "Storage record array"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/array"
+help = "Probe observation; expected mInventories."
+
+[[steps.fields]]
+id = "snap4.container-store-index"
+label = "Storage record store_index"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/store_index"
+min = 0
+help = "Probe observation; expected 12. Re-verify the physically open container against this record."
+
+[[steps.fields]]
+id = "snap4.container-name"
+label = "Store raw mInventoryName"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name"
+help = "Raw name text in the unnamed state; may be empty or BLD_STORAGE_NAME."
+
+[[steps.fields]]
+id = "snap4.container-custom-name"
+label = "Store custom_name"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/custom_name"
+help = "Expected absent for the fallback state; leave empty if the probe emits null."
+
+[[steps.fields]]
+id = "snap4.container-display-name"
+label = "Store display_name"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/display_name"
+help = "Probe-derived fallback display_name when the fallback translation was observed."
+
+[[steps.fields]]
+id = "snap4.name-is-placeholder"
+label = "Store name is placeholder"
+type = "boolean"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name_is_placeholder"
+help = "True when the raw name is the BLD_STORAGE_NAME placeholder."
+
+[[steps.fields]]
+id = "snap4.fallback-id"
+label = "Fallback id"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/fallback/id"
+help = "Probe-derived fallback id; expected BLD_STORAGE_NAME."
+
+[[steps.fields]]
+id = "snap4.fallback-string"
+label = "Fallback string"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/fallback/string"
+help = "Observed fallback translation from text pairs seen so far. If absent, record a gap; do not invent fallback text."
+
+[[steps.fields]]
+id = "snap4.fallback-reason"
+label = "Fallback reason"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/fallback/reason"
+help = "Probe-derived reason such as placeholder, empty, or unprintable."
+
+[[steps.fields]]
+id = "snap4.container-readable"
+label = "Storage record readable"
+type = "boolean"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/readable"
+help = "False requires an anomaly/not-covered record."
+
+[[steps.fields]]
+id = "snap4.mstore-length"
+label = "Storage mStore length"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/mStore/length"
+min = 0
+help = "Probe-derived element count for the same container after reset."
+
+[[steps.fields]]
+id = "snap4.index-mapping-question"
+label = "Open index-mapping question"
+type = "text"
+required = false
+source = "user"
+help = "Record any title/content mismatch with mInventories[12] rather than substituting another container."
+
+[[steps.screenshots]]
+id = "snap4-fallback-title"
+prompt = "Capture the reopened container showing the exact unnamed fallback title and its items."
+association = "storage_container_store"
+required = true
+
+[[steps.cross_checks]]
+id = "snap4-container-index"
+ui_prompt = "Reconfirm that the physically open container's title and contents match the storage_container_0 record for mInventories[12] after removing the custom name."
+probe_prompt = "Inspect array=mInventories, store_index=12, role=storage_container_0, and mStore items."
+selector = "storage_container_store"
+value_pointer = "/data/store_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap4-fallback-title"
+ui_prompt = "Compare the exact fallback title shown by the UI with fallback.id (BLD_STORAGE_NAME) and fallback.string on the verified store record."
+probe_prompt = "Inspect store.name, name_is_placeholder, custom_name, display_name, fallback.id, fallback.string, and fallback.reason. Do not derive the UI string from the id when no translation was observed."
+selector = "storage_container_store"
+value_pointer = "/data/fallback/string"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap4-fallback-text-pair"
+ui_prompt = "Compare the UI fallback title with an observed text-pair.id=BLD_STORAGE_NAME -> text-pair.string, if that game lookup was captured."
+probe_prompt = "Inspect text-pair.id/string/default for BLD_STORAGE_NAME. Use not-observed when absent; a missing pair does not mean the container has no fallback name."
+selector = "storage_name_text_pair"
+value_pointer = "/data/string"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "procedure-snapshot-5-beta"
+order = 160
+phase = "procedure"
+title = "Snapshot 5: second custom name (ISS-PROBE-BETA)"
+instruction = """
+Set the container name to the second distinct value ISS-PROBE-BETA through the normal UI. Reopen the container, display its known items, press F8 then F7 for snapshot 5, and wait for completion. Record the exact UI title and confirm the same physical container still maps to storage_container_0 at mInventories[12]. Together with snapshots 2 and 4, this custom -> default -> custom sequence distinguishes stored custom text from fallback instead of relying on one label.
+"""
+next_action = "Record the exact BETA title, verify the container mapping, and compare store custom_name/display_name."
+expected = [
+  "Container UI title is exactly ISS-PROBE-BETA",
+  "F8 marker and F7 snapshot 5",
+  "storage_container_0 record at mInventories[12]",
+  "Custom/default/custom evidence across snapshots 2, 4, and 5",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#5-item_names"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "f7_snapshot"
+min_count = 1
+
+[[steps.observations]]
+selector = "storage_container_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "text_pair"
+min_count = 0
+
+[[steps.fields]]
+id = "snap5.ui-container-title"
+label = "Container UI title"
+type = "string"
+required = true
+source = "user"
+help = "Exact title shown by the game UI; expected ISS-PROBE-BETA, distinct from ISS-PROBE-ALPHA."
+
+[[steps.fields]]
+id = "snap5.visible-items"
+label = "Visible container items and amounts"
+type = "text"
+required = true
+source = "user"
+help = "List the known item names, amounts, maxima, and visible positions for snapshot 5."
+
+[[steps.fields]]
+id = "snap5.snapshot-number"
+label = "F7 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Probe observation for snapshot 5."
+
+[[steps.fields]]
+id = "snap5.context-available"
+label = "Probe context available"
+type = "boolean"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/context_available"
+help = "False requires an anomaly/not-covered record."
+
+[[steps.fields]]
+id = "snap5.stores-failed"
+label = "Stores failed"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/stores_failed"
+min = 0
+help = "Non-zero limits the snapshot evidence."
+
+[[steps.fields]]
+id = "snap5.container-role"
+label = "Storage record role"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/role"
+help = "Probe observation; expected storage_container_0."
+
+[[steps.fields]]
+id = "snap5.container-array"
+label = "Storage record array"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/array"
+help = "Probe observation; expected mInventories."
+
+[[steps.fields]]
+id = "snap5.container-store-index"
+label = "Storage record store_index"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/store_index"
+min = 0
+help = "Probe observation; expected 12."
+
+[[steps.fields]]
+id = "snap5.container-name"
+label = "Store raw mInventoryName"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name"
+help = "Raw name text; expected ISS-PROBE-BETA for this snapshot."
+
+[[steps.fields]]
+id = "snap5.container-custom-name"
+label = "Store custom_name"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/custom_name"
+help = "Probe-derived custom_name; expected ISS-PROBE-BETA."
+
+[[steps.fields]]
+id = "snap5.container-display-name"
+label = "Store display_name"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/display_name"
+help = "Probe-derived display_name from the second custom name."
+
+[[steps.fields]]
+id = "snap5.name-is-placeholder"
+label = "Store name is placeholder"
+type = "boolean"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name_is_placeholder"
+help = "Expected false for the custom-named BETA state."
+
+[[steps.fields]]
+id = "snap5.container-readable"
+label = "Storage record readable"
+type = "boolean"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/readable"
+help = "False requires an anomaly/not-covered record."
+
+[[steps.fields]]
+id = "snap5.mstore-length"
+label = "Storage mStore length"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/mStore/length"
+min = 0
+help = "Probe-derived element count for the same container."
+
+[[steps.fields]]
+id = "snap5.index-mapping-question"
+label = "Open index-mapping question"
+type = "text"
+required = false
+source = "user"
+help = "Record any mismatch instead of attaching the BETA name to a different container record."
+
+[[steps.screenshots]]
+id = "snap5-beta-title"
+prompt = "Capture the open container showing the second custom title ISS-PROBE-BETA and its known contents."
+association = "storage_container_store"
+required = true
+
+[[steps.cross_checks]]
+id = "snap5-container-index"
+ui_prompt = "Confirm the physically open container's title and contents match storage_container_0 at mInventories[12] for the BETA state."
+probe_prompt = "Inspect array=mInventories, store_index=12, role=storage_container_0, and mStore items."
+selector = "storage_container_store"
+value_pointer = "/data/store_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap5-container-name"
+ui_prompt = "Compare the UI title ISS-PROBE-BETA with store.name, custom_name, and display_name, and distinguish it from the earlier ALPHA custom name."
+probe_prompt = "Inspect store.name, custom_name, name_is_placeholder, and display_name on the verified mInventories[12] record."
+selector = "storage_container_store"
+value_pointer = "/data/custom_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "snap5-container-contents"
+ui_prompt = "Compare the visible known item names, positions, amounts, and maxima with the verified container record after the second rename."
+probe_prompt = "Inspect mStore.length and mStore.items id/type/x/y/amount/max_amount for the same mInventories[12] record."
+selector = "storage_container_store"
+value_pointer = "/data/mStore/length"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+# ---------------------------------------------------------------------------
+# Cleanup must finish before the ordered save -> reload -> dump -> compare.
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-cleanup"
+order = 500
+phase = "procedure"
+title = "Restore the intended container name before persistence"
+instruction = """
+Finish all probe actions and cleanup now. Restore the container's intended original name recorded in preflight-starting-state before the final persistence check; the ALPHA/BETA names are probe values, not the final container state. Leave the character at the recorded safe base position and the container, exosuit, and cargo in their intended final state. Record any missing definition, missing text pair, skipped hook, container-index mismatch, or not-covered step as a gap or anomaly. Do not add cleanup after save, reload, dump, or compare. Record the expected post-reload name and item details now so the final comparison uses the pre-run expectation, not merely the immediate pre-save state.
+"""
+next_action = "Restore and verify the original name, record expected post-reload values and all gaps, then start the save phase."
+expected = [
+  "Container restored to its intended original UI title",
+  "Character at the safe base position with intended final inventories",
+  "Expected post-reload name and item details recorded",
+  "All anomalies, skipped hooks, missing pairs, and index gaps recorded",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "cleanup.original-name-restored"
+label = "Original container name restored"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true before saving unless the step is recorded not covered with the actual final state."
+
+[[steps.fields]]
+id = "cleanup.restored-ui-title"
+label = "Restored container UI title"
+type = "string"
+required = true
+source = "user"
+help = "Exact UI title after restoring the intended original name through the normal UI."
+
+[[steps.fields]]
+id = "cleanup.container-location"
+label = "Final container location"
+type = "string"
+required = true
+source = "user"
+help = "The base location of the prepared container used for the post-reload comparison."
+
+[[steps.fields]]
+id = "cleanup.expected-post-reload-name"
+label = "Expected post-reload container name"
+type = "string"
+required = true
+source = "user"
+help = "The pre-run expected name to compare after reload, normally the restored original title."
+
+[[steps.fields]]
+id = "cleanup.expected-item-details"
+label = "Expected post-reload item details"
+type = "text"
+required = true
+source = "user"
+help = "Expected product/substance/technology/cargo/container display names, categories, rarities, amounts, and maxima recorded before the run."
+
+[[steps.fields]]
+id = "cleanup.pre-save-snapshot-refs"
+label = "Pre-save snapshot references for comparison"
+type = "text"
+required = true
+source = "user"
+help = "Record the F8/F7 references for snapshots 1-5, especially the matching container view used for post-reload comparison."
+
+[[steps.fields]]
+id = "cleanup.index-mapping-status"
+label = "mInventories[12] mapping status"
+type = "enum"
+required = true
+source = "user"
+allowed = [
+  "confirmed-12",
+  "mismatch-open-question",
+  "unresolved",
+  "not-observed",
+]
+help = "Never attach the name evidence to a different container to make the mapping look complete."
+
+[[steps.fields]]
+id = "cleanup.final-state"
+label = "Intended final state"
+type = "text"
+required = true
+source = "user"
+help = "Describe the safe base position, restored container name, and exosuit/cargo state to preserve through save and reload."
+
+[[steps.fields]]
+id = "cleanup.anomalies"
+label = "Anomalies, skipped hooks, missing text pairs, or not-covered steps"
+type = "text"
+required = false
+source = "user"
+help = "Keep unresolved evidence gaps visible through the final comparison; a missing text pair is not a nameless item."
+
+[[steps]]
+id = "persistence-save"
+order = 900
+phase = "persistence-save"
+title = "Final save: finish cleanup and save the Test_Save"
+instruction = """
+Finish every probe action and all cleanup before starting this four-phase persistence sequence; never add cleanup after it. Confirm the container's intended original name is restored and the character is at the safe base position. Save only the recorded Test_Save slot using the game's normal save action. Record the save time and whether the automatic or manual save was updated. Do not load or change another slot.
+"""
+next_action = "Confirm cleanup and expected post-reload values are recorded, then save only the Test_Save."
+expected = [
+  "All cleanup completed before the final sequence",
+  "Only the recorded Test_Save slot saved",
+  "Save time and automatic/manual state recorded",
+]
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.fields]]
+id = "persistence.save-confirmed"
+label = "Test_Save saved"
+type = "boolean"
+required = true
+source = "user"
+help = "Save through the normal game UI in the recorded test slot only."
+
+[[steps.fields]]
+id = "persistence.save-time"
+label = "Save time"
+type = "timestamp"
+required = true
+source = "user"
+help = "The save time shown or recorded for this Test_Save save."
+
+[[steps.fields]]
+id = "persistence.save-kind"
+label = "Save kind updated"
+type = "enum"
+required = true
+source = "user"
+allowed = ["automatic", "manual", "unknown"]
+help = "Record which member of the slot's pair the game updated; do not guess if not visible."
+
+[[steps.fields]]
+id = "persistence.pre-save-container-title"
+label = "Pre-save container UI title"
+type = "string"
+required = true
+source = "user"
+help = "The restored original title immediately before saving; it must match the cleanup expectation."
+
+[[steps.fields]]
+id = "persistence.save-notes"
+label = "Save notes"
+type = "text"
+required = false
+source = "user"
+help = "Record any save anomaly or unexpected slot/file observation without editing saves."
+
+[[steps]]
+id = "persistence-reload"
+order = 910
+phase = "persistence-reload"
+title = "Reload the same Test_Save slot and confirm its marker"
+instruction = """
+Reload the same Test_Save slot through the normal game UI and confirm its recorded marker. Wait for the world to be stable. Do not load or change another slot, and do not add cleanup in this phase. The reload must be the same slot, not a different slot or an older restore point. If the wrong state appears, do not save; record the discrepancy and stop for the test-save procedure.
+"""
+next_action = "Reload the same slot, confirm the marker and stable world, then continue to the dump."
+expected = [
+  "The recorded Test_Save slot reloaded",
+  "Slot marker confirmed and world stable",
+  "No other slot loaded or intentionally changed",
+]
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.fields]]
+id = "persistence.reload-marker"
+label = "Reloaded slot marker"
+type = "string"
+required = true
+source = "user"
+help = "The in-game marker identifying the same Test_Save slot after reload."
+
+[[steps.fields]]
+id = "persistence.reload-confirmed"
+label = "Same slot reloaded"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm this is the same slot, not another slot or an older restore point."
+
+[[steps.fields]]
+id = "persistence.only-test-slot-loaded"
+label = "Only the recorded Test_Save was loaded"
+type = "boolean"
+required = true
+source = "user"
+help = "False requires stopping and recording which slot was loaded; do not save in it."
+
+[[steps.fields]]
+id = "persistence.world-stable"
+label = "World stable after reload"
+type = "boolean"
+required = true
+source = "user"
+help = "Wait until the loaded world and inventory UI are stable before the dump."
+
+[[steps.fields]]
+id = "persistence.reload-time"
+label = "Reload time"
+type = "timestamp"
+required = false
+source = "user"
+help = "Reload time when visible; leave empty rather than inventing one."
+
+[[steps]]
+id = "persistence-dump"
+order = 920
+phase = "persistence-dump"
+title = "Post-reload dump: reopen views, press F8 then F7"
+instruction = """
+Reopen exosuit general, technology, cargo, and the prepared storage container, and display the known item names/details. Press F8, then F7 for the post-reload dump, and wait for it to finish. Record the restored container title and all visible item details. Inspect the new store, definition, and text-pair records for this snapshot. Keep this as the third final persistence phase: no cleanup, extra rename, or additional save belongs here. The post-reload F7 is the dump for Requirement 4.7; its evidence is compared in the next phase.
+"""
+next_action = "Capture the post-reload F8/F7 references and every restored UI name/item value for the comparison."
+expected = [
+  "Post-reload F8 marker and F7 snapshot-complete record",
+  "Exosuit general, technology, cargo, and storage-container store records",
+  "Restored container title and visible item details",
+  "New definition and text-pair records inspected",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#5-item_names"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "f7_snapshot"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_general_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_technology_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_cargo_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "storage_container_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "product_definition"
+min_count = 0
+
+[[steps.observations]]
+selector = "substance_definition"
+min_count = 0
+
+[[steps.observations]]
+selector = "technology_definition"
+min_count = 0
+
+[[steps.observations]]
+selector = "definition"
+min_count = 0
+
+[[steps.observations]]
+selector = "text_pair"
+min_count = 0
+
+[[steps.fields]]
+id = "post-reload.snapshot-number"
+label = "Post-reload F7 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Probe-derived snapshot number for the post-reload dump; correlate with its F8 marker."
+
+[[steps.fields]]
+id = "post-reload.context-available"
+label = "Post-reload context available"
+type = "boolean"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/context_available"
+help = "False means the dump lacks the required game context; record a gap."
+
+[[steps.fields]]
+id = "post-reload.stores-failed"
+label = "Post-reload stores failed"
+type = "integer"
+required = true
+source = "log"
+selector = "f7_snapshot"
+value_pointer = "/data/stores_failed"
+min = 0
+help = "Non-zero means a required reopened store was not captured."
+
+[[steps.fields]]
+id = "post-reload.container-ui-title"
+label = "Post-reload container UI title"
+type = "string"
+required = true
+source = "user"
+help = "Exact restored container title shown by the UI after reload; compare with the pre-run expectation."
+
+[[steps.fields]]
+id = "post-reload.exosuit-product-name"
+label = "Post-reload product display name"
+type = "string"
+required = true
+source = "user"
+help = "Exact product name shown in exosuit general after reload."
+
+[[steps.fields]]
+id = "post-reload.exosuit-substance-name"
+label = "Post-reload substance display name"
+type = "string"
+required = true
+source = "user"
+help = "Exact substance name shown in exosuit general after reload."
+
+[[steps.fields]]
+id = "post-reload.technology-name"
+label = "Post-reload technology display name"
+type = "string"
+required = true
+source = "user"
+help = "Exact technology name shown in exosuit technology after reload."
+
+[[steps.fields]]
+id = "post-reload.cargo-item-name"
+label = "Post-reload cargo item display name"
+type = "string"
+required = true
+source = "user"
+help = "Exact known cargo item name shown after reload."
+
+[[steps.fields]]
+id = "post-reload.container-items"
+label = "Post-reload container items"
+type = "text"
+required = true
+source = "user"
+help = "List the known container item names, amounts, maxima, and positions after reload."
+
+[[steps.fields]]
+id = "post-reload.container-role"
+label = "Post-reload storage role"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/role"
+help = "Probe observation; expected storage_container_0."
+
+[[steps.fields]]
+id = "post-reload.container-array"
+label = "Post-reload storage array"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/array"
+help = "Probe observation; expected mInventories."
+
+[[steps.fields]]
+id = "post-reload.container-store-index"
+label = "Post-reload storage store_index"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/store_index"
+min = 0
+help = "Probe observation; expected 12. Verify the reopened container still matches it."
+
+[[steps.fields]]
+id = "post-reload.container-name"
+label = "Post-reload store raw mInventoryName"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name"
+help = "Probe-derived raw name after reload."
+
+[[steps.fields]]
+id = "post-reload.container-custom-name"
+label = "Post-reload store custom_name"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/custom_name"
+help = "Probe-derived custom_name when the restored original name is custom."
+
+[[steps.fields]]
+id = "post-reload.container-display-name"
+label = "Post-reload store display_name"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/display_name"
+help = "Probe-derived display_name after reload; compare with the restored UI title and pre-save evidence."
+
+[[steps.fields]]
+id = "post-reload.name-is-placeholder"
+label = "Post-reload name is placeholder"
+type = "boolean"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name_is_placeholder"
+help = "Distinguishes the unnamed fallback state from a restored custom name."
+
+[[steps.fields]]
+id = "post-reload.fallback-id"
+label = "Post-reload fallback id"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/fallback/id"
+help = "Present when the restored container uses the unnamed fallback; expected BLD_STORAGE_NAME in that state."
+
+[[steps.fields]]
+id = "post-reload.fallback-string"
+label = "Post-reload fallback string"
+type = "string"
+required = false
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/fallback/string"
+help = "Observed fallback translation when applicable; do not invent it from the id."
+
+[[steps.fields]]
+id = "post-reload.mstore-length"
+label = "Post-reload storage mStore length"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/mStore/length"
+min = 0
+help = "Probe-derived element count for the reopened container."
+
+[[steps.fields]]
+id = "post-reload.product-definition-name"
+label = "Post-reload product definition Name"
+type = "string"
+required = true
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/name"
+help = "Select the post-reload definition matching the visible product element id/type."
+
+[[steps.fields]]
+id = "post-reload.product-display-log"
+label = "Post-reload product display_name"
+type = "string"
+required = false
+source = "log"
+selector = "product_definition"
+value_pointer = "/data/display_name"
+help = "Observed localized product name when its translation exists."
+
+[[steps.fields]]
+id = "post-reload.substance-definition-name"
+label = "Post-reload substance definition Name"
+type = "string"
+required = true
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/name"
+help = "Select the post-reload definition matching the visible substance element id/type."
+
+[[steps.fields]]
+id = "post-reload.substance-display-log"
+label = "Post-reload substance display_name"
+type = "string"
+required = false
+source = "log"
+selector = "substance_definition"
+value_pointer = "/data/display_name"
+help = "Observed localized substance name when its translation exists."
+
+[[steps.fields]]
+id = "post-reload.technology-definition-name"
+label = "Post-reload technology definition Name"
+type = "string"
+required = true
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/name"
+help = "Select the post-reload definition matching the visible technology element id/type."
+
+[[steps.fields]]
+id = "post-reload.technology-display-log"
+label = "Post-reload technology display_name"
+type = "string"
+required = false
+source = "log"
+selector = "technology_definition"
+value_pointer = "/data/display_name"
+help = "Observed localized technology name when its translation exists."
+
+[[steps.fields]]
+id = "post-reload.cargo-definition-name"
+label = "Post-reload cargo definition Name"
+type = "string"
+required = false
+source = "log"
+selector = "definition"
+value_pointer = "/data/name"
+help = "Select the post-reload definition matching the visible cargo item."
+
+[[steps.fields]]
+id = "post-reload.text-pair-notes"
+label = "Post-reload text-pair observations"
+type = "text"
+required = false
+source = "user"
+help = "Note new or missing text-pair records. Missing means not observed, not that the item has no name."
+
+[[steps.screenshots]]
+id = "post-reload-container"
+prompt = "Capture the reopened container after reload with the restored title and known items visible."
+association = "storage_container_store"
+required = true
+
+[[steps.screenshots]]
+id = "post-reload-exosuit"
+prompt = "Capture the reopened exosuit views after reload with the known product, substance, technology, and cargo details used for comparison."
+association = "f7_snapshot"
+required = true
+
+[[steps.cross_checks]]
+id = "post-reload-container-name"
+ui_prompt = "Compare the restored post-reload container UI title with the expected post-reload name recorded before saving and with store.name/custom_name/display_name/fallback."
+probe_prompt = "Inspect the post-reload mInventories[12] store name, custom_name, display_name, name_is_placeholder, and fallback fields."
+selector = "storage_container_store"
+value_pointer = "/data/display_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "post-reload-container-index"
+ui_prompt = "Confirm the reopened physical container and its contents still match storage_container_0 at mInventories[12] after reload."
+probe_prompt = "Inspect array=mInventories, store_index=12, role=storage_container_0, and mStore items; keep any mismatch as an open mapping question."
+selector = "storage_container_store"
+value_pointer = "/data/store_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "post-reload-product-identity"
+ui_prompt = "Compare the post-reload product display name and visible details with the pre-save expectation and the new definition record."
+probe_prompt = "Inspect the post-reload product definition id, name, display_name, translations, category, rarity, and stack fields for the visible product."
+selector = "product_definition"
+value_pointer = "/data/display_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "post-reload-substance-identity"
+ui_prompt = "Compare the post-reload substance display name and visible details with the pre-save expectation and the new definition record."
+probe_prompt = "Inspect the post-reload substance definition id, name, display_name, translations, category, rarity, and stack fields."
+selector = "substance_definition"
+value_pointer = "/data/display_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "post-reload-technology-identity"
+ui_prompt = "Compare the post-reload technology display name, category, and charge with the pre-save expectation and the new definition record."
+probe_prompt = "Inspect the post-reload technology definition id, name, display_name, translations, category, rarity, and charge fields."
+selector = "technology_definition"
+value_pointer = "/data/display_name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "post-reload-text-pair"
+ui_prompt = "Compare restored localized names with the new text-pair records and definition translation fields."
+probe_prompt = "Inspect text-pair.id/string and definition name_translation/id_translation for the post-reload snapshot. Use not-observed when the lookup was not captured."
+selector = "text_pair"
+value_pointer = "/data/string"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "persistence-compare"
+order = 930
+phase = "persistence-compare"
+title = "Compare post-reload evidence, then run probe-check"
+instruction = """
+Compare the post-reload store, definition, and text-pair records and the restored UI values with the expected result recorded before the run, not merely with the immediate pre-save observation. Cover product, substance, technology, cargo, the restored container name, fallback behavior when applicable, and the mInventories[12] mapping. Record actual result, differences, and pass/fail/inconclusive. This completes the ordered save, reload, dump, compare sequence; do not add in-game cleanup afterwards. Exit NMS through its normal quit action and wait for pyMHF to exit. Then run ./dev probe-check "probes/output/<session-id>/session.jsonl" with the actual session id. Record the checker's exit status and findings here; the Companion does not run probe-check or claim its result.
+"""
+next_action = "Record every post-reload comparison and the user-observed probe-check result, including integrity gaps."
+expected = [
+  "Post-reload names and item details compared with pre-run expectations",
+  "Custom/default/custom and mInventories[12] conclusions preserved",
+  "User-run probe-check exit status, counts, anomalies, skipped hooks, and closing record",
+  "A final pass/fail/inconclusive result with differences",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "persistence.compare-product"
+label = "Product post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare with the expected product name/details recorded before the run."
+
+[[steps.fields]]
+id = "persistence.compare-substance"
+label = "Substance post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare with the expected substance name/details recorded before the run."
+
+[[steps.fields]]
+id = "persistence.compare-technology"
+label = "Technology post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare with the expected technology name/category/charge recorded before the run."
+
+[[steps.fields]]
+id = "persistence.compare-cargo"
+label = "Cargo item post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare with the expected cargo item name/details recorded before the run."
+
+[[steps.fields]]
+id = "persistence.compare-container-name"
+label = "Restored container name comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload UI title and store evidence with the intended original name."
+
+[[steps.fields]]
+id = "persistence.compare-fallback"
+label = "Fallback behavior comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed", "not-applicable"]
+help = "Use not-applicable when the restored original name is custom and no fallback state is expected."
+
+[[steps.fields]]
+id = "persistence.compare-minventories-index"
+label = "mInventories[12] post-reload comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Keep the index mapping as an open question on mismatch; never substitute another container record."
+
+[[steps.fields]]
+id = "persistence.compare-text-pairs"
+label = "Text-pair/display-name comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "A missing text pair is not proof that an item has no name."
+
+[[steps.fields]]
+id = "persistence.differences"
+label = "Comparison differences"
+type = "text"
+required = false
+source = "user"
+help = "Record both UI and probe values for every mismatch or unresolved difference."
+
+[[steps.fields]]
+id = "persistence.overall-result"
+label = "Overall post-reload result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "inconclusive"]
+help = "Judge against the pre-run expected values and the required evidence, including any accepted gaps."
+
+[[steps.fields]]
+id = "persistence.anomalies-reviewed"
+label = "Anomalies and gaps reviewed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm all anomalies, missing definitions/text pairs, skipped hooks, and not-covered steps are reflected in the result."
+
+[[steps.fields]]
+id = "persistence.evidence-complete"
+label = "Required evidence complete or accepted with gaps"
+type = "boolean"
+required = true
+source = "user"
+help = "Do not present the run as complete evidence while a required observation is missing without a recorded gap."
+
+[[steps.fields]]
+id = "persistence.not-covered-summary"
+label = "Not-covered summary"
+type = "text"
+required = false
+source = "user"
+help = "Summarize unresolved required states/actions and why they remain gaps."
+
+[[steps.fields]]
+id = "probe-check.session-log"
+label = "probe-check input Session_Log"
+type = "string"
+required = true
+source = "user"
+help = "The actual probes/output/<session-id>/session.jsonl; not session.json."
+
+[[steps.fields]]
+id = "probe-check.status"
+label = "probe-check status"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass-exit-0", "fail-nonzero", "not-run"]
+help = "User-marked result of ./dev probe-check; the Companion neither runs it nor claims a pass."
+
+[[steps.fields]]
+id = "probe-check.output"
+label = "probe-check output and integrity summary"
+type = "text"
+required = false
+source = "user"
+help = "Attach the checker output, counts by record kind, and the closing record summary."
+
+[[steps.fields]]
+id = "probe-check.errors"
+label = "Reported errors"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Error count reported by the user-run checker."
+
+[[steps.fields]]
+id = "probe-check.anomalies"
+label = "Reported anomalies"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Anomaly count reported by the user-run checker; a truncated/malformed/out-of-order log is not complete evidence."
+
+[[steps.fields]]
+id = "probe-check.layout-unverified"
+label = "layout_unverified records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Count reported for the session; Build_Mismatch evidence stays limited."
+
+[[steps.fields]]
+id = "probe-check.skipped-hooks"
+label = "Skipped hooks"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "A skipped hook is not an observation and cannot prove a function was not called."
+
+[[steps.fields]]
+id = "probe-check.dropped-records"
+label = "Dropped records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+help = "Dropped record count reported by the user-run checker."
+
+[[steps.fields]]
+id = "probe-check.closing-record"
+label = "Closing record"
+type = "enum"
+required = true
+source = "user"
+allowed = ["present", "absent", "malformed", "unknown"]
+help = "The log is open/incomplete without a valid closing record; keep that state separate from probe-check success."
+
+[[steps.cross_checks]]
+id = "persistence-final-snapshot"
+ui_prompt = "Confirm the post-reload dump covers the reopened exosuit and container views and matches the pre-run expected state."
+probe_prompt = "Inspect the final snapshot-complete counts and the store/definition/text-pair records used by this comparison; any missing required record remains a gap."
+selector = "f7_snapshot"
+value_pointer = "/data/snapshot"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]

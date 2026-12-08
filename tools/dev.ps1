@@ -22,6 +22,10 @@
       sigscan [args]  cargo run -q -p iss-tools -- sigscan [args...]
       probe-check [args]
                       cargo run -q -p iss-tools -- probe-check [args...]
+      companion [args]
+                      cargo run -q -p iss-companion -- [args...]
+                      -Session/-OutputRoot/-Checklists/-RepoRoot forward as
+                      --session/--output-root/--checklists/--repo-root
       probe-run [args]
                       tools/probe-run.ps1 in a child pwsh (prepares only; the user runs pyMHF)
       backup-saves    tools/backup-saves.ps1 [args...]
@@ -44,7 +48,7 @@ $ToolsDir = $PSScriptRoot
 
 function Write-Usage {
     [Console]::Error.WriteLine('usage: dev <task> [args...]')
-    [Console]::Error.WriteLine('tasks: check fmt build test deny doctor re-lint sigscan probe-check probe-run backup-saves restore-saves sync-reference probe-env test-probes test-scripts ci echo-args')
+    [Console]::Error.WriteLine('tasks: check fmt build test deny doctor re-lint sigscan probe-check companion probe-run backup-saves restore-saves sync-reference probe-env test-probes test-scripts ci echo-args')
 }
 
 function Exit-Unavailable([string]$Task, [string]$Path) {
@@ -92,6 +96,21 @@ function Invoke-Cargo([string]$Name, [string[]]$ArgList) {
 function Invoke-IssTool([string]$Command, [string[]]$ArgList) {
     Assert-Path $script:Task (Join-Path -Path $RepoRoot -ChildPath 'crates\iss-tools\Cargo.toml')
     Invoke-Cargo "iss-tools $Command" (@('run', '-q', '-p', 'iss-tools', '--', $Command) + $ArgList)
+}
+
+# Runs the developer-only Companion through cargo. The four PowerShell-style
+# launcher options map to the Companion's clap long options; every value stays
+# a separate argument so paths with spaces or apostrophes are passed intact.
+function Invoke-Companion([string[]]$ArgList) {
+    $forwarded = [System.Collections.Generic.List[string]]::new()
+    foreach ($arg in $ArgList) {
+        if ($arg -ieq '-Session') { $forwarded.Add('--session') }
+        elseif ($arg -ieq '-OutputRoot') { $forwarded.Add('--output-root') }
+        elseif ($arg -ieq '-Checklists') { $forwarded.Add('--checklists') }
+        elseif ($arg -ieq '-RepoRoot') { $forwarded.Add('--repo-root') }
+        else { $forwarded.Add($arg) }
+    }
+    Invoke-Cargo 'iss-companion' (@('run', '-q', '-p', 'iss-companion', '--') + $forwarded.ToArray())
 }
 
 # winhttp.dll artifact scan over target/ (iss-tools scan-artifacts). Runs from the
@@ -206,6 +225,7 @@ try {
         're-lint' { Invoke-IssTool 're-lint' $rest }
         'sigscan' { Invoke-IssTool 'sigscan' $rest }
         'probe-check' { Invoke-IssTool 'probe-check' $rest }
+        'companion' { Invoke-Companion $rest }
         'probe-run' { Invoke-ToolScript 'probe-run' 'probe-run.ps1' $rest }
         'backup-saves' { Invoke-ToolScript 'backup-saves' 'backup-saves.ps1' $rest }
         'restore-saves' { Invoke-ToolScript 'restore-saves' 'restore-saves.ps1' $rest }

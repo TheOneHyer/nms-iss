@@ -5,6 +5,7 @@ members = [
     "crates/iss-game",
     "crates/iss-dll",
     "crates/iss-tools",
+    "crates/iss-companion",
 ]
 
 [workspace.package]
@@ -29,7 +30,7 @@ missing_errors_doc = "allow"
 # Versions checked against the crates.io API on 2026-11-28.
 [workspace.dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 toml = "1.2.3"
 memchr = "2.8.4" # memmem signature search; MIT OR Unlicense, allowed via MIT
 object = { version = "0.41.0", default-features = false, features = [
@@ -40,6 +41,23 @@ object = { version = "0.41.0", default-features = false, features = [
 clap = { version = "4.6.10", features = ["derive"] }
 proptest = "1.12.0"
 tempfile = "3.27.0"
+
+# probe-session-companion: exact pins chosen in its design.
+eframe = { version = "=0.38.0", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+] }
+image = { version = "=0.25.10", default-features = false, features = [
+    "png",
+    "jpeg",
+] }
+arboard = { version = "=3.7.0", features = ["image-data"] }
+rfd = "=0.18.0"
+time = "=0.3.55"
+sha2 = "=0.11.3"
+windows-sys = "=0.61.2"
 
 [profile.release]
 opt-level = 3

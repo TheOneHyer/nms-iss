@@ -400,6 +400,8 @@ Describe 'Probe runner precondition gates' {
         $captured.Result.ExitCode | Should -Be 1
         $captured.Result.Reason | Should -Match $case.Expected
         $captured.Stderr | Should -Match $case.Expected
+        $captured.Stdout | Should -Not -Match 'OPTIONAL USER STEP: \./dev companion' `
+            -Because 'a failed precondition must not print a Companion hint'
         Test-Path -LiteralPath $fixture.Output | Should -BeFalse `
             -Because 'a failed precondition must not create a Probe_Session directory'
         if ($case.Case -eq 'backup-failed') {
@@ -539,6 +541,99 @@ Describe 'Probe runner happy path' {
     }
 }
 
+Describe 'Probe runner Companion hint' {
+    BeforeAll {
+        # Process guards: the runner must not resolve or launch a Companion.
+        # The injected process-list callback below is the only permitted
+        # external process lookup for this run.
+        Mock -ModuleName ProbeRun -CommandName Start-Process -MockWith {
+            throw 'Probe runner must not call Start-Process'
+        }
+        Mock -ModuleName ProbeRun -CommandName Get-Process -MockWith {
+            throw 'Probe runner must not call Get-Process outside the injected process list'
+        }
+
+        $script:HintFixture = New-ProbeFixture 'companion-hint'
+        $script:HintBackupDir = Join-Path -Path $script:HintFixture.Root -ChildPath 'backups\NMS-20261206-010203'
+        $script:HintBackupState = New-BackupState -Directory $script:HintBackupDir
+        $script:HintProcessCalls = 0
+        $doctor = New-DoctorFixture -Fixture $script:HintFixture -GameBuild '187408' -NmspyVersion '187080.0' -MatchesBuild $false
+        $scan = New-ScanFixture -Fixture $script:HintFixture
+        $doctorScript = { param($Context) $doctor }
+        $sigscanScript = { param($Context) $scan }
+        $processScript = {
+            param($Context)
+            $script:HintProcessCalls++
+            @()
+        }
+        $backupScript = {
+            param($Context)
+            $script:HintBackupState.Calls++
+            $script:HintBackupState.Result
+        }
+        $parameters = New-ProbeRunParameters -Fixture $script:HintFixture `
+            -Probes @('inventory_layout') -AllowBuildMismatch `
+            -DoctorScript $doctorScript -SigscanScript $sigscanScript `
+            -ProcessListScript $processScript -BackupScript $backupScript
+        $script:HintRun = Invoke-ProbeRunCaptured $parameters
+        $script:HintLines = $script:HintRun.Stdout -split "\r?\n"
+        $script:HintSessionDir = Join-Path -Path $script:HintFixture.Output -ChildPath '20261206T010203Z-ab12'
+    }
+
+    It 'prints the optional Companion command after creating the session stubs' {
+        $script:HintRun.Result.Success | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path -Path $script:HintSessionDir -ChildPath 'session.json') -PathType Leaf |
+            Should -BeTrue
+        Test-Path -LiteralPath (Join-Path -Path $script:HintSessionDir -ChildPath 'mods\inventory_layout.py') -PathType Leaf |
+            Should -BeTrue
+        Test-Path -LiteralPath (Join-Path -Path $script:HintSessionDir -ChildPath 'mods\pymhf.toml') -PathType Leaf |
+            Should -BeTrue
+
+        $optional = @($script:HintLines | Where-Object { $_ -like 'OPTIONAL USER STEP:*' })
+        $optional.Count | Should -Be 1
+        $optional[0] | Should -Be 'OPTIONAL USER STEP: ./dev companion -Session 20261206T010203Z-ab12'
+
+        $readyIndex = [Array]::IndexOf($script:HintLines,
+            'Probe session is ready. The runner has not launched No Man''s Sky.')
+        $optionalIndex = [Array]::IndexOf($script:HintLines, $optional[0])
+        $userStepIndex = [Array]::IndexOf($script:HintLines, "USER STEP: $($script:HintRun.Result.UserStep)")
+        $readyIndex | Should -BeGreaterOrEqual 0
+        $optionalIndex | Should -BeGreaterThan $readyIndex `
+            -Because 'the hint is printed only after the session stubs were created'
+        $optionalIndex | Should -BeLessThan $userStepIndex
+        $script:HintRun.Result.UserStep | Should -Be "pymhf run '$script:HintSessionDir\mods'" `
+            -Because 'the optional hint does not replace the pyMHF USER STEP'
+    }
+
+    It 'keeps the successful runner exit code unchanged' {
+        $script:HintRun.Result.Success | Should -BeTrue
+        $script:HintRun.Result.ExitCode | Should -Be 0
+        $script:HintRun.Stderr | Should -BeNullOrEmpty
+        $script:HintBackupState.Calls | Should -Be 1
+        $script:HintProcessCalls | Should -Be 1 `
+            -Because 'the injected process-list precondition is the only process lookup'
+        @($script:HintLines | Where-Object { $_ -like 'OPTIONAL USER STEP: ./dev companion*' }).Count |
+            Should -Be 1
+    }
+
+    It 'quotes an argument that would need shell quoting if the helper permits one' {
+        # Session ids are currently restricted to <yyyyMMddTHHmmssZ>-<4 hex>,
+        # so the runner prints them verbatim. Exercise the helper directly for
+        # the quoted branch that a future safe-id rule could reach.
+        $quoted = InModuleScope -ModuleName ProbeRun -ScriptBlock {
+            [pscustomobject]@{
+                Safe       = Format-ProbeRunCommandArgument '20261206T010203Z-ab12'
+                Spaced     = Format-ProbeRunCommandArgument 'session id'
+                Apostrophe = Format-ProbeRunCommandArgument "O'Brien"
+            }
+        }
+
+        $quoted.Safe | Should -Be "'20261206T010203Z-ab12'"
+        $quoted.Spaced | Should -Be "'session id'"
+        $quoted.Apostrophe | Should -Be "'O''Brien'"
+    }
+}
+
 Describe 'Probe runner pyMHF config generation' {
     It 'writes the session config for <Name>' -ForEach @(
         @{
@@ -637,8 +732,22 @@ Describe 'Probe runner -DryRun' {
             -DoctorScript $doctorScript -SigscanScript $sigscanScript `
             -ProcessListScript $processScript -BackupScript $backupScript
 
+        $beforeFiles = @(Get-ChildItem -LiteralPath $fixture.Root -Recurse -File -Force |
+            ForEach-Object {
+                $relative = [IO.Path]::GetRelativePath($fixture.Root, $_.FullName)
+                "$relative|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)"
+            } | Sort-Object)
+
         $captured = Invoke-ProbeRunCaptured $parameters
         $lines = $captured.Stdout -split "\r?\n"
+
+        $afterFiles = @(Get-ChildItem -LiteralPath $fixture.Root -Recurse -File -Force |
+            ForEach-Object {
+                $relative = [IO.Path]::GetRelativePath($fixture.Root, $_.FullName)
+                "$relative|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)"
+            } | Sort-Object)
+        ($afterFiles -join "`n") | Should -Be ($beforeFiles -join "`n") `
+            -Because '-DryRun must not create, modify, or delete any file under TestDrive'
 
         $captured.Result.Success | Should -BeTrue
         $captured.Result.ExitCode | Should -Be 0
@@ -651,6 +760,8 @@ Describe 'Probe runner -DryRun' {
         $lines | Should -Contain 'Backup directory: skipped (-DryRun)'
         $lines | Should -Contain 'Would write session.json and 1 mod stub(s) with mods/pymhf.toml.'
         $lines | Should -Contain 'Build_Mismatch: true (Game_Build 187408, nmspy 187080.0)'
+        @($lines | Where-Object { $_ -like 'OPTIONAL USER STEP:*' }).Count | Should -Be 0 `
+            -Because '-DryRun must not emit a Companion hint implying a session exists'
 
         $userSteps = @($lines | Where-Object { $_ -like 'USER STEP:*' })
         $userSteps.Count | Should -Be 1

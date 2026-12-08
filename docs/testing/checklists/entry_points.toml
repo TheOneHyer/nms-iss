@@ -1,0 +1,5838 @@
+# Schema-1 Checklist_Definition for the read-only entry_points Probe.
+#
+# Source procedure: docs/testing/probe-sessions.md#6-entry_points
+# Common procedure: docs/testing/probe-sessions.md#safety-and-scope,
+#   #common-pre-flight, #marker-and-hotkey-protocol, and
+#   #common-finish-and-probe-check
+# Test-save safety: docs/testing/test-save.md
+# Final persistence order: docs/testing/checklist-template.md#final-persistence-check
+#
+# This file is self-contained; schema 1 has no include mechanism. The probe
+# writes no per-call records. It aggregates one-second windows and writes one
+# record per hook and native thread with: hook, function, candidate
+# (per-frame or inventory-page), window, window_start, window_end,
+# window_seconds, thread_id, on_game_thread, game_thread_id, and count.
+# Entry-point observations do not embed F8: join marker t values to
+# window_start/window_end and sequence order. A marker shows ordering, not
+# which game function ran.
+#
+# Window grouping:
+#   entry_window groups every candidate record by the one-second window.
+#   entry_candidate groups records by candidate catalog id.
+#   per_frame_window and inventory_page_window group by window within each
+#     candidate category.
+#   app_update, fsm_update, clock_update, inventory_slots, inventory_sort,
+#     frontend_set_page, and frontend_activate group one candidate by window.
+#
+# A skipped or ineligible hook means that candidate was not observed; it is
+# never a zero-count observation. Per-candidate log fields are optional because
+# absence of a record must remain distinct from a zero count. User-transcribed
+# count/thread values are optional cross-checks of the log-derived values, not
+# game UI values: the UI has no call counter.
+
+schema = 1
+name = "entry_points"
+version = 1
+title = "Entry-point candidate one-second windows"
+probes = ["entry_points"]
+source = "docs/testing/probe-sessions.md#6-entry_points"
+
+# ---------------------------------------------------------------------------
+# Selectors: constrained record/JSON-Pointer adapters only; no code.
+# ---------------------------------------------------------------------------
+
+[selectors.marker]
+label = "F8 marker"
+kind = "marker"
+probe = "entry_points"
+id_pointer = "/data/number"
+
+[selectors.entry_window]
+label = "One-second entry-point window (all candidates)"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/window_seconds",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[selectors.entry_window.annotation]
+action = "probe-snapshot"
+primary = true
+
+[[selectors.entry_window.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[selectors.entry_candidate]
+label = "Entry-point candidate across one-second windows"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/hook"
+id_pointer = "/data/hook"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.entry_candidate.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[selectors.per_frame_window]
+label = "Per-frame candidate one-second window"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/window_seconds",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.per_frame_window.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.per_frame_window.matches]]
+pointer = "/data/candidate"
+equals = "per-frame"
+
+[selectors.inventory_page_window]
+label = "Inventory-page candidate one-second window"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/window_seconds",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.inventory_page_window.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.inventory_page_window.matches]]
+pointer = "/data/candidate"
+equals = "inventory-page"
+
+[selectors.app_update]
+label = "cGcApplication::Update one-second windows"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.app_update.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.app_update.matches]]
+pointer = "/data/hook"
+equals = "nmspy.cGcApplication.Update"
+
+[selectors.fsm_update]
+label = "cTkFSM::Update one-second windows"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.fsm_update.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.fsm_update.matches]]
+pointer = "/data/hook"
+equals = "nmspy.cTkFSM.Update"
+
+[selectors.clock_update]
+label = "cTkClock::Update one-second windows"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.clock_update.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.clock_update.matches]]
+pointer = "/data/hook"
+equals = "nmspy.cTkClock.Update"
+
+[selectors.inventory_slots]
+label = "cGcFrontendPageFunctions::DoInventorySlots one-second windows"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.inventory_slots.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.inventory_slots.matches]]
+pointer = "/data/hook"
+equals = "nmspy.cGcFrontendPageFunctions.DoInventorySlots"
+
+[selectors.inventory_sort]
+label = "cGcInventoryStore::Sort one-second windows"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.inventory_sort.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.inventory_sort.matches]]
+pointer = "/data/hook"
+equals = "nmsrs.QuickTransferAll.SORT"
+
+[selectors.frontend_set_page]
+label = "cGcFrontendPage::SetPage one-second windows"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.frontend_set_page.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.frontend_set_page.matches]]
+pointer = "/data/hook"
+equals = "nmspy.cGcFrontendPage.SetPage"
+
+[selectors.frontend_activate]
+label = "cGcFrontendManager::Activate one-second windows"
+kind = "observation"
+probe = "entry_points"
+group = "field"
+group_pointer = "/data/window"
+id_pointer = "/data/window"
+context_pointers = [
+  "/data/hook",
+  "/data/function",
+  "/data/candidate",
+  "/data/window",
+  "/data/window_start",
+  "/data/window_end",
+  "/data/thread_id",
+  "/data/on_game_thread",
+  "/data/game_thread_id",
+  "/data/count",
+  "/seq",
+]
+
+[[selectors.frontend_activate.matches]]
+pointer = "/data/event"
+equals = "entry_point_calls"
+
+[[selectors.frontend_activate.matches]]
+pointer = "/data/hook"
+equals = "nmspy.cGcFrontendManager.Activate"
+
+[selectors.entry_points_skipped_hook]
+label = "entry_points skipped hooks"
+kind = "skipped-hook"
+probe = "entry_points"
+group = "marker-interval"
+context_pointers = ["/data/hook", "/data/reason", "/seq"]
+
+[selectors.entry_points_anomaly]
+label = "entry_points anomalies"
+kind = "anomaly"
+probe = "entry_points"
+group = "marker-interval"
+context_pointers = ["/data/reason", "/seq"]
+
+# ---------------------------------------------------------------------------
+# Common safety, Test_Save, pre-flight, and session creation
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "preflight-safety"
+order = 10
+phase = "preflight"
+title = "Confirm the user-only, observe-only safety scope"
+instruction = """
+Run this checklist only as a user Probe_Session on the dedicated, backed-up Test_Save. The agent may only run probe-run -DryRun; only the user runs the printed pyMHF command, launches NMS, moves, opens UI pages, uses the game Sort action, and presses F8. The probe only increments in-memory counters from reviewed observe-only hooks and writes aggregate one-second windows; it does not call game functions, change arguments or return values, write game memory, or write under the game installation or saves. The Companion reads session files and writes only beneath probes/output/<session-id>/. Do not add a mod, command, macro, cheat, memory edit, or external sort tool. Run one probe per session; NMS.rs must stay absent while pyMHF is running.
+"""
+next_action = "Confirm the safety scope, operator, and dedicated Test_Save before continuing."
+expected = [
+  "A user-run session on the backed-up Test_Save",
+  "No synthetic input, game-function calls, or writes to game/saves",
+  "No external sort tool or NMS.rs loader present",
+]
+source = "docs/testing/probe-sessions.md#safety-and-scope"
+
+[[steps.fields]]
+id = "safety.confirmed"
+label = "Safety scope confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the session is user-run on the backed-up Test_Save and remains observe-only."
+
+[[steps.fields]]
+id = "safety.operator"
+label = "Operator"
+type = "string"
+required = true
+source = "user"
+help = "Person performing the in-game movement, UI actions, game Sort, and F8 presses."
+
+[[steps.fields]]
+id = "safety.nms-closed-for-setup"
+label = "NMS closed for setup and checks"
+type = "boolean"
+required = true
+source = "user"
+help = "Keep NMS closed for backups and automated checks; the user starts it only through the later USER STEP."
+
+[[steps]]
+id = "preflight-test-save"
+order = 20
+phase = "preflight"
+title = "Identify the Test_Save, slot pairs, and verified backups"
+instruction = """
+Follow docs/testing/test-save.md. Establish the dedicated slot, identify its marker and automatic/manual file pairs, and keep a verified known-good backup. Record the account folder and slot mapping. Before the real session, close NMS so ./dev backup-saves reads stable files. The real probe-run performs its own immediate pre-session backup; continue only when it exits 0 with every SHA-256 hash matched and records backup-manifest.json. Do not read, copy, rename, restore, or write the saves tree from this checklist or through the Companion. If this run follows a restore, complete the Steam Cloud conflict-prevention sequence first.
+"""
+next_action = "Record the slot mapping, known-good backup, fresh pre-session backup, and hash verification, or stop before starting."
+expected = [
+  "A dedicated Test_Save marker and automatic/manual file pairs",
+  "A verified known-good backup",
+  "A fresh pre-session backup with every SHA-256 hash matched",
+]
+source = "docs/testing/test-save.md#2-back-up-before-every-test-session"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "test-save.account"
+label = "Test_Save account folder"
+type = "string"
+required = true
+source = "user"
+help = "The st_* account folder recorded by the user; the Companion never opens it."
+
+[[steps.fields]]
+id = "test-save.slot-marker"
+label = "Test_Save slot marker"
+type = "string"
+required = true
+source = "user"
+help = "The stable in-game marker, such as the dedicated test player name."
+
+[[steps.fields]]
+id = "test-save.automatic-files"
+label = "Automatic restore-point files"
+type = "string"
+required = true
+source = "user"
+help = "The save<N>.hg + mf_save<N>.hg pair from test-save.md; save1.hg does not exist."
+
+[[steps.fields]]
+id = "test-save.manual-files"
+label = "Manual-save files"
+type = "string"
+required = true
+source = "user"
+help = "The matching save<M>.hg + mf_save<M>.hg pair for the same slot."
+
+[[steps.fields]]
+id = "test-save.known-good-backup"
+label = "Known-good backup directory"
+type = "string"
+required = true
+source = "user"
+help = "The verified backup of the established Test_Save recorded in the run notes."
+
+[[steps.fields]]
+id = "test-save.pre-session-backup"
+label = "Pre-session backup directory"
+type = "string"
+required = true
+source = "user"
+help = "The new verified backup made immediately before this session."
+
+[[steps.fields]]
+id = "test-save.backup-verification"
+label = "Backup verification"
+type = "enum"
+required = true
+source = "user"
+allowed = ["all-sha256-matched", "failed", "not-recorded"]
+help = "Do not start the session unless the backup exits 0 with matching hashes and backup-manifest.json."
+
+[[steps.fields]]
+id = "test-save.cloud-state"
+label = "Steam Cloud state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["off", "on", "not-applicable", "unknown"]
+help = "Relevant before any restore; follow the conflict-prevention sequence in test-save.md."
+
+[[steps.fields]]
+id = "test-save.cloud-conflict-choice"
+label = "Steam Cloud conflict choice"
+type = "string"
+required = false
+source = "user"
+help = "Record only a choice actually presented, with the local/cloud state it selected."
+
+[[steps]]
+id = "preflight-automated-checks"
+order = 30
+phase = "preflight"
+title = "Run automated checks and the entry_points dry run"
+instruction = """
+With NMS closed, run ./dev check and ./dev test-probes from the repository root; both must pass. Confirm ./dev doctor has no required failure relevant to this run and no unresolved Binaries winhttp.dll conflict. Then run ./dev probe-run -Probes entry_points -DryRun, adding -AllowBuildMismatch only under the documented opt-in rule, and require DONE rc=0. The dry run writes no session directory and starts no game. Keep the same Build_Mismatch opt-in for the real session. The opt-in never bypasses per-hook signature checks; layout_unverified records remain limited evidence.
+"""
+next_action = "Record each check result and the dry-run outcome, or resolve the failure before continuing."
+expected = [
+  "cargo fmt, clippy, tests, artifact scan, and re-lint pass",
+  "Probe tests pass",
+  "No relevant doctor failure or winhttp.dll conflict",
+  "entry_points dry run ends DONE rc=0",
+]
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+
+[[steps.fields]]
+id = "checks.dev-check"
+label = "./dev check"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run"]
+help = "The single fast-check entry point must pass before the session."
+
+[[steps.fields]]
+id = "checks.test-probes"
+label = "./dev test-probes"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run"]
+help = "The Probe_Test_Suite must pass before the session."
+
+[[steps.fields]]
+id = "checks.doctor"
+label = "Doctor result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["no-relevant-failure", "relevant-failure", "not-run"]
+help = "Include the NMS.rs loader/ASI/winhttp conflict gate; do not bypass it."
+
+[[steps.fields]]
+id = "checks.dry-run"
+label = "entry_points dry run"
+type = "enum"
+required = true
+source = "user"
+allowed = ["done-rc-0", "failed", "not-run"]
+help = "Use -AllowBuildMismatch only under the opt-in rule, and use the same choice for the real session."
+
+[[steps.fields]]
+id = "checks.build-mismatch-opt-in"
+label = "Build_Mismatch handling"
+type = "enum"
+required = true
+source = "user"
+allowed = ["not-applicable", "allow-build-mismatch-recorded", "stopped"]
+help = "The opt-in does not bypass per-hook signature checks; layout_unverified records stay limited evidence."
+
+[[steps]]
+id = "preflight-starting-state"
+order = 40
+phase = "preflight"
+title = "Prepare sortable exosuit items and the safe base position"
+instruction = """
+Through normal play in the Test_Save only, prepare the exosuit general inventory with enough differently named items that the game's own Sort action visibly changes their order. Record the exact pre-sort order and the safe base position where the character starts. No probe-specific hotkey is needed. Do not spawn, duplicate, or reorder items with a mod or memory edit. If the sort order cannot be made visibly different or the safe position is unavailable, use the not-covered path rather than treating absent Sort windows as proof that the candidate did not run.
+"""
+next_action = "Record the pre-sort order, sortable item set, and safe base position, or record the preparation gap."
+expected = [
+  "Exosuit general contains enough differently named items for a visible Sort change",
+  "Exact pre-sort item order recorded",
+  "Character starts at the recorded safe base position",
+]
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "start.base-location"
+label = "Base and safe position"
+type = "string"
+required = true
+source = "user"
+help = "A recognizable base location and safe standing position used for the final save."
+
+[[steps.fields]]
+id = "start.general-items"
+label = "Prepared exosuit general items"
+type = "text"
+required = true
+source = "user"
+help = "List enough differently named items that the game's own Sort visibly changes their order."
+
+[[steps.fields]]
+id = "start.pre-sort-order"
+label = "Pre-sort item order"
+type = "text"
+required = true
+source = "user"
+help = "The exact visible general-inventory order before any Sort action in this session."
+
+[[steps.fields]]
+id = "start.sort-visible"
+label = "Game Sort visibly changes the order"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true for a useful Sort observation; false requires the not-covered path."
+
+[[steps.fields]]
+id = "start.preparation-gap"
+label = "Preparation gap"
+type = "text"
+required = false
+source = "user"
+help = "Record any missing sortable state or unavailable safe position and the affected windows."
+
+[[steps]]
+id = "preflight-session"
+order = 50
+phase = "preflight"
+title = "Start the real session through the printed USER STEP"
+instruction = """
+Run ./dev probe-run -Probes entry_points with the same -AllowBuildMismatch choice recorded in the dry run, if any. Continue only when the doctor and signature gates pass, the backup succeeds, and output prints the verified backup directory, probes/output/<session-id>/, the Test_Save marker reminder, the Build_Mismatch state, and the exact USER STEP command ending DONE rc=0. The user, not the agent, runs that command exactly as printed; do not substitute a hand-built mod path, add another mod folder, or reuse a directory from a failed attempt. Attach the Companion only after the session log exists. Record installed, skipped, and overlapping hooks: cGcInventoryStore::Sort uses the NMS.rs pattern, so its skipped/overlap state is essential when interpreting missing Sort windows.
+"""
+next_action = "Record the session identity, backup, Build_Mismatch state, user command, and hook outcomes before entering the game."
+expected = [
+  "Verified immediate pre-session backup",
+  "A new Session_Directory and session.jsonl path",
+  "Build_Mismatch state is known",
+  "Exact USER STEP command and every skipped/overlapping hook reason",
+]
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+
+[[steps.observations]]
+selector = "entry_points_skipped_hook"
+min_count = 0
+
+[[steps.fields]]
+id = "session.directory"
+label = "Session directory"
+type = "string"
+required = true
+source = "user"
+help = "The probes/output/<session-id>/ path printed by the runner."
+
+[[steps.fields]]
+id = "session.log-path"
+label = "Session_Log path"
+type = "string"
+required = true
+source = "user"
+help = "The actual probes/output/<session-id>/session.jsonl used later by probe-check; not session.json."
+
+[[steps.fields]]
+id = "session.id"
+label = "Session id"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/session_id"
+help = "Session identity from session.json; the Companion preserves it as source data."
+
+[[steps.fields]]
+id = "session.game-build"
+label = "Game_Build"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/game_build"
+help = "The build recorded by the runner/doctor, not the Steam depot id."
+
+[[steps.fields]]
+id = "session.nmspy"
+label = "nmspy version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/nmspy"
+help = "Record this with Game_Build for any later probe citation."
+
+[[steps.fields]]
+id = "session.pymhf"
+label = "pyMHF version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/pymhf"
+help = "The pyMHF version recorded in session.json."
+
+[[steps.fields]]
+id = "session.build-mismatch"
+label = "Build_Mismatch"
+type = "boolean"
+required = true
+source = "metadata"
+metadata_pointer = "/build_mismatch"
+help = "True means layout-derived values stay layout_unverified and cannot alone make a fact Confirmed."
+
+[[steps.fields]]
+id = "session.started-at"
+label = "Session start time"
+type = "timestamp"
+required = false
+source = "metadata"
+metadata_pointer = "/started_at"
+help = "The runner's recorded start time when present."
+
+[[steps.fields]]
+id = "session.backup-dir"
+label = "Runner backup directory"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/backup_dir"
+help = "Displayed from session.json only; the Companion never opens this directory."
+
+[[steps.fields]]
+id = "session.real-run"
+label = "Real probe-run result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["done-rc-0", "failed"]
+help = "Do not reuse a session directory from a failed earlier attempt."
+
+[[steps.fields]]
+id = "session.user-step-command"
+label = "Printed USER STEP command"
+type = "text"
+required = true
+source = "user"
+help = "Copy the exact command the user runs; neither the Companion nor the agent executes it."
+
+[[steps.fields]]
+id = "session.test-save-reminder"
+label = "Test_Save reminder confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the runner's reminder before loading only the recorded slot."
+
+[[steps.fields]]
+id = "session.hook-state"
+label = "Installed/skipped/overlapping hook state"
+type = "text"
+required = false
+source = "user"
+help = "Record every candidate hook outcome, especially cGcInventoryStore::Sort and the NMS.rs-pattern manual hook. A skipped hook is not a zero-call observation."
+
+# ---------------------------------------------------------------------------
+# Common marker protocol, then the probe-specific windows
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-marker-protocol"
+order = 100
+phase = "procedure"
+title = "Use F8 boundaries and correlate one-second windows"
+instruction = """
+Before each scripted action press F8 once and record its number, UTC time if visible, current location/UI, and planned action. Perform only that action, wait about two seconds so aggregate windows fall clearly inside the marker interval, then press F8 again before the next action. entry_points records one-second windows, not per-call records, and its observations do not embed F8. Join marker t values to window_start/window_end and sequence order; do not assume a marker is stored in each window. For each candidate, record whether it was called, its count per one-second window, thread_id, on_game_thread, and window timing. Alt+Tab to the Companion only to annotate; annotation never sends input to NMS.
+"""
+next_action = "Keep the marker table and candidate/window correlation current for every action."
+expected = [
+  "An F8 boundary before and after each scripted action",
+  "Marker t values joined to one-second windows and sequence order",
+  "Per-candidate called state, count, thread, and timing recorded",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#marker-and-hotkey-protocol"
+
+[[steps.observations]]
+selector = "marker"
+min_count = 1
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 0
+
+[[steps.observations]]
+selector = "entry_candidate"
+min_count = 0
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "markers.baseline-number"
+label = "Baseline F8 marker number"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "The game-produced marker number; the Companion never allocates one."
+
+[[steps.fields]]
+id = "markers.baseline-time"
+label = "Baseline marker time"
+type = "timestamp"
+required = false
+source = "user"
+help = "UTC time if visible; leave empty rather than inventing one."
+
+[[steps.fields]]
+id = "marker-table.location"
+label = "Current location and open UI"
+type = "string"
+required = true
+source = "user"
+help = "The location and UI for this marker interval; update the marker table as you go."
+
+[[steps.fields]]
+id = "marker-table.planned-action"
+label = "Planned action"
+type = "string"
+required = true
+source = "user"
+help = "The single action between the surrounding F8 boundaries."
+
+[[steps.fields]]
+id = "marker-table.window-correlation"
+label = "Marker/window correlation notes"
+type = "text"
+required = false
+source = "user"
+help = "Join marker t values to window_start/window_end and seq; record ambiguous or overlapping windows instead of guessing."
+
+[[steps.fields]]
+id = "marker-table.notes"
+label = "Marker/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record marker number, window ids, UTC time, skipped hooks, and any mismatch or unexpected record."
+# ---------------------------------------------------------------------------
+# Window 1: main menu idle for 60 seconds
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-main-menu"
+order = 200
+phase = "procedure"
+title = "Main menu: F8 and 60 seconds idle"
+instruction = """
+At the main menu, before loading a save, press F8 and leave the menu idle for 60 seconds. Do not load another save. Press F8 again at the end. Correlate the per-frame candidate records (cGcApplication::Update, cTkFSM::Update, cTkClock::Update) with this marker interval by joining marker t values to window_start/window_end and sequence order. Record each candidate's count, thread_id, on_game_thread, and one-second window timing. If any candidate hook was skipped, record the skipped state instead of a zero count.
+"""
+next_action = "Annotate the main-menu markers and per-frame windows, record count/thread/timing for each candidate, and capture the optional screenshot."
+expected = [
+  "Two F8 boundaries around 60 seconds of main-menu idle",
+  "Per-frame candidate one-second windows for the same interval",
+  "Per-candidate called state, count, thread, and timing recorded",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "per_frame_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "app_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "fsm_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "clock_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "main-menu.f8-start"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the main-menu idle interval."
+
+[[steps.fields]]
+id = "main-menu.f8-end"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately after the main-menu idle interval."
+
+[[steps.fields]]
+id = "main-menu.action-start"
+label = "Main-menu idle start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the 60-second main-menu idle began, if visible."
+
+[[steps.fields]]
+id = "main-menu.action-end"
+label = "Main-menu idle end time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the idle interval ended."
+
+[[steps.fields]]
+id = "main-menu.idle-seconds"
+label = "Main-menu idle duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 60
+help = "Leave the main menu idle for at least the scripted 60 seconds."
+
+[[steps.fields]]
+id = "main-menu.no-other-save"
+label = "No other save loaded"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; do not load another save during the main-menu window."
+
+[[steps.fields]]
+id = "main-menu.window-notes"
+label = "Main-menu window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, ambiguous marker/window joins, skipped hooks, or anomalies."
+
+# Per-candidate user and log fields: cGcApplication::Update.
+
+[[steps.fields]]
+id = "main-menu.app.observed"
+label = "cGcApplication::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps, not zero counts."
+
+[[steps.fields]]
+id = "main-menu.app.user-count"
+label = "cGcApplication::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count for comparison with the log-derived count."
+
+[[steps.fields]]
+id = "main-menu.app.user-thread"
+label = "cGcApplication::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation from the selected record."
+
+[[steps.fields]]
+id = "main-menu.app.user-timing"
+label = "cGcApplication::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "main-menu.app.count"
+label = "cGcApplication::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected one-second window."
+
+[[steps.fields]]
+id = "main-menu.app.window"
+label = "cGcApplication::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id; join it to the marker interval by time and seq."
+
+[[steps.fields]]
+id = "main-menu.app.window-start"
+label = "cGcApplication::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "main-menu.app.window-end"
+label = "cGcApplication::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "main-menu.app.thread-id"
+label = "cGcApplication::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "main-menu.app.on-game-thread"
+label = "cGcApplication::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cTkFSM::Update.
+
+[[steps.fields]]
+id = "main-menu.fsm.observed"
+label = "cTkFSM::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "main-menu.fsm.user-count"
+label = "cTkFSM::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "main-menu.fsm.user-thread"
+label = "cTkFSM::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "main-menu.fsm.user-timing"
+label = "cTkFSM::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "main-menu.fsm.count"
+label = "cTkFSM::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected one-second window."
+
+[[steps.fields]]
+id = "main-menu.fsm.window"
+label = "cTkFSM::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "main-menu.fsm.window-start"
+label = "cTkFSM::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "main-menu.fsm.window-end"
+label = "cTkFSM::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "main-menu.fsm.thread-id"
+label = "cTkFSM::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "main-menu.fsm.on-game-thread"
+label = "cTkFSM::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cTkClock::Update.
+
+[[steps.fields]]
+id = "main-menu.clock.observed"
+label = "cTkClock::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "main-menu.clock.user-count"
+label = "cTkClock::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "main-menu.clock.user-thread"
+label = "cTkClock::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "main-menu.clock.user-timing"
+label = "cTkClock::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "main-menu.clock.count"
+label = "cTkClock::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected one-second window."
+
+[[steps.fields]]
+id = "main-menu.clock.window"
+label = "cTkClock::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "main-menu.clock.window-start"
+label = "cTkClock::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "main-menu.clock.window-end"
+label = "cTkClock::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "main-menu.clock.thread-id"
+label = "cTkClock::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "main-menu.clock.on-game-thread"
+label = "cTkClock::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "main-menu-screen"
+prompt = "Optionally capture the main menu during the idle window; no game value is inferred from the image."
+association = "marker"
+required = false
+
+[[steps.cross_checks]]
+id = "main-menu-app-update"
+ui_prompt = "Use the visible main-menu idle interval as the UI observation; the UI has no call counter."
+probe_prompt = "Inspect cGcApplication::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and window timing."
+selector = "app_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "main-menu-fsm-update"
+ui_prompt = "Use the same visible main-menu idle interval."
+probe_prompt = "Inspect cTkFSM::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and window timing."
+selector = "fsm_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "main-menu-clock-update"
+ui_prompt = "Use the same visible main-menu idle interval."
+probe_prompt = "Inspect cTkClock::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and window timing."
+selector = "clock_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+# ---------------------------------------------------------------------------
+# Window 2: load Test_Save and stand still in the world for 60 seconds
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-world-idle"
+order = 210
+phase = "procedure"
+title = "World idle: load Test_Save, stabilize, and stand still"
+instruction = """
+Press F8, load only the recorded Test_Save slot, wait until the world is stable, press F8, and stand still for another 60 seconds. Do not open an inventory or frontend page. Press F8 at the end, then correlate cGcApplication::Update, cTkFSM::Update, and cTkClock::Update one-second windows with the stable-world interval. Record each candidate's count, thread_id, on_game_thread, and timing. If the marker or loaded slot is wrong, stop without saving and follow the Test_Save restore/confirmation procedure.
+"""
+next_action = "Confirm the loaded Test_Save marker and stable-world per-frame windows, then record each candidate."
+expected = [
+  "Only the recorded Test_Save slot loaded",
+  "A stable world and 60 seconds standing still between F8 boundaries",
+  "Per-frame candidate windows correlated by time and sequence",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "per_frame_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "app_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "fsm_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "clock_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "world-idle.loaded-test-save"
+label = "Only the recorded Test_Save slot loaded"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; if the wrong slot loads, stop without saving."
+
+[[steps.fields]]
+id = "world-idle.stable-before-f8"
+label = "World stable before the idle marker"
+type = "boolean"
+required = true
+source = "user"
+help = "Wait for world streaming/UI stability before the standing interval."
+
+[[steps.fields]]
+id = "world-idle.safe-position"
+label = "Stable-world standing position"
+type = "string"
+required = true
+source = "user"
+help = "The safe base position used for the 60-second standing interval."
+
+[[steps.fields]]
+id = "world-idle.f8-start"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before loading the Test_Save."
+
+[[steps.fields]]
+id = "world-idle.f8-stable"
+label = "Stable-world F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker after the world is stable, immediately before standing still."
+
+[[steps.fields]]
+id = "world-idle.f8-end"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker after the 60-second standing interval."
+
+[[steps.fields]]
+id = "world-idle.action-start"
+label = "Standing interval start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the stable-world standing interval began, if visible."
+
+[[steps.fields]]
+id = "world-idle.action-end"
+label = "Standing interval end time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the standing interval ended."
+
+[[steps.fields]]
+id = "world-idle.idle-seconds"
+label = "Standing idle duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 60
+help = "Stand still for at least the scripted 60 seconds."
+
+[[steps.fields]]
+id = "world-idle.window-notes"
+label = "World-idle window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, marker/window joins, skipped hooks, or anomalies."
+
+# Per-candidate user and log fields: cGcApplication::Update.
+
+[[steps.fields]]
+id = "world-idle.app.observed"
+label = "cGcApplication::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "world-idle.app.user-count"
+label = "cGcApplication::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "world-idle.app.user-thread"
+label = "cGcApplication::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "world-idle.app.user-timing"
+label = "cGcApplication::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "world-idle.app.count"
+label = "cGcApplication::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected stable-world one-second window."
+
+[[steps.fields]]
+id = "world-idle.app.window"
+label = "cGcApplication::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "world-idle.app.window-start"
+label = "cGcApplication::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "world-idle.app.window-end"
+label = "cGcApplication::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "world-idle.app.thread-id"
+label = "cGcApplication::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "world-idle.app.on-game-thread"
+label = "cGcApplication::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cTkFSM::Update.
+
+[[steps.fields]]
+id = "world-idle.fsm.observed"
+label = "cTkFSM::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "world-idle.fsm.user-count"
+label = "cTkFSM::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "world-idle.fsm.user-thread"
+label = "cTkFSM::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "world-idle.fsm.user-timing"
+label = "cTkFSM::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "world-idle.fsm.count"
+label = "cTkFSM::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected stable-world one-second window."
+
+[[steps.fields]]
+id = "world-idle.fsm.window"
+label = "cTkFSM::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "world-idle.fsm.window-start"
+label = "cTkFSM::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "world-idle.fsm.window-end"
+label = "cTkFSM::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "world-idle.fsm.thread-id"
+label = "cTkFSM::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "world-idle.fsm.on-game-thread"
+label = "cTkFSM::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cTkClock::Update.
+
+[[steps.fields]]
+id = "world-idle.clock.observed"
+label = "cTkClock::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "world-idle.clock.user-count"
+label = "cTkClock::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "world-idle.clock.user-thread"
+label = "cTkClock::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "world-idle.clock.user-timing"
+label = "cTkClock::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "world-idle.clock.count"
+label = "cTkClock::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected stable-world one-second window."
+
+[[steps.fields]]
+id = "world-idle.clock.window"
+label = "cTkClock::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "world-idle.clock.window-start"
+label = "cTkClock::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "world-idle.clock.window-end"
+label = "cTkClock::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "world-idle.clock.thread-id"
+label = "cTkClock::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "world-idle.clock.on-game-thread"
+label = "cTkClock::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "world-idle-screen"
+prompt = "Optionally capture the stable world and standing position during the idle interval."
+association = "marker"
+required = false
+
+[[steps.cross_checks]]
+id = "world-idle-app-update"
+ui_prompt = "Use the visible stable-world standing interval as the UI observation."
+probe_prompt = "Inspect cGcApplication::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and timing."
+selector = "app_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "world-idle-fsm-update"
+ui_prompt = "Use the same visible stable-world standing interval."
+probe_prompt = "Inspect cTkFSM::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and timing."
+selector = "fsm_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "world-idle-clock-update"
+ui_prompt = "Use the same visible stable-world standing interval."
+probe_prompt = "Inspect cTkClock::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and timing."
+selector = "clock_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+# ---------------------------------------------------------------------------
+# Window 3: walk/run with camera movement for 60 seconds
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-movement"
+order = 220
+phase = "procedure"
+title = "Movement: walk/run and camera movement for 60 seconds"
+instruction = """
+Press F8 and walk/run normally for 60 seconds, including camera movement. Press F8 at the end and return to a safe standing position. Correlate the three per-frame candidate one-second windows with this movement interval, and record each candidate's count, thread_id, on_game_thread, and timing. Do not use a vehicle, teleport, or external movement aid. If the candidate hooks were skipped or the interval was interrupted, record the gap instead of a zero count.
+"""
+next_action = "Annotate the movement markers and per-frame windows, record each candidate, and return to the safe position."
+expected = [
+  "60 seconds of normal walking/running with camera movement between F8 boundaries",
+  "Per-frame candidate windows correlated with the movement interval",
+  "Character returned to the safe standing position",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "per_frame_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "app_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "fsm_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "clock_update"
+min_count = 1
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "movement.f8-start"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before walking/running."
+
+[[steps.fields]]
+id = "movement.f8-end"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately after the movement interval."
+
+[[steps.fields]]
+id = "movement.action-start"
+label = "Movement start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the movement interval began, if visible."
+
+[[steps.fields]]
+id = "movement.action-end"
+label = "Movement end time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the movement interval ended."
+
+[[steps.fields]]
+id = "movement.duration-seconds"
+label = "Movement duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 60
+help = "Walk/run normally for at least the scripted 60 seconds."
+
+[[steps.fields]]
+id = "movement.camera-moved"
+label = "Camera movement included"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; include normal camera movement during the interval."
+
+[[steps.fields]]
+id = "movement.returned-safe"
+label = "Returned to safe standing position"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true before the inventory windows begin."
+
+[[steps.fields]]
+id = "movement.notes"
+label = "Movement window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, interruptions, skipped hooks, or anomalies."
+
+# Per-candidate user and log fields: cGcApplication::Update.
+
+[[steps.fields]]
+id = "movement.app.observed"
+label = "cGcApplication::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "movement.app.user-count"
+label = "cGcApplication::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "movement.app.user-thread"
+label = "cGcApplication::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "movement.app.user-timing"
+label = "cGcApplication::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "movement.app.count"
+label = "cGcApplication::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected movement one-second window."
+
+[[steps.fields]]
+id = "movement.app.window"
+label = "cGcApplication::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "movement.app.window-start"
+label = "cGcApplication::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "movement.app.window-end"
+label = "cGcApplication::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "movement.app.thread-id"
+label = "cGcApplication::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "movement.app.on-game-thread"
+label = "cGcApplication::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cTkFSM::Update.
+
+[[steps.fields]]
+id = "movement.fsm.observed"
+label = "cTkFSM::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "movement.fsm.user-count"
+label = "cTkFSM::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "movement.fsm.user-thread"
+label = "cTkFSM::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "movement.fsm.user-timing"
+label = "cTkFSM::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "movement.fsm.count"
+label = "cTkFSM::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected movement one-second window."
+
+[[steps.fields]]
+id = "movement.fsm.window"
+label = "cTkFSM::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "movement.fsm.window-start"
+label = "cTkFSM::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "movement.fsm.window-end"
+label = "cTkFSM::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "movement.fsm.thread-id"
+label = "cTkFSM::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "movement.fsm.on-game-thread"
+label = "cTkFSM::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cTkClock::Update.
+
+[[steps.fields]]
+id = "movement.clock.observed"
+label = "cTkClock::Update observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "movement.clock.user-count"
+label = "cTkClock::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "movement.clock.user-thread"
+label = "cTkClock::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "movement.clock.user-timing"
+label = "cTkClock::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "movement.clock.count"
+label = "cTkClock::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected movement one-second window."
+
+[[steps.fields]]
+id = "movement.clock.window"
+label = "cTkClock::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "movement.clock.window-start"
+label = "cTkClock::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "movement.clock.window-end"
+label = "cTkClock::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "movement.clock.thread-id"
+label = "cTkClock::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "movement.clock.on-game-thread"
+label = "cTkClock::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "movement-path"
+prompt = "Optionally capture the movement path and camera view; no call count is inferred from the image."
+association = "marker"
+required = false
+
+[[steps.cross_checks]]
+id = "movement-app-update"
+ui_prompt = "Use the visible walking/running and camera-movement interval as the UI observation."
+probe_prompt = "Inspect cGcApplication::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and timing."
+selector = "app_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "movement-fsm-update"
+ui_prompt = "Use the same visible movement interval."
+probe_prompt = "Inspect cTkFSM::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and timing."
+selector = "fsm_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "movement-clock-update"
+ui_prompt = "Use the same visible movement interval."
+probe_prompt = "Inspect cTkClock::Update one-second windows joined to this marker interval for count, thread_id, on_game_thread, and timing."
+selector = "clock_update"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+# ---------------------------------------------------------------------------
+# Window 4: open exosuit general and leave it unchanged for 10 seconds
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-inventory-open"
+order = 230
+phase = "procedure"
+title = "Inventory open: exosuit general unchanged for 10 seconds"
+instruction = """
+Press F8, open the exosuit general inventory, and leave it unchanged for 10 seconds. Do not switch tabs, scroll, or move items. Press F8 at the end. Correlate cGcFrontendPageFunctions::DoInventorySlots one-second windows with this inventory-open interval and record count, thread_id, on_game_thread, and timing. Also record whether cGcFrontendPage::SetPage and cGcFrontendManager::Activate windows appear, but keep them optional: the authoritative comparison for this window is DoInventorySlots.
+"""
+next_action = "Annotate the inventory-open markers and DoInventorySlots windows, record the candidate observations, and leave the inventory unchanged."
+expected = [
+  "Exosuit general open and unchanged for 10 seconds between F8 boundaries",
+  "DoInventorySlots one-second windows correlated with the interval",
+  "SetPage/Activate windows recorded when present without treating them as required",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_page_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_slots"
+min_count = 1
+
+[[steps.observations]]
+selector = "frontend_set_page"
+min_count = 0
+
+[[steps.observations]]
+selector = "frontend_activate"
+min_count = 0
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "inventory-open.tab"
+label = "Open inventory tab"
+type = "string"
+required = true
+source = "user"
+help = "Must be exosuit general for this window."
+
+[[steps.fields]]
+id = "inventory-open.unchanged"
+label = "Inventory left unchanged"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true: no tab switch, scroll, or item move during the 10 seconds."
+
+[[steps.fields]]
+id = "inventory-open.f8-start"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before opening exosuit general."
+
+[[steps.fields]]
+id = "inventory-open.f8-end"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately after the 10-second unchanged interval."
+
+[[steps.fields]]
+id = "inventory-open.action-start"
+label = "Inventory-open start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when exosuit general was opened, if visible."
+
+[[steps.fields]]
+id = "inventory-open.action-end"
+label = "Inventory-open end time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the unchanged interval ended."
+
+[[steps.fields]]
+id = "inventory-open.unchanged-seconds"
+label = "Unchanged inventory duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 10
+help = "Leave exosuit general unchanged for at least the scripted 10 seconds."
+
+[[steps.fields]]
+id = "inventory-open.notes"
+label = "Inventory-open window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, skipped hooks, or any unexpected UI change."
+
+# Per-candidate user and log fields: DoInventorySlots (required candidate).
+
+[[steps.fields]]
+id = "inventory-open.slots.observed"
+label = "DoInventorySlots observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "inventory-open.slots.user-count"
+label = "DoInventorySlots user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "inventory-open.slots.user-thread"
+label = "DoInventorySlots user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "inventory-open.slots.user-timing"
+label = "DoInventorySlots user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "inventory-open.slots.count"
+label = "DoInventorySlots count"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected inventory-open one-second window."
+
+[[steps.fields]]
+id = "inventory-open.slots.window"
+label = "DoInventorySlots window id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "inventory-open.slots.window-start"
+label = "DoInventorySlots window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "inventory-open.slots.window-end"
+label = "DoInventorySlots window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "inventory-open.slots.thread-id"
+label = "DoInventorySlots thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "inventory-open.slots.on-game-thread"
+label = "DoInventorySlots on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: SetPage (optional candidate).
+
+[[steps.fields]]
+id = "inventory-open.set-page.observed"
+label = "SetPage observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "inventory-open.set-page.user-count"
+label = "SetPage user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "inventory-open.set-page.user-thread"
+label = "SetPage user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "inventory-open.set-page.user-timing"
+label = "SetPage user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "inventory-open.set-page.count"
+label = "SetPage count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when a SetPage window is present."
+
+[[steps.fields]]
+id = "inventory-open.set-page.window"
+label = "SetPage window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "inventory-open.set-page.window-start"
+label = "SetPage window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "inventory-open.set-page.window-end"
+label = "SetPage window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "inventory-open.set-page.thread-id"
+label = "SetPage thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "inventory-open.set-page.on-game-thread"
+label = "SetPage on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: Activate (optional candidate).
+
+[[steps.fields]]
+id = "inventory-open.activate.observed"
+label = "cGcFrontendManager::Activate observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "inventory-open.activate.user-count"
+label = "Activate user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "inventory-open.activate.user-thread"
+label = "Activate user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "inventory-open.activate.user-timing"
+label = "Activate user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "inventory-open.activate.count"
+label = "Activate count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when an Activate window is present."
+
+[[steps.fields]]
+id = "inventory-open.activate.window"
+label = "Activate window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "inventory-open.activate.window-start"
+label = "Activate window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "inventory-open.activate.window-end"
+label = "Activate window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "inventory-open.activate.thread-id"
+label = "Activate thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "inventory-open.activate.on-game-thread"
+label = "Activate on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "inventory-open-general"
+prompt = "Optionally capture exosuit general during the unchanged 10-second interval."
+association = "inventory_slots"
+required = false
+
+[[steps.cross_checks]]
+id = "inventory-open-slots"
+ui_prompt = "Use the visible exosuit general open state for 10 seconds as the UI observation."
+probe_prompt = "Inspect DoInventorySlots one-second windows joined to this marker interval for count, thread_id, on_game_thread, and timing."
+selector = "inventory_slots"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "inventory-open-set-page"
+ui_prompt = "Record whether the visible inventory open included a page transition."
+probe_prompt = "Inspect any SetPage windows in the same interval; select not-observed when no window exists."
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "inventory-open-activate"
+ui_prompt = "Record whether the visible inventory open included frontend activation."
+probe_prompt = "Inspect any Activate windows in the same interval; select not-observed when no window exists."
+selector = "frontend_activate"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+# ---------------------------------------------------------------------------
+# Window 5: switch general/technology/cargo tabs, then scroll the grid
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-inventory-tabs-scroll"
+order = 240
+phase = "procedure"
+title = "Inventory tabs and scroll: 20 seconds switching, 10 seconds scrolling"
+instruction = """
+Press F8, switch among exosuit general, technology, and cargo tabs for 20 seconds, then scroll the grid for 10 seconds. Press F8 at the end. Record the exact tab order and scroll direction. Correlate cGcFrontendPageFunctions::DoInventorySlots one-second windows with both the tab-switch and scroll portions and record count, thread_id, on_game_thread, and timing. SetPage and Activate windows are useful supporting evidence when present. Do not move, craft, or consume an item.
+"""
+next_action = "Annotate the tab/scroll markers and DoInventorySlots windows, record each candidate, and verify no item changed."
+expected = [
+  "General, technology, and cargo tabs visited for 20 seconds",
+  "Grid scrolled for 10 seconds with direction recorded",
+  "DoInventorySlots windows correlated with tab-switch and scroll intervals",
+  "No item moved, crafted, or consumed",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_page_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_slots"
+min_count = 1
+
+[[steps.observations]]
+selector = "frontend_set_page"
+min_count = 0
+
+[[steps.observations]]
+selector = "frontend_activate"
+min_count = 0
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "tabs-scroll.tab-order"
+label = "Tab-switch order"
+type = "text"
+required = true
+source = "user"
+help = "Record the exact general/technology/cargo sequence used during the 20-second portion."
+
+[[steps.fields]]
+id = "tabs-scroll.switch-seconds"
+label = "Tab-switch duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 20
+help = "Switch among the tabs for at least the scripted 20 seconds."
+
+[[steps.fields]]
+id = "tabs-scroll.scroll-seconds"
+label = "Grid scroll duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 10
+help = "Scroll the grid for at least the scripted 10 seconds."
+
+[[steps.fields]]
+id = "tabs-scroll.scroll-direction"
+label = "Observed scroll direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["down", "up", "both", "none", "unresolved"]
+help = "Direction of visible grid movement while scrolling."
+
+[[steps.fields]]
+id = "tabs-scroll.first-last"
+label = "First/last visible items"
+type = "string"
+required = false
+source = "user"
+help = "Optional first and last visible grid entries after scrolling."
+
+[[steps.fields]]
+id = "tabs-scroll.f8-start"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before tab switching."
+
+[[steps.fields]]
+id = "tabs-scroll.f8-end"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately after the scroll portion."
+
+[[steps.fields]]
+id = "tabs-scroll.action-start"
+label = "Tab-switch start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when tab switching began, if visible."
+
+[[steps.fields]]
+id = "tabs-scroll.action-end"
+label = "Scroll end time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the scroll portion ended."
+
+[[steps.fields]]
+id = "tabs-scroll.item-unchanged"
+label = "No item moved, crafted, or consumed"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; tab switching and scrolling must not change item state."
+
+[[steps.fields]]
+id = "tabs-scroll.notes"
+label = "Tab/scroll window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, any item change, skipped hooks, or anomalies."
+
+# Per-candidate user and log fields: DoInventorySlots (required candidate).
+
+[[steps.fields]]
+id = "tabs-scroll.slots.observed"
+label = "DoInventorySlots observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.user-count"
+label = "DoInventorySlots user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.user-thread"
+label = "DoInventorySlots user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.user-timing"
+label = "DoInventorySlots user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.count"
+label = "DoInventorySlots count"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected tab-switch or scroll one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.window"
+label = "DoInventorySlots window id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.window-start"
+label = "DoInventorySlots window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.window-end"
+label = "DoInventorySlots window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.thread-id"
+label = "DoInventorySlots thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "tabs-scroll.slots.on-game-thread"
+label = "DoInventorySlots on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: SetPage (optional candidate).
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.observed"
+label = "SetPage observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.user-count"
+label = "SetPage user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.user-thread"
+label = "SetPage user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.user-timing"
+label = "SetPage user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.count"
+label = "SetPage count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when a SetPage window is present."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.window"
+label = "SetPage window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.window-start"
+label = "SetPage window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.window-end"
+label = "SetPage window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.thread-id"
+label = "SetPage thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "tabs-scroll.set-page.on-game-thread"
+label = "SetPage on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: Activate (optional candidate).
+
+[[steps.fields]]
+id = "tabs-scroll.activate.observed"
+label = "Activate observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.user-count"
+label = "Activate user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.user-thread"
+label = "Activate user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.user-timing"
+label = "Activate user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.count"
+label = "Activate count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when an Activate window is present."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.window"
+label = "Activate window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.window-start"
+label = "Activate window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.window-end"
+label = "Activate window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.thread-id"
+label = "Activate thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "tabs-scroll.activate.on-game-thread"
+label = "Activate on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "tabs-scroll-grid"
+prompt = "Optionally capture the tab sequence or scrolled grid; no call count is inferred from the image."
+association = "inventory_slots"
+required = false
+
+[[steps.cross_checks]]
+id = "tabs-scroll-slots"
+ui_prompt = "Use the visible tab-switch sequence and grid scroll as the UI observation."
+probe_prompt = "Inspect DoInventorySlots one-second windows joined to this marker interval, separating tab-switch and scroll portions, for count, thread_id, on_game_thread, and timing."
+selector = "inventory_slots"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "tabs-scroll-set-page"
+ui_prompt = "Record whether the visible tab switches produced page transitions."
+probe_prompt = "Inspect any SetPage windows in the same interval; select not-observed when no window exists."
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "tabs-scroll-activate"
+ui_prompt = "Record whether the visible tab switches activated a frontend page."
+probe_prompt = "Inspect any Activate windows in the same interval; select not-observed when no window exists."
+selector = "frontend_activate"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+# ---------------------------------------------------------------------------
+# Window 6: non-inventory frontend page (galaxy map or options)
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-frontend-page"
+order = 250
+phase = "procedure"
+title = "Frontend page: galaxy map or options for 10 seconds"
+instruction = """
+Press F8, open a non-inventory frontend page such as the galaxy map or options, leave it for 10 seconds, and return to the world. Record the exact page and transition direction. Correlate cGcFrontendPage::SetPage and cGcFrontendManager::Activate one-second windows with the opening and closing transitions, and record count, thread_id, on_game_thread, and timing for each. DoInventorySlots may be recorded when present but is optional for this window. Do not change a game setting on the options page.
+"""
+next_action = "Annotate the frontend markers, record SetPage and Activate windows and transition direction, and return to the world."
+expected = [
+  "A non-inventory frontend page open for 10 seconds between F8 boundaries",
+  "Exact page and transition direction recorded",
+  "SetPage and Activate one-second windows correlated with the transitions",
+  "World restored without a setting change",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_page_window"
+min_count = 0
+
+[[steps.observations]]
+selector = "frontend_set_page"
+min_count = 1
+
+[[steps.observations]]
+selector = "frontend_activate"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_slots"
+min_count = 0
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "frontend.page"
+label = "Non-inventory frontend page"
+type = "string"
+required = true
+source = "user"
+help = "The exact page opened, for example galaxy map or options."
+
+[[steps.fields]]
+id = "frontend.transition-direction"
+label = "Frontend transition direction"
+type = "enum"
+required = true
+source = "user"
+allowed = ["left", "right", "none", "unknown"]
+help = "Observed transition direction when available; do not infer it from a probe argument alone."
+
+[[steps.fields]]
+id = "frontend.leave-seconds"
+label = "Frontend page duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 10
+help = "Leave the page open for at least the scripted 10 seconds."
+
+[[steps.fields]]
+id = "frontend.returned-world"
+label = "Returned to the world"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; the page is closed before the Sort window."
+
+[[steps.fields]]
+id = "frontend.setting-unchanged"
+label = "No game setting changed"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true when the options page is used."
+
+[[steps.fields]]
+id = "frontend.f8-start"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before opening the frontend page."
+
+[[steps.fields]]
+id = "frontend.f8-end"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker after returning to the world."
+
+[[steps.fields]]
+id = "frontend.action-start"
+label = "Frontend open start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the frontend page opened, if visible."
+
+[[steps.fields]]
+id = "frontend.action-end"
+label = "Frontend close end time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the world was restored."
+
+[[steps.fields]]
+id = "frontend.notes"
+label = "Frontend window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, transition ambiguity, skipped hooks, or anomalies."
+
+# Per-candidate user and log fields: SetPage (required candidate).
+
+[[steps.fields]]
+id = "frontend.set-page.observed"
+label = "SetPage observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "frontend.set-page.user-count"
+label = "SetPage user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "frontend.set-page.user-thread"
+label = "SetPage user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "frontend.set-page.user-timing"
+label = "SetPage user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC transition timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "frontend.set-page.count"
+label = "SetPage count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected frontend-transition one-second window."
+
+[[steps.fields]]
+id = "frontend.set-page.window"
+label = "SetPage window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "frontend.set-page.window-start"
+label = "SetPage window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "frontend.set-page.window-end"
+label = "SetPage window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "frontend.set-page.thread-id"
+label = "SetPage thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "frontend.set-page.on-game-thread"
+label = "SetPage on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: Activate (required candidate).
+
+[[steps.fields]]
+id = "frontend.activate.observed"
+label = "Activate observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "frontend.activate.user-count"
+label = "Activate user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "frontend.activate.user-thread"
+label = "Activate user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "frontend.activate.user-timing"
+label = "Activate user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC transition timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "frontend.activate.count"
+label = "Activate count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected frontend-transition one-second window."
+
+[[steps.fields]]
+id = "frontend.activate.window"
+label = "Activate window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "frontend.activate.window-start"
+label = "Activate window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "frontend.activate.window-end"
+label = "Activate window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "frontend.activate.thread-id"
+label = "Activate thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "frontend.activate.on-game-thread"
+label = "Activate on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: DoInventorySlots (optional candidate).
+
+[[steps.fields]]
+id = "frontend.slots.observed"
+label = "DoInventorySlots observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "frontend.slots.user-count"
+label = "DoInventorySlots user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "frontend.slots.user-thread"
+label = "DoInventorySlots user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "frontend.slots.user-timing"
+label = "DoInventorySlots user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "frontend.slots.count"
+label = "DoInventorySlots count"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when a DoInventorySlots window is present."
+
+[[steps.fields]]
+id = "frontend.slots.window"
+label = "DoInventorySlots window id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "frontend.slots.window-start"
+label = "DoInventorySlots window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "frontend.slots.window-end"
+label = "DoInventorySlots window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "frontend.slots.thread-id"
+label = "DoInventorySlots thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "frontend.slots.on-game-thread"
+label = "DoInventorySlots on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "frontend-page"
+prompt = "Capture the non-inventory frontend page and, when visible, its transition direction."
+association = "frontend_set_page"
+required = false
+
+[[steps.cross_checks]]
+id = "frontend-set-page"
+ui_prompt = "Read the exact frontend page and the visible transition direction."
+probe_prompt = "Inspect SetPage one-second windows joined to the opening/closing transitions for count, thread_id, on_game_thread, and timing; do not infer direction from a probe argument alone."
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "frontend-activate"
+ui_prompt = "Use the same visible frontend transitions."
+probe_prompt = "Inspect cGcFrontendManager::Activate one-second windows joined to the transitions for count, thread_id, on_game_thread, and timing."
+selector = "frontend_activate"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "frontend-slots"
+ui_prompt = "Record whether the visible frontend transitions also showed inventory slots."
+probe_prompt = "Inspect any DoInventorySlots windows in the same interval; select not-observed when no window exists."
+selector = "inventory_slots"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+# ---------------------------------------------------------------------------
+# Window 7: one game Sort action in exosuit general
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-game-sort"
+order = 260
+phase = "procedure"
+title = "Game Sort: one native Sort action and visible order change"
+instruction = """
+Reopen exosuit general and record the current item order. Press F8, use the game's own Sort action once, wait five seconds, and record the new order. Press F8 again. Do not use any external sort tool and do not repeat the Sort action. Correlate cGcInventoryStore::Sort one-second windows with this single action and record count, thread_id, on_game_thread, and timing. The Sort hook uses the NMS.rs pattern, so a skipped hook or ineligible signature means no Sort observation, not a zero count. DoInventorySlots windows may be recorded as supporting evidence.
+"""
+next_action = "Annotate the Sort markers/windows, compare the visible order change with the Sort count/thread/timing, and capture both order screenshots."
+expected = [
+  "Exactly one native game Sort action between F8 boundaries",
+  "Pre-sort and post-sort visible item order recorded",
+  "Sort one-second windows correlated with the action",
+  "No external sort tool or repeated Sort action",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_page_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_sort"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_slots"
+min_count = 0
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "sort.pre-order"
+label = "Visible item order before Sort"
+type = "text"
+required = true
+source = "user"
+help = "Exact general-inventory order immediately before the single Sort action."
+
+[[steps.fields]]
+id = "sort.post-order"
+label = "Visible item order after Sort"
+type = "text"
+required = true
+source = "user"
+help = "Exact general-inventory order after the Sort action and five-second wait."
+
+[[steps.fields]]
+id = "sort.order-changed"
+label = "Visible order changed"
+type = "boolean"
+required = true
+source = "user"
+help = "True only when the visible order actually changed; false requires a not-covered reason."
+
+[[steps.fields]]
+id = "sort.action-count"
+label = "Native Sort actions performed"
+type = "integer"
+required = true
+source = "user"
+min = 1
+unit = "actions"
+help = "Use the game Sort action exactly once; record any accidental repeat as an anomaly."
+
+[[steps.fields]]
+id = "sort.wait-seconds"
+label = "Post-Sort wait"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 5
+help = "Wait at least five seconds so aggregate windows fall inside the marker interval."
+
+[[steps.fields]]
+id = "sort.external-tool-used"
+label = "No external sort tool used"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; only the game's own Sort action is permitted."
+
+[[steps.fields]]
+id = "sort.f8-before"
+label = "Pre-Sort F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the single Sort action."
+
+[[steps.fields]]
+id = "sort.f8-after"
+label = "Post-Sort F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker after the five-second wait and post-sort order record."
+
+[[steps.fields]]
+id = "sort.action-time"
+label = "Sort action time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time of the single Sort action, if visible."
+
+[[steps.fields]]
+id = "sort.notes"
+label = "Sort window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, an accidental repeat, a skipped Sort hook, or an unexpected order."
+
+# Per-candidate user and log fields: cGcInventoryStore::Sort (required candidate).
+
+[[steps.fields]]
+id = "sort.candidate.observed"
+label = "cGcInventoryStore::Sort observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; a skipped NMS.rs-pattern hook is not a zero count."
+
+[[steps.fields]]
+id = "sort.candidate.user-count"
+label = "cGcInventoryStore::Sort user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "sort.candidate.user-thread"
+label = "cGcInventoryStore::Sort user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "sort.candidate.user-timing"
+label = "cGcInventoryStore::Sort user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC Sort timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "sort.candidate.count"
+label = "cGcInventoryStore::Sort count"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_sort"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected Sort one-second window; one visible action should be compared with this aggregate."
+
+[[steps.fields]]
+id = "sort.candidate.window"
+label = "cGcInventoryStore::Sort window id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_sort"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "sort.candidate.window-start"
+label = "cGcInventoryStore::Sort window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_sort"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "sort.candidate.window-end"
+label = "cGcInventoryStore::Sort window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_sort"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "sort.candidate.thread-id"
+label = "cGcInventoryStore::Sort thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_sort"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "sort.candidate.on-game-thread"
+label = "cGcInventoryStore::Sort on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "inventory_sort"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: DoInventorySlots (optional candidate).
+
+[[steps.fields]]
+id = "sort.slots.observed"
+label = "DoInventorySlots observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "sort.slots.user-count"
+label = "DoInventorySlots user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "sort.slots.user-thread"
+label = "DoInventorySlots user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "sort.slots.user-timing"
+label = "DoInventorySlots user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC action timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "sort.slots.count"
+label = "DoInventorySlots count"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when a DoInventorySlots window is present."
+
+[[steps.fields]]
+id = "sort.slots.window"
+label = "DoInventorySlots window id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "sort.slots.window-start"
+label = "DoInventorySlots window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "sort.slots.window-end"
+label = "DoInventorySlots window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "sort.slots.thread-id"
+label = "DoInventorySlots thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "sort.slots.on-game-thread"
+label = "DoInventorySlots on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "sort-before-order"
+prompt = "Capture exosuit general showing the exact item order immediately before the single game Sort action."
+association = "marker"
+required = true
+
+[[steps.screenshots]]
+id = "sort-after-order"
+prompt = "Capture exosuit general showing the new item order after the Sort action and five-second wait."
+association = "inventory_sort"
+required = true
+
+[[steps.cross_checks]]
+id = "sort-action"
+ui_prompt = "Read the pre-sort and post-sort visible item order and confirm exactly one native Sort action."
+probe_prompt = "Inspect cGcInventoryStore::Sort one-second windows joined to the action for count, thread_id, on_game_thread, and timing; retain a skipped-hook result rather than a zero count."
+selector = "inventory_sort"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "sort-slots"
+ui_prompt = "Record the visible inventory-page activity around the Sort action."
+probe_prompt = "Inspect any DoInventorySlots windows in the same interval; select not-observed when no window exists."
+selector = "inventory_slots"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+# ---------------------------------------------------------------------------
+# Window 8: open and close the inventory five times
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-repeated-open-close"
+order = 270
+phase = "procedure"
+title = "Repeated open/close: five cycles, two seconds open each"
+instruction = """
+Press F8, then open and close the inventory five times, leaving it open for two seconds each time. Finish with the inventory closed. Press F8 at the end. Correlate DoInventorySlots, SetPage, and Activate one-second windows with the five cycles and record count, thread_id, on_game_thread, and timing for each candidate. Do not perform an extra open after the fifth cycle and do not move an item. If a cycle is missed or the inventory is left open, record the deviation as an anomaly.
+"""
+next_action = "Annotate the repeated-cycle markers/windows, record all three candidates, and finish with the inventory closed."
+expected = [
+  "Five inventory open/close cycles, two seconds open each",
+  "Inventory closed at the end of the interval",
+  "DoInventorySlots, SetPage, and Activate windows correlated with the cycles",
+  "No extra open and no item moved",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_page_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_slots"
+min_count = 1
+
+[[steps.observations]]
+selector = "frontend_set_page"
+min_count = 1
+
+[[steps.observations]]
+selector = "frontend_activate"
+min_count = 1
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "repeated.cycles"
+label = "Open/close cycles"
+type = "integer"
+required = true
+source = "user"
+min = 5
+max = 5
+unit = "cycles"
+help = "Exactly five cycles; record any extra cycle as an anomaly."
+
+[[steps.fields]]
+id = "repeated.open-seconds"
+label = "Open duration per cycle"
+type = "integer"
+required = true
+source = "user"
+min = 2
+unit = "seconds"
+help = "Leave the inventory open for about two seconds each time."
+
+[[steps.fields]]
+id = "repeated.final-closed"
+label = "Inventory closed at the end"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true before the extended-idle window."
+
+[[steps.fields]]
+id = "repeated.f8-start"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the first open."
+
+[[steps.fields]]
+id = "repeated.f8-end"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately after the fifth close."
+
+[[steps.fields]]
+id = "repeated.action-start"
+label = "Repeated cycles start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the first open began, if visible."
+
+[[steps.fields]]
+id = "repeated.action-end"
+label = "Repeated cycles end time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the fifth close completed."
+
+[[steps.fields]]
+id = "repeated.notes"
+label = "Repeated open/close window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record cycle timings, window ids, a missed/extra cycle, skipped hooks, or anomalies."
+
+# Per-candidate user and log fields: DoInventorySlots (required candidate).
+
+[[steps.fields]]
+id = "repeated.slots.observed"
+label = "DoInventorySlots observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "repeated.slots.user-count"
+label = "DoInventorySlots user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "repeated.slots.user-thread"
+label = "DoInventorySlots user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "repeated.slots.user-timing"
+label = "DoInventorySlots user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC cycle timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "repeated.slots.count"
+label = "DoInventorySlots count"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected repeated-cycle one-second window."
+
+[[steps.fields]]
+id = "repeated.slots.window"
+label = "DoInventorySlots window id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "repeated.slots.window-start"
+label = "DoInventorySlots window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "repeated.slots.window-end"
+label = "DoInventorySlots window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "repeated.slots.thread-id"
+label = "DoInventorySlots thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "repeated.slots.on-game-thread"
+label = "DoInventorySlots on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: SetPage (required candidate).
+
+[[steps.fields]]
+id = "repeated.set-page.observed"
+label = "SetPage observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "repeated.set-page.user-count"
+label = "SetPage user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "repeated.set-page.user-thread"
+label = "SetPage user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "repeated.set-page.user-timing"
+label = "SetPage user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC cycle timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "repeated.set-page.count"
+label = "SetPage count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected repeated-cycle one-second window."
+
+[[steps.fields]]
+id = "repeated.set-page.window"
+label = "SetPage window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "repeated.set-page.window-start"
+label = "SetPage window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "repeated.set-page.window-end"
+label = "SetPage window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "repeated.set-page.thread-id"
+label = "SetPage thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "repeated.set-page.on-game-thread"
+label = "SetPage on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: Activate (required candidate).
+
+[[steps.fields]]
+id = "repeated.activate.observed"
+label = "Activate observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "repeated.activate.user-count"
+label = "Activate user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "repeated.activate.user-thread"
+label = "Activate user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "repeated.activate.user-timing"
+label = "Activate user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC cycle timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "repeated.activate.count"
+label = "Activate count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected repeated-cycle one-second window."
+
+[[steps.fields]]
+id = "repeated.activate.window"
+label = "Activate window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "repeated.activate.window-start"
+label = "Activate window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "repeated.activate.window-end"
+label = "Activate window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "repeated.activate.thread-id"
+label = "Activate thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "repeated.activate.on-game-thread"
+label = "Activate on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "repeated-open-close"
+prompt = "Optionally capture one repeated open/close cycle; no call count is inferred from the image."
+association = "inventory_slots"
+required = false
+
+[[steps.cross_checks]]
+id = "repeated-slots"
+ui_prompt = "Use the five visible open/close cycles and final closed state as the UI observation."
+probe_prompt = "Inspect DoInventorySlots one-second windows joined to the cycles for count, thread_id, on_game_thread, and timing."
+selector = "inventory_slots"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "repeated-set-page"
+ui_prompt = "Use the same five visible open/close cycles."
+probe_prompt = "Inspect SetPage one-second windows joined to the cycles for count, thread_id, on_game_thread, and timing."
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "repeated-activate"
+ui_prompt = "Use the same five visible open/close cycles."
+probe_prompt = "Inspect Activate one-second windows joined to the cycles for count, thread_id, on_game_thread, and timing."
+selector = "frontend_activate"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+# ---------------------------------------------------------------------------
+# Window 9: inventory idle 60 seconds, then world idle 60 seconds
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-extended-idle"
+order = 280
+phase = "procedure"
+title = "Extended idle: inventory 60 seconds, then world 60 seconds"
+instruction = """
+Press F8, open the inventory page and leave it idle for 60 seconds. Press F8, close it, and leave the character idle in the world for 60 seconds. Press F8 at the end. Correlate DoInventorySlots one-second windows with the inventory-idle portion and record count, thread_id, on_game_thread, and timing. The per-frame candidates may be recorded for the world-idle portion as optional supporting evidence. Do not scroll, switch tabs, or move during either idle interval.
+"""
+next_action = "Annotate both extended-idle intervals, record DoInventorySlots and optional per-frame candidates, and close the inventory."
+expected = [
+  "Inventory open and idle for 60 seconds, then closed",
+  "Character idle in the world for 60 seconds",
+  "DoInventorySlots windows correlated with the inventory-idle interval",
+  "No scrolling, tab switching, or movement during idle",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_page_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_slots"
+min_count = 1
+
+[[steps.observations]]
+selector = "app_update"
+min_count = 0
+
+[[steps.observations]]
+selector = "fsm_update"
+min_count = 0
+
+[[steps.observations]]
+selector = "clock_update"
+min_count = 0
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "extended.inventory-idle-seconds"
+label = "Inventory-idle duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 60
+help = "Leave the inventory open and idle for at least the scripted 60 seconds."
+
+[[steps.fields]]
+id = "extended.world-idle-seconds"
+label = "World-idle duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 60
+help = "Leave the character idle in the world for at least the scripted 60 seconds."
+
+[[steps.fields]]
+id = "extended.closed-before-world-idle"
+label = "Inventory closed before world idle"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; close the inventory before the world-idle portion."
+
+[[steps.fields]]
+id = "extended.f8-start"
+label = "Opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before opening the inventory."
+
+[[steps.fields]]
+id = "extended.f8-close"
+label = "Inventory-close F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before closing the inventory."
+
+[[steps.fields]]
+id = "extended.f8-end"
+label = "Closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker after the 60-second world-idle portion."
+
+[[steps.fields]]
+id = "extended.action-start"
+label = "Inventory-idle start time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the inventory-idle portion began, if visible."
+
+[[steps.fields]]
+id = "extended.action-end"
+label = "World-idle end time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the world-idle portion ended."
+
+[[steps.fields]]
+id = "extended.notes"
+label = "Extended-idle window/anomaly notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, any movement or UI change, skipped hooks, or anomalies."
+
+# Per-candidate user and log fields: DoInventorySlots (required candidate).
+
+[[steps.fields]]
+id = "extended.slots.observed"
+label = "DoInventorySlots observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "extended.slots.user-count"
+label = "DoInventorySlots user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "extended.slots.user-thread"
+label = "DoInventorySlots user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "extended.slots.user-timing"
+label = "DoInventorySlots user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC idle timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "extended.slots.count"
+label = "DoInventorySlots count"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected inventory-idle one-second window."
+
+[[steps.fields]]
+id = "extended.slots.window"
+label = "DoInventorySlots window id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "extended.slots.window-start"
+label = "DoInventorySlots window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "extended.slots.window-end"
+label = "DoInventorySlots window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "extended.slots.thread-id"
+label = "DoInventorySlots thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "extended.slots.on-game-thread"
+label = "DoInventorySlots on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cGcApplication::Update (optional).
+
+[[steps.fields]]
+id = "extended.app.observed"
+label = "cGcApplication::Update observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional world-idle supporting candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "extended.app.user-count"
+label = "cGcApplication::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "extended.app.user-thread"
+label = "cGcApplication::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "extended.app.user-timing"
+label = "cGcApplication::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC idle timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "extended.app.count"
+label = "cGcApplication::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when a per-frame window is present in the world-idle portion."
+
+[[steps.fields]]
+id = "extended.app.window"
+label = "cGcApplication::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "extended.app.window-start"
+label = "cGcApplication::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "extended.app.window-end"
+label = "cGcApplication::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "extended.app.thread-id"
+label = "cGcApplication::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "extended.app.on-game-thread"
+label = "cGcApplication::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "app_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cTkFSM::Update (optional).
+
+[[steps.fields]]
+id = "extended.fsm.observed"
+label = "cTkFSM::Update observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional world-idle supporting candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "extended.fsm.user-count"
+label = "cTkFSM::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "extended.fsm.user-thread"
+label = "cTkFSM::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "extended.fsm.user-timing"
+label = "cTkFSM::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC idle timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "extended.fsm.count"
+label = "cTkFSM::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when a per-frame window is present in the world-idle portion."
+
+[[steps.fields]]
+id = "extended.fsm.window"
+label = "cTkFSM::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "extended.fsm.window-start"
+label = "cTkFSM::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "extended.fsm.window-end"
+label = "cTkFSM::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "extended.fsm.thread-id"
+label = "cTkFSM::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "extended.fsm.on-game-thread"
+label = "cTkFSM::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "fsm_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: cTkClock::Update (optional).
+
+[[steps.fields]]
+id = "extended.clock.observed"
+label = "cTkClock::Update observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional world-idle supporting candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "extended.clock.user-count"
+label = "cTkClock::Update user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "extended.clock.user-thread"
+label = "cTkClock::Update user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "extended.clock.user-timing"
+label = "cTkClock::Update user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC idle timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "extended.clock.count"
+label = "cTkClock::Update count"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when a per-frame window is present in the world-idle portion."
+
+[[steps.fields]]
+id = "extended.clock.window"
+label = "cTkClock::Update window id"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "extended.clock.window-start"
+label = "cTkClock::Update window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "extended.clock.window-end"
+label = "cTkClock::Update window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "extended.clock.thread-id"
+label = "cTkClock::Update thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "extended.clock.on-game-thread"
+label = "cTkClock::Update on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "clock_update"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "extended-idle"
+prompt = "Optionally capture the inventory-idle and world-idle states; no call count is inferred from the image."
+association = "inventory_slots"
+required = false
+
+[[steps.cross_checks]]
+id = "extended-slots"
+ui_prompt = "Use the visible 60-second inventory-idle interval and subsequent world-idle interval."
+probe_prompt = "Inspect DoInventorySlots one-second windows joined to the inventory-idle interval for count, thread_id, on_game_thread, and timing."
+selector = "inventory_slots"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "extended-app-update"
+ui_prompt = "Use the visible world-idle portion after the inventory closed."
+probe_prompt = "Inspect optional cGcApplication::Update windows joined to the world-idle portion; select not-observed when absent."
+selector = "app_update"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "extended-fsm-update"
+ui_prompt = "Use the same visible world-idle portion."
+probe_prompt = "Inspect optional cTkFSM::Update windows joined to the world-idle portion; select not-observed when absent."
+selector = "fsm_update"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "extended-clock-update"
+ui_prompt = "Use the same visible world-idle portion."
+probe_prompt = "Inspect optional cTkClock::Update windows joined to the world-idle portion; select not-observed when absent."
+selector = "clock_update"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+# ---------------------------------------------------------------------------
+# Cleanup before the final save -> reload -> dump -> compare sequence
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-cleanup"
+order = 500
+phase = "procedure"
+title = "Finish cleanup and stage the saved post-sort state"
+instruction = """
+Finish every probe action and all cleanup before the final persistence sequence; never add cleanup after it. Return the character to the recorded safe base position, close the inventory, and leave the general inventory in the recorded post-sort order. Do not use an external sort tool, move an item, or change a frontend page after this point. Confirm that all required windows and not-covered reasons are recorded. The ordered Session_Log is the dump; do not perform another item move as a dump.
+"""
+next_action = "Confirm the safe position, closed inventory, post-sort order, and complete cleanup before saving."
+expected = [
+  "Character in the recorded safe base position",
+  "Inventory closed and post-sort order retained",
+  "All window evidence and not-covered reasons recorded",
+  "No cleanup or extra action planned after the final sequence",
+]
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "cleanup.safe-position"
+label = "Final safe position"
+type = "string"
+required = true
+source = "user"
+help = "The recorded safe base position used for the final save."
+
+[[steps.fields]]
+id = "cleanup.inventory-closed"
+label = "Inventory closed"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true before the final save."
+
+[[steps.fields]]
+id = "cleanup.post-sort-order"
+label = "Retained post-sort item order"
+type = "text"
+required = true
+source = "user"
+help = "The exact general-inventory order that must survive save/reload."
+
+[[steps.fields]]
+id = "cleanup.no-external-sort"
+label = "No external sort tool or later item move"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; any later Sort or item move would invalidate the comparison."
+
+[[steps.fields]]
+id = "cleanup.complete"
+label = "Cleanup complete before final sequence"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; the save/reload/dump/compare phases follow immediately."
+
+[[steps.fields]]
+id = "cleanup.notes"
+label = "Cleanup notes"
+type = "text"
+required = false
+source = "user"
+help = "Record any unresolved anomaly or not-covered window before the final sequence."
+
+# ---------------------------------------------------------------------------
+# Final persistence: save -> reload -> dump -> compare (ordered phases)
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "persistence-save"
+order = 900
+phase = "persistence-save"
+title = "Final save: save the same Test_Save slot"
+instruction = """
+With cleanup complete, save in the recorded Test_Save slot using the game's normal save action. Do not save in any other slot. Record the save time and whether the automatic or manual files were updated. Keep the inventory closed and the character in the safe position. Do not perform cleanup, another Sort, or any extra UI action after the save.
+"""
+next_action = "Record the same-slot save, save time, and updated file set, then reload that same slot."
+expected = [
+  "The same recorded Test_Save slot is saved",
+  "Save time and updated automatic/manual files recorded",
+  "Post-sort item order preserved with no later action",
+]
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.fields]]
+id = "persistence.cleanup-complete"
+label = "Cleanup complete before save"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; cleanup belongs before this four-phase sequence only."
+
+[[steps.fields]]
+id = "persistence.same-slot"
+label = "Same Test_Save slot saved"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; never save in another slot."
+
+[[steps.fields]]
+id = "persistence.final-position"
+label = "Final character position"
+type = "string"
+required = true
+source = "user"
+help = "The safe base position at the final save."
+
+[[steps.fields]]
+id = "persistence.post-sort-order"
+label = "Post-sort order at save"
+type = "text"
+required = true
+source = "user"
+help = "The exact visible order expected to persist through reload."
+
+[[steps.fields]]
+id = "persistence.save-time"
+label = "Save time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time of the normal in-game save, if visible."
+
+[[steps.fields]]
+id = "persistence.files-updated"
+label = "Save files updated"
+type = "enum"
+required = true
+source = "user"
+allowed = ["automatic", "manual", "both", "unknown"]
+help = "Which automatic/manual save pair the game updated for this slot."
+
+[[steps]]
+id = "persistence-reload"
+order = 910
+phase = "persistence-reload"
+title = "Reload the same Test_Save slot and stabilize"
+instruction = """
+Leave the loaded state and load that same recorded Test_Save slot again. Confirm it is the test slot, not a different slot or an older restore point, and confirm its marker. Leave the world stable for 30 seconds. Do not perform cleanup, another Sort, or item moves after the save. If the marker or state is wrong, stop without saving and follow the restore/confirmation procedure in test-save.md.
+"""
+next_action = "Confirm the same slot and marker, then leave the reloaded world stable for 30 seconds."
+expected = [
+  "The same Test_Save slot reloaded and its marker confirmed",
+  "World stable for 30 seconds",
+  "No cleanup, Sort, or item move after the save",
+]
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.fields]]
+id = "persistence.same-slot-reloaded"
+label = "Same Test_Save slot reloaded"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; a different slot or older restore point invalidates the comparison."
+
+[[steps.fields]]
+id = "persistence.marker-confirmed"
+label = "Test_Save marker confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true for the reloaded slot."
+
+[[steps.fields]]
+id = "persistence.reload-time"
+label = "Reload time"
+type = "timestamp"
+required = true
+source = "user"
+help = "UTC time when the same slot finished loading, if visible."
+
+[[steps.fields]]
+id = "persistence.loaded-state"
+label = "Post-reload loaded state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["expected-post-sort-state", "unexpected-state", "unresolved"]
+help = "Compare with the expected post-sort state recorded before saving."
+
+[[steps.fields]]
+id = "persistence.stable-seconds"
+label = "Post-reload stable duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 30
+help = "Leave the reloaded world stable for at least 30 seconds."
+
+[[steps.fields]]
+id = "persistence.no-cleanup"
+label = "No cleanup or item change after save"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; do not perform cleanup after the final save."
+
+[[steps.fields]]
+id = "persistence.reload-notes"
+label = "Reload notes"
+type = "text"
+required = false
+source = "user"
+help = "Record any wrong-slot/marker result or unexpected loaded state."
+[[steps]]
+id = "persistence-dump"
+order = 920
+phase = "persistence-dump"
+title = "Post-reload dump: open inventory once for 10 seconds"
+instruction = """
+With the reloaded world stable, press F8, open the inventory once for 10 seconds, and close it. Press F8 again. Record the post-reload item order and the one-second window references. Correlate DoInventorySlots, SetPage, and Activate windows with this post-reload open/close and record count, thread_id, on_game_thread, and timing for each candidate. The ordered Session_Log is the dump; do not perform another item move, Sort, or cleanup as a dump.
+"""
+next_action = "Annotate the post-reload markers/windows, record the item order and each candidate, then compare with the saved post-sort state."
+expected = [
+  "Inventory opened once for 10 seconds and closed after the reload",
+  "Post-reload item order and window references recorded",
+  "DoInventorySlots, SetPage, and Activate windows correlated with the post-reload action",
+  "No extra item move, Sort, or cleanup",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#6-entry_points"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "entry_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_page_window"
+min_count = 1
+
+[[steps.observations]]
+selector = "inventory_slots"
+min_count = 1
+
+[[steps.observations]]
+selector = "frontend_set_page"
+min_count = 0
+
+[[steps.observations]]
+selector = "frontend_activate"
+min_count = 0
+
+[[steps.observations]]
+selector = "entry_points_anomaly"
+min_count = 0
+
+[[steps.fields]]
+id = "persistence.open-seconds"
+label = "Post-reload inventory-open duration"
+type = "integer"
+required = true
+source = "user"
+unit = "seconds"
+min = 10
+help = "Open the inventory once for at least the scripted 10 seconds."
+
+[[steps.fields]]
+id = "persistence.closed-after-dump"
+label = "Inventory closed after the dump"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; leave the inventory closed for the comparison."
+
+[[steps.fields]]
+id = "persistence.f8-open"
+label = "Post-reload opening F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately before the single post-reload inventory open."
+
+[[steps.fields]]
+id = "persistence.f8-close"
+label = "Post-reload closing F8 marker"
+type = "integer"
+required = true
+source = "user"
+min = 1
+help = "Marker immediately after closing the inventory."
+
+[[steps.fields]]
+id = "persistence.post-reload-item-order"
+label = "Post-reload item order"
+type = "text"
+required = true
+source = "user"
+help = "The exact visible order after reload, before any comparison cleanup."
+
+[[steps.fields]]
+id = "persistence.window-refs"
+label = "Post-reload window references"
+type = "text"
+required = true
+source = "user"
+help = "Window ids and seq/timestamp references for the post-reload open/close."
+
+[[steps.fields]]
+id = "persistence.dump-notes"
+label = "Post-reload dump notes"
+type = "text"
+required = false
+source = "user"
+help = "Record window ids, an accidental extra action, skipped hooks, or anomalies."
+
+# Per-candidate user and log fields: DoInventorySlots (required candidate).
+
+[[steps.fields]]
+id = "persistence.slots.observed"
+label = "Post-reload DoInventorySlots observed state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Called requires a referenced one-second window; skipped-hook and not-observed remain gaps."
+
+[[steps.fields]]
+id = "persistence.slots.user-count"
+label = "Post-reload DoInventorySlots user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "persistence.slots.user-thread"
+label = "Post-reload DoInventorySlots user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "persistence.slots.user-timing"
+label = "Post-reload DoInventorySlots user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC post-reload timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "persistence.slots.count"
+label = "Post-reload DoInventorySlots count"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count for the selected post-reload one-second window."
+
+[[steps.fields]]
+id = "persistence.slots.window"
+label = "Post-reload DoInventorySlots window id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "persistence.slots.window-start"
+label = "Post-reload DoInventorySlots window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "persistence.slots.window-end"
+label = "Post-reload DoInventorySlots window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "persistence.slots.thread-id"
+label = "Post-reload DoInventorySlots thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "persistence.slots.on-game-thread"
+label = "Post-reload DoInventorySlots on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "inventory_slots"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: SetPage (optional candidate).
+
+[[steps.fields]]
+id = "persistence.set-page.observed"
+label = "Post-reload SetPage observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "persistence.set-page.user-count"
+label = "Post-reload SetPage user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "persistence.set-page.user-thread"
+label = "Post-reload SetPage user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "persistence.set-page.user-timing"
+label = "Post-reload SetPage user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC post-reload timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "persistence.set-page.count"
+label = "Post-reload SetPage count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when a SetPage window is present."
+
+[[steps.fields]]
+id = "persistence.set-page.window"
+label = "Post-reload SetPage window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "persistence.set-page.window-start"
+label = "Post-reload SetPage window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "persistence.set-page.window-end"
+label = "Post-reload SetPage window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "persistence.set-page.thread-id"
+label = "Post-reload SetPage thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "persistence.set-page.on-game-thread"
+label = "Post-reload SetPage on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_set_page"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+# Per-candidate user and log fields: Activate (optional candidate).
+
+[[steps.fields]]
+id = "persistence.activate.observed"
+label = "Post-reload Activate observed state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["called", "not-observed", "skipped-hook", "unresolved"]
+help = "Optional candidate; record not-observed rather than inventing a window."
+
+[[steps.fields]]
+id = "persistence.activate.user-count"
+label = "Post-reload Activate user-transcribed count"
+type = "integer"
+required = false
+source = "user"
+min = 0
+help = "Optional user transcription of the selected window count."
+
+[[steps.fields]]
+id = "persistence.activate.user-thread"
+label = "Post-reload Activate user-transcribed thread"
+type = "string"
+required = false
+source = "user"
+help = "Optional user transcription of thread_id and the on_game_thread relation."
+
+[[steps.fields]]
+id = "persistence.activate.user-timing"
+label = "Post-reload Activate user-observed timing"
+type = "string"
+required = false
+source = "user"
+help = "Optional user-observed UTC post-reload timing and its relation to the one-second window."
+
+[[steps.fields]]
+id = "persistence.activate.count"
+label = "Post-reload Activate count"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/count"
+min = 0
+unit = "calls"
+help = "Aggregate count when an Activate window is present."
+
+[[steps.fields]]
+id = "persistence.activate.window"
+label = "Post-reload Activate window id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window"
+min = 0
+help = "Monotonic one-second bucket id."
+
+[[steps.fields]]
+id = "persistence.activate.window-start"
+label = "Post-reload Activate window start"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_start"
+help = "Start of the aggregate one-second window."
+
+[[steps.fields]]
+id = "persistence.activate.window-end"
+label = "Post-reload Activate window end"
+type = "timestamp"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/window_end"
+help = "End of the aggregate one-second window."
+
+[[steps.fields]]
+id = "persistence.activate.thread-id"
+label = "Post-reload Activate thread id"
+type = "integer"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/thread_id"
+min = 0
+help = "Native thread id from the aggregate record."
+
+[[steps.fields]]
+id = "persistence.activate.on-game-thread"
+label = "Post-reload Activate on game thread"
+type = "boolean"
+required = false
+source = "log"
+selector = "frontend_activate"
+value_pointer = "/data/on_game_thread"
+help = "True only when the record's thread matches the adapter game thread id."
+
+[[steps.screenshots]]
+id = "persistence-post-reload"
+prompt = "Capture the post-reload inventory and visible item order after the single 10-second open."
+association = "inventory_slots"
+required = false
+
+[[steps.cross_checks]]
+id = "persistence-post-reload-slots"
+ui_prompt = "Use the single post-reload inventory open and the visible item order."
+probe_prompt = "Inspect post-reload DoInventorySlots windows for count, thread_id, on_game_thread, and timing; item order itself is not in the log."
+selector = "inventory_slots"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "persistence-post-reload-set-page"
+ui_prompt = "Use the same post-reload open/close action."
+probe_prompt = "Inspect any SetPage windows; select not-observed when no window exists."
+selector = "frontend_set_page"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "persistence-post-reload-activate"
+ui_prompt = "Use the same post-reload open/close action."
+probe_prompt = "Inspect any Activate windows; select not-observed when no window exists."
+selector = "frontend_activate"
+value_pointer = "/data/count"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+[[steps]]
+id = "persistence-compare"
+order = 930
+phase = "persistence-compare"
+title = "Compare post-reload order and candidate windows with pre-save state"
+instruction = """
+Compare the post-reload visible item order with the saved post-sort order, not merely with the immediately preceding state. Compare the post-reload candidate activity windows with the same UI actions performed before the save: per-frame world activity, DoInventorySlots open/close, and any SetPage/Activate transitions. Keep the earlier Sort comparison distinct: no post-reload Sort action is performed. Record discrepancies with both values and references. Finish with an overall pass, fail, or unresolved result. No cleanup or additional in-game action belongs after this phase.
+"""
+next_action = "Record every comparison and the overall result, retain discrepancies, then exit NMS and run probe-check."
+expected = [
+  "Post-reload item order compared with the saved post-sort order",
+  "Post-reload candidate windows compared with the same pre-save UI actions",
+  "Discrepancies retained with both values and references",
+  "Overall result recorded with no later cleanup or in-game action",
+]
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.fields]]
+id = "persistence.order-comparison"
+label = "Post-reload item-order comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the post-reload visible order with the saved post-sort order."
+
+[[steps.fields]]
+id = "persistence.per-frame-comparison"
+label = "Post-reload per-frame window comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare post-reload per-frame candidate activity with the same stable-world UI state before the save."
+
+[[steps.fields]]
+id = "persistence.inventory-comparison"
+label = "Post-reload inventory-window comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare post-reload DoInventorySlots windows with the pre-save open/close actions."
+
+[[steps.fields]]
+id = "persistence.frontend-comparison"
+label = "Post-reload frontend-window comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare post-reload SetPage/Activate windows with the same visible open/close transitions."
+
+[[steps.fields]]
+id = "persistence.sort-comparison"
+label = "Saved Sort comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the saved pre-reload Sort window and visible order change; no post-reload Sort is performed."
+
+[[steps.fields]]
+id = "persistence.repeated-comparison"
+label = "Repeated open/close comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the five-cycle windows with the single post-reload open/close without treating them as identical actions."
+
+[[steps.fields]]
+id = "persistence.extended-comparison"
+label = "Extended-idle comparison"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the inventory-idle and world-idle windows with their pre-save intervals."
+
+[[steps.fields]]
+id = "persistence.discrepancies"
+label = "Comparison discrepancies"
+type = "text"
+required = false
+source = "user"
+help = "Keep both values and references for every mismatch or unresolved comparison."
+
+[[steps.fields]]
+id = "persistence.no-cleanup-after"
+label = "No cleanup or action after the final sequence"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; the comparison is the last in-game phase."
+
+[[steps.fields]]
+id = "persistence.overall-result"
+label = "Overall persistence result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "unresolved"]
+help = "Pass requires matching order and candidate activity or an explained not-observed path."
+
+[[steps.cross_checks]]
+id = "persistence-compare-order"
+ui_prompt = "Compare the post-reload visible item order with the saved post-sort order and the post-reload open/close action."
+probe_prompt = "Inspect the post-reload DoInventorySlots windows for count, thread_id, on_game_thread, and timing; the item order itself is user-observed and is not in the log."
+selector = "inventory_slots"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "probe-check"
+order = 940
+phase = "procedure"
+title = "Exit NMS and run the Probe_Output_Checker"
+instruction = """
+After the final save/reload/dump/compare sequence, exit NMS through its normal quit action and wait for the pyMHF process to exit. Do not delete or edit the log. Run ./dev probe-check 'probes/output/<session-id>/session.jsonl' using the real session directory; the input is session.jsonl, not session.json. Continue only with exit status 0, then review counts by probe and kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the closing record. A skipped hook is not an observation. Attach the checker output and completed checklist to the session record. The Companion only shows/copies this command and records the user-marked result; it does not run the checker or claim a pass.
+"""
+next_action = "Record the checker exit status and counts, attach its output, or keep the evidence incomplete."
+expected = [
+  "NMS exited normally and the session writer closed the log",
+  "probe-check exits 0 on the actual session.jsonl",
+  "Counts and integrity findings reviewed",
+  "Checker output and checklist attached",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "probe-check.exit-code"
+label = "probe-check exit code"
+type = "integer"
+required = true
+source = "user"
+min = 0
+max = 255
+help = "The actual command exit status; 0 is required to continue."
+
+[[steps.fields]]
+id = "probe-check.result"
+label = "User-marked probe-check result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run", "not-applicable"]
+help = "This is a user-recorded result; the Companion does not run or certify the checker."
+
+[[steps.fields]]
+id = "probe-check.errors"
+label = "Error records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "records"
+help = "Error count from the checker summary."
+
+[[steps.fields]]
+id = "probe-check.anomalies"
+label = "Anomaly records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "records"
+help = "Anomaly count; review aggregation exceptions and other anomalies before citing windows."
+
+[[steps.fields]]
+id = "probe-check.layout-unverified"
+label = "layout_unverified records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "records"
+help = "Records read through unverified layouts during a Build_Mismatch."
+
+[[steps.fields]]
+id = "probe-check.skipped-hooks"
+label = "Skipped hooks"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "hooks"
+help = "Skipped hooks are not observations; record their reasons and the affected candidate."
+
+[[steps.fields]]
+id = "probe-check.dropped-records"
+label = "Dropped records"
+type = "integer"
+required = true
+source = "user"
+min = 0
+unit = "records"
+help = "Dropped-record count from the checker summary."
+
+[[steps.fields]]
+id = "probe-check.closing-record"
+label = "Closing record"
+type = "enum"
+required = true
+source = "user"
+allowed = ["present", "missing", "unknown"]
+help = "A missing close means the log is incomplete even when observations parsed."
+
+[[steps.fields]]
+id = "probe-check.output-reference"
+label = "Checker output reference"
+type = "string"
+required = true
+source = "user"
+help = "Where the checker output and completed checklist are attached to the session record."
+
+[[steps.fields]]
+id = "probe-check.counts-notes"
+label = "Counts and integrity notes"
+type = "text"
+required = false
+source = "user"
+help = "Record counts by kind, malformed/out-of-order records, aggregation exceptions, skipped candidates, and any not-covered windows."

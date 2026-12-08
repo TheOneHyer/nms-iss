@@ -53,6 +53,111 @@ checklist.
    its expected result separate:
 6. [ ] Confirm that no non-test slot was loaded or intentionally changed.
 
+## Optional Companion evidence
+
+Complete this section only when the run uses the external Probe Session
+Companion. For a handwritten run, write `not used` here and leave the fields
+blank. The Companion is optional: the Run record, Pre-flight, Procedure, and
+final persistence check remain required and authoritative. The Companion only
+reads `session.json`, `session.jsonl`, and the checklist definition; it writes
+only its Run_Record and screenshot evidence under
+`probes/output/<session-id>/companion/<run-id>/`.
+
+### Companion run identity
+
+- Companion run id:
+- Run_Record path (`probes/output/<session-id>/companion/<run-id>/run-record.json`):
+- Session id and Session_Directory-relative Session_Log path (`session.jsonl`):
+- Checklist name:
+- Checklist version and schema:
+- Checklist SHA-256 (lowercase hex over the exact definition file bytes):
+- Companion version:
+- Session_Integrity_State (status, last update, last sequence, and any affected
+  byte/line ranges):
+- Closing record end time and observation count, or `none observed`:
+- Integrity counters and gaps (malformed, out-of-order, errors, anomalies,
+  layout-unverified, skipped hooks, dropped records):
+
+### Marker and Probe_Snapshot references
+
+Record the Observation_Reference for each annotation used. Do not infer or
+invent a marker/snapshot number that the Session_Log does not contain.
+
+| Step id | Evidence id | Kind (marker / Probe_Snapshot / call / sequence / window) | Observation_Reference (selector, seq/line, timestamp, stable id/context) | layout_unverified | Label / note |
+|---------|-------------|-----------------------------------------------------------|---------------------------------------------------------------------------|-------------------|--------------|
+|         |             |                                                           |                                                                           |                   |              |
+
+### Screenshot references
+
+Paths are relative to the Session_Directory. The Companion never modifies the
+original image.
+
+| Step id | Screenshot relative path | Associated Observation_Reference | Caption |
+|---------|--------------------------|----------------------------------|---------|
+|         |                          |                                  |         |
+
+### Cross_Checks
+
+Repeat one block per Cross_Check. The UI value is user-entered; the probe value
+is Session_Log-derived. Never copy a probe value into the UI value field or
+select an outcome from automatic equality.
+
+- Cross_Check prompt id / step id:
+- UI label, state, and user-entered value:
+- Probe value and Observation_Reference (selector, seq/line, timestamp, stable
+  id/context, layout-unverified state):
+- User-selected outcome (`match` / `mismatch` / `unresolved` / `not-observed`):
+- Discrepancy note containing both values when they differ, are missing, or are
+  layout-unverified:
+- Recorded time:
+
+A missing or layout-unverified observation remains a discrepancy or evidence
+gap; it is not Confirmed evidence.
+
+### Anomalies and gaps
+
+Repeat per anomaly: step id, timestamp, optional Observation_Reference,
+description, and effect on evidence coverage. Include the not-covered reason
+when a required starting state or action could not be performed.
+
+- Anomaly / gap:
+- Run-level gap summary (incomplete session, missing close, skipped hooks,
+  layout-unverified records, marker/snapshot mismatches, screenshot failures):
+
+### Completion_Status
+
+Status is user-selected and separate from calculated evidence readiness. Offer
+`completed` only when no required gap remains; otherwise offer
+`completed-with-gaps` with the reason. Editing a completed run reopens it and
+retains the prior status in history.
+
+- Per-step Completion_Status and remaining evidence gaps:
+- Run Completion_Status (`in-progress` / `reopened` / `completed` /
+  `completed-with-gaps`):
+- Completed-with-gaps reason and remaining gaps:
+- The save, reload, dump, and compare outcomes are recorded in the final
+  persistence check below, in that order; record any deviation as an anomaly.
+
+### User-marked `probe-check` status
+
+After NMS and pyMHF exit, the user runs the separate Probe_Output_Checker on the
+actual log:
+
+```bash
+./dev probe-check "probes/output/<session-id>/session.jsonl"
+```
+
+The Companion never runs `probe-check` and never generates a checker result.
+Mark only the user's result:
+
+- User-marked status (`not-run` / `passed` / `failed` / `not-applicable`):
+- Command run and exit status:
+- Checker output and review (counts by probe and record kind, errors, anomalies,
+  layout-unverified records, skipped hooks, dropped records, closing record):
+
+For Probe evidence, `not-run` or `failed` leaves a gap; follow the common finish
+in [probe-sessions.md](probe-sessions.md) before citing a Fact_Entry.
+
 ## Final persistence check
 
 These are the final four steps of every run. Do not add cleanup steps after

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f43eeac64527388ea8049665f8b06b689386d0d99baa598ca2a34f0a47dfd36b # shrinks to scenario = Scenario { view: ViewSpec { flags: ViewFlags { has_session: false, session_count: 0, needs_probe_choice: false, has_run: false, step_count: 0, has_saved_screenshots: false, has_anomalies: false, has_revisions: false, has_review: false, has_recovery: false, has_pending_observations: false }, actions: [], fields: [], cross_checks: [], screenshot_prompts: [], dialog: None, extra_controls: [] }, focus_ids: [], scale: 1.0, viewport: [1280.0, 720.0], statuses: [Completion(NotStarted)], tail_statuses: [Waiting], reading: ReadingState { scroll_y: 0.0, edit_text: "", edit_cursor: 0, selection: None }, placement: PlacementCase { mode: NoUsableMonitor, monitors: [MonitorWorkArea { device_name: "monitor-0", work_area: [0, 0, 0, 0], primary: true }], saved: Some(UiPlacement { monitor: "monitor-0", work_area: [0, 0, 320, 240], rect: [80, 60, 160, 120] }) }, new_records: 0 }

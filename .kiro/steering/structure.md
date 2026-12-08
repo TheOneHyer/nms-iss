@@ -22,7 +22,9 @@ crates/
   iss-game/                                             # game-facing code, Windows-gated; hooks land here later
   iss-dll/                                              # cdylib + rlib, output iss_dll.dll (never winhttp.dll)
   iss-tools/                                            # iss-tools binary: doctor, scan-artifacts
+  iss-companion/                                        # developer-only external Probe Session Companion
 probes/                                                 # Python probe env + probe code (read-only by default)
+  output/<session-id>/companion/<run-id>/               # Companion Run_Records + screenshots; git-ignored
 tools/                                                  # PowerShell 7 scripts + Pester tests
   guard/                                                # path-guard hook script + shared test vectors
   tests/                                                # Pester 5 suites (temp folders only)
@@ -30,6 +32,7 @@ tools/                                                  # PowerShell 7 scripts +
 docs/
   design/                                               # numbered ADRs (ADR-NNNN-*.md)
   testing/                                              # in-game checklist template + test-save procedure
+    checklists/                                         # versioned Checklist_Definition TOML data
   re-notes/                                             # RE facts: tagged Confirmed/Inferred/Unknown
 reference/                                              # read-only clones; only manifest.toml + README.md committed
 .iss/                                                   # local.toml + doctor.json; git-ignored
@@ -38,6 +41,7 @@ reference/                                              # read-only clones; only
 ## Placement rules
 
 - Pure, testable logic (parsing, comparison, naming, classification) goes in `crates/iss-logic`; keep it free of Windows and game dependencies. Thin I/O wrappers and the `iss-tools` CLI go in `crates/iss-tools`. See `#[[file:crates/README.md]]`.
+- The external Probe Session Companion is developer-only and lives in `crates/iss-companion`; keep its pure logic in `iss-logic`. Checklist_Definitions are versioned TOML data in `docs/testing/checklists/`. See `#[[file:crates/README.md]]` and `#[[file:docs/testing/checklists/README.md]]`.
 - Anything that touches the game process or its memory belongs in `crates/iss-game` or `crates/iss-dll`, and only behind `#[cfg(windows)]`.
 - Windows automation (install, backup/restore, doctor wrapper, reference sync, probe-env setup) is PowerShell 7 in `tools/`; tests are Pester 5 in `tools/tests/` and use temp folders only. See `#[[file:tools/README.md]]`.
 - Python exploration lives in `probes/` as read-only probes that write only to `probes/output/`. See `#[[file:probes/README.md]]`.

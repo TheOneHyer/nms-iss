@@ -1,0 +1,3923 @@
+# Schema-1 Checklist_Definition for the read-only inventory_layout Probe.
+#
+# Source procedure: docs/testing/probe-sessions.md#1-inventory_layout
+# Common procedure: docs/testing/probe-sessions.md#common-pre-flight,
+#   #marker-and-hotkey-protocol, and #common-finish-and-probe-check
+# Test-save safety: docs/testing/test-save.md
+#
+# Candidate array/index mappings (exosuit general 0, technology 1, cargo 2,
+# multi-tool 3, freighter 7, freighter technology 8, storage containers
+# 12..21) are reference-derived starting points, not Confirmed facts. The
+# steps require the tester to record the observed array/array_index and the
+# open game UI, then Cross_Check them. Do not treat a selector match as proof
+# that the mapping is correct.
+
+schema = 1
+name = "inventory_layout"
+version = 1
+title = "Inventory layout"
+probes = ["inventory_layout"]
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+
+# ---------------------------------------------------------------------------
+# Selectors: constrained record/JSON-Pointer adapters only; no code.
+# ---------------------------------------------------------------------------
+
+[selectors.marker]
+label = "F8 marker"
+kind = "marker"
+id_pointer = "/data/number"
+
+[selectors.player_state]
+label = "F6 player-state observation"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/available",
+    "/data/readable",
+    "/data/consistent",
+]
+
+[[selectors.player_state.matches]]
+pointer = "/data/record"
+equals = "player-state"
+
+[selectors.snapshot_complete]
+label = "F6 snapshot completion"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/player_state_consistent",
+    "/data/store_count",
+    "/data/readable_store_count",
+]
+
+[selectors.snapshot_complete.annotation]
+action = "probe-snapshot"
+primary = true
+
+[[selectors.snapshot_complete.matches]]
+pointer = "/data/record"
+equals = "snapshot-complete"
+
+[selectors.exosuit_general_store]
+label = "F6 exosuit general candidate mInventories[0]"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.exosuit_general_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.exosuit_general_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.exosuit_general_store.matches]]
+pointer = "/data/array_index"
+equals = 0
+
+[selectors.exosuit_technology_store]
+label = "F6 exosuit technology candidate mInventories[1]"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.exosuit_technology_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.exosuit_technology_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.exosuit_technology_store.matches]]
+pointer = "/data/array_index"
+equals = 1
+
+[selectors.exosuit_cargo_store]
+label = "F6 exosuit cargo candidate mInventories[2]"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.exosuit_cargo_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.exosuit_cargo_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.exosuit_cargo_store.matches]]
+pointer = "/data/array_index"
+equals = 2
+
+[selectors.multi_tool_store]
+label = "F6 multi-tool candidate mInventories[3]"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.multi_tool_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.multi_tool_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.multi_tool_store.matches]]
+pointer = "/data/array_index"
+equals = 3
+
+[selectors.ship_inventory_store]
+label = "F6 active-ship inventory candidates (mShipInventories by index)"
+kind = "observation"
+probe = "inventory_layout"
+group = "field"
+group_pointer = "/data/array_index"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.ship_inventory_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.ship_inventory_store.matches]]
+pointer = "/data/array"
+equals = "mShipInventories"
+
+[selectors.ship_cargo_store]
+label = "F6 active-ship cargo candidates (mShipInventoriesCargo by index)"
+kind = "observation"
+probe = "inventory_layout"
+group = "field"
+group_pointer = "/data/array_index"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.ship_cargo_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.ship_cargo_store.matches]]
+pointer = "/data/array"
+equals = "mShipInventoriesCargo"
+
+[selectors.ship_technology_store]
+label = "F6 active-ship technology candidates (mShipInventoriesTechOnly by index)"
+kind = "observation"
+probe = "inventory_layout"
+group = "field"
+group_pointer = "/data/array_index"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.ship_technology_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.ship_technology_store.matches]]
+pointer = "/data/array"
+equals = "mShipInventoriesTechOnly"
+
+[selectors.vehicle_inventory_store]
+label = "F6 vehicle/exocraft inventory candidates (mVehicleInventories by index)"
+kind = "observation"
+probe = "inventory_layout"
+group = "field"
+group_pointer = "/data/array_index"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.vehicle_inventory_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.vehicle_inventory_store.matches]]
+pointer = "/data/array"
+equals = "mVehicleInventories"
+
+[selectors.vehicle_technology_store]
+label = "F6 vehicle/exocraft technology candidates (mVehicleTechInventories by index)"
+kind = "observation"
+probe = "inventory_layout"
+group = "field"
+group_pointer = "/data/array_index"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.vehicle_technology_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.vehicle_technology_store.matches]]
+pointer = "/data/array"
+equals = "mVehicleTechInventories"
+
+[selectors.freighter_store]
+label = "F6 freighter candidate mInventories[7]"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.freighter_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.freighter_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.freighter_store.matches]]
+pointer = "/data/array_index"
+equals = 7
+
+[selectors.freighter_technology_store]
+label = "F6 freighter technology candidate mInventories[8]"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.freighter_technology_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.freighter_technology_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.freighter_technology_store.matches]]
+pointer = "/data/array_index"
+equals = 8
+
+[selectors.storage_container_store]
+label = "F6 storage-container candidate mInventories[12]"
+kind = "observation"
+probe = "inventory_layout"
+group = "none"
+id_pointer = "/data/snapshot"
+context_pointers = [
+    "/data/snapshot",
+    "/data/array",
+    "/data/array_index",
+    "/data/width",
+    "/data/height",
+    "/data/capacity",
+    "/data/valid_slots/valid_count",
+]
+
+[[selectors.storage_container_store.matches]]
+pointer = "/data/record"
+equals = "store"
+
+[[selectors.storage_container_store.matches]]
+pointer = "/data/array"
+equals = "mInventories"
+
+[[selectors.storage_container_store.matches]]
+pointer = "/data/array_index"
+equals = 12
+
+# ---------------------------------------------------------------------------
+# Common pre-flight and Test_Save safety
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "preflight-test-save"
+order = 10
+phase = "preflight"
+title = "Identify the Test_Save and verified backups"
+instruction = "Follow docs/testing/test-save.md. Use only the dedicated, backed-up Test_Save slot. Record its account folder, slot marker, automatic/manual file pairs, known-good backup, and the fresh pre-session backup. The game must be closed for the backup. Do not read or copy saves through the Companion and never restore over a save the user cares about."
+next_action = "Record the slot mapping and both backup directories, or stop before launching the game."
+expected = [
+    "A dedicated Test_Save marker and slot/file mapping",
+    "A verified known-good backup",
+    "A fresh pre-session backup with every SHA-256 hash matched",
+]
+source = "docs/testing/test-save.md#2-back-up-before-every-test-session"
+
+[[steps.fields]]
+id = "test-save.account"
+label = "Test_Save account folder"
+type = "string"
+required = true
+source = "user"
+help = "The st_* folder recorded by the user; do not read it through the Companion."
+
+[[steps.fields]]
+id = "test-save.slot-marker"
+label = "Test_Save slot marker"
+type = "string"
+required = true
+source = "user"
+help = "The stable in-game marker, such as the dedicated test player name."
+
+[[steps.fields]]
+id = "test-save.automatic-files"
+label = "Automatic restore-point files"
+type = "string"
+required = true
+source = "user"
+help = "The save<N>.hg + mf_save<N>.hg pair from test-save.md; save1.hg does not exist."
+
+[[steps.fields]]
+id = "test-save.manual-files"
+label = "Manual-save files"
+type = "string"
+required = true
+source = "user"
+help = "The matching save<M>.hg + mf_save<M>.hg pair for the same slot."
+
+[[steps.fields]]
+id = "test-save.known-good-backup"
+label = "Known-good backup directory"
+type = "string"
+required = true
+source = "user"
+help = "The verified backup of the established Test_Save recorded in the run notes."
+
+[[steps.fields]]
+id = "test-save.pre-session-backup"
+label = "Pre-session backup directory"
+type = "string"
+required = true
+source = "user"
+help = "The new verified backup made immediately before this session."
+
+[[steps.fields]]
+id = "test-save.backup-verification"
+label = "Backup verification"
+type = "enum"
+required = true
+source = "user"
+allowed = ["all-sha256-matched", "failed", "not-recorded"]
+help = "Do not start the session unless the backup exits 0 with matching hashes."
+
+[[steps.fields]]
+id = "test-save.cloud-state"
+label = "Steam Cloud state"
+type = "enum"
+required = false
+source = "user"
+allowed = ["off", "on", "not-applicable", "unknown"]
+help = "Relevant before any restore; follow the conflict-prevention sequence in test-save.md."
+
+[[steps.fields]]
+id = "test-save.cloud-conflict-choice"
+label = "Steam Cloud conflict choice"
+type = "string"
+required = false
+source = "user"
+help = "Record only a choice actually presented, with the local/cloud state it selected."
+
+[[steps]]
+id = "preflight-automated-checks"
+order = 20
+phase = "preflight"
+title = "Run automated checks and the dry run"
+instruction = "With NMS closed, run ./dev check and ./dev test-probes from the repository root; both must pass. Confirm ./dev doctor has no required failure relevant to this run and no unresolved Binaries\\winhttp.dll conflict. Then run ./dev probe-run -Probes inventory_layout -DryRun (adding -AllowBuildMismatch only under the opt-in rule) and require DONE rc=0. The dry run writes no session directory and starts no game."
+next_action = "Record each check result and the dry-run outcome, or resolve the failure before continuing."
+expected = [
+    "cargo fmt, clippy, tests, artifact scan, and re-lint pass",
+    "Probe tests pass",
+    "No relevant doctor failure or winhttp.dll conflict",
+    "Dry run ends DONE rc=0",
+]
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+
+[[steps.fields]]
+id = "checks.dev-check"
+label = "./dev check"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run"]
+help = "The single fast-check entry point must pass before the session."
+
+[[steps.fields]]
+id = "checks.test-probes"
+label = "./dev test-probes"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run"]
+help = "The Probe_Test_Suite must pass before the session."
+
+[[steps.fields]]
+id = "checks.doctor"
+label = "Doctor result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["no-relevant-failure", "relevant-failure", "not-run"]
+help = "Include the NMS.rs loader/ASI/winhttp conflict gate; do not bypass it."
+
+[[steps.fields]]
+id = "checks.dry-run"
+label = "inventory_layout dry run"
+type = "enum"
+required = true
+source = "user"
+allowed = ["done-rc-0", "failed", "not-run"]
+help = "Use the same Build_Mismatch opt-in for the dry run and real session."
+
+[[steps.fields]]
+id = "checks.build-mismatch-opt-in"
+label = "Build_Mismatch handling"
+type = "enum"
+required = true
+source = "user"
+allowed = ["not-applicable", "allow-build-mismatch-recorded", "stopped"]
+help = "The opt-in does not bypass per-hook signature checks; layout_unverified records stay limited evidence."
+
+[[steps]]
+id = "preflight-starting-state"
+order = 30
+phase = "preflight"
+title = "Prepare and record the inventory_layout starting state"
+instruction = "Through normal play in the Test_Save only, prepare an accessible base storage container, a multi-tool, a ship, a vehicle/exocraft, and a freighter. Exosuit general must contain a known substance stack and a known product stack with at least one empty valid slot; technology must contain a known installed technology; cargo must contain a different known stack. Record the visible names, grid coordinates, amounts, maxima, and locations. If any required state cannot be prepared, record that gap and why it cannot be performed now, and use the step's not-covered path later; never spawn, duplicate, or move items with a mod or memory edit."
+next_action = "Record the starting inventory and reachable locations, or record which required state is unavailable and why."
+expected = [
+    "Accessible base storage container and safe base position",
+    "Multi-tool, ship, vehicle/exocraft, and freighter available or an explicit gap",
+    "Known exosuit general/technology/cargo items and an empty valid slot",
+]
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.fields]]
+id = "start.base-location"
+label = "Base and safe position"
+type = "string"
+required = true
+source = "user"
+help = "A recognizable base location and the safe position used before saving."
+
+[[steps.fields]]
+id = "start.storage-container"
+label = "Prepared storage container and location"
+type = "string"
+required = true
+source = "user"
+help = "Its in-game name and location in the base."
+
+[[steps.fields]]
+id = "start.substance-name"
+label = "Known substance item"
+type = "string"
+required = true
+source = "user"
+help = "Exosuit general substance name as shown by the UI."
+
+[[steps.fields]]
+id = "start.substance-coordinate"
+label = "Substance grid coordinate"
+type = "string"
+required = true
+source = "user"
+help = "Visible (x,y) coordinate, using the same convention as the probe dump."
+
+[[steps.fields]]
+id = "start.substance-amount"
+label = "Substance amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current stack amount shown by the UI."
+
+[[steps.fields]]
+id = "start.substance-max"
+label = "Substance maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum stack amount shown by the UI."
+
+[[steps.fields]]
+id = "start.product-name"
+label = "Known product item"
+type = "string"
+required = true
+source = "user"
+help = "Exosuit general product name as shown by the UI."
+
+[[steps.fields]]
+id = "start.product-coordinate"
+label = "Product grid coordinate"
+type = "string"
+required = true
+source = "user"
+help = "Visible (x,y) coordinate."
+
+[[steps.fields]]
+id = "start.product-amount"
+label = "Product amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current stack amount shown by the UI."
+
+[[steps.fields]]
+id = "start.product-max"
+label = "Product maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum stack amount shown by the UI."
+
+[[steps.fields]]
+id = "start.empty-valid-coordinate"
+label = "Empty valid slot coordinate"
+type = "string"
+required = true
+source = "user"
+help = "One visible empty valid exosuit-general cell, with its (x,y) coordinate."
+
+[[steps.fields]]
+id = "start.technology-name"
+label = "Installed exosuit technology"
+type = "string"
+required = true
+source = "user"
+help = "Known technology shown in exosuit technology."
+
+[[steps.fields]]
+id = "start.technology-coordinate"
+label = "Technology grid coordinate"
+type = "string"
+required = true
+source = "user"
+help = "Visible (x,y) coordinate and any special-looking cell."
+
+[[steps.fields]]
+id = "start.technology-charge"
+label = "Technology charge/amount"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Charge or amount shown by the UI; record the maximum separately if displayed."
+
+[[steps.fields]]
+id = "start.cargo-item"
+label = "Known exosuit cargo stack"
+type = "string"
+required = true
+source = "user"
+help = "Item name, (x,y), amount, and maximum shown in exosuit cargo."
+
+[[steps.fields]]
+id = "start.multi-tool-available"
+label = "Multi-tool available"
+type = "boolean"
+required = true
+source = "user"
+help = "False requires a not-covered reason on the multi-tool step."
+
+[[steps.fields]]
+id = "start.ship-available"
+label = "Ship available"
+type = "boolean"
+required = true
+source = "user"
+help = "False requires a not-covered reason on the ship steps."
+
+[[steps.fields]]
+id = "start.vehicle-available"
+label = "Vehicle/exocraft available"
+type = "boolean"
+required = true
+source = "user"
+help = "False requires a not-covered reason on the vehicle step."
+
+[[steps.fields]]
+id = "start.vehicle-inventory-ui"
+label = "Vehicle/exocraft has an inventory UI"
+type = "boolean"
+required = false
+source = "user"
+help = "If the game provides no such UI, record that fact rather than inventing a list."
+
+[[steps.fields]]
+id = "start.freighter-available"
+label = "Freighter available"
+type = "boolean"
+required = true
+source = "user"
+help = "False requires a not-covered reason on the freighter step."
+
+[[steps]]
+id = "preflight-session-start"
+order = 40
+phase = "preflight"
+title = "Start the real Probe_Session"
+instruction = "Run ./dev probe-run -Probes inventory_layout, using -AllowBuildMismatch only when step preflight-automated-checks recorded that opt-in. Continue only when the runner prints the verified backup directory, probes/output/<session-id>/, the Test_Save marker reminder, the Build_Mismatch state, and the exact USER STEP command ending DONE rc=0. Record those values. The user, not the agent, runs the printed pyMHF command exactly as printed; do not add another mod folder or hand-build a mod path."
+next_action = "Record the session, metadata, and user-step command, then perform the in-game script."
+expected = [
+    "Verified immediate pre-session backup",
+    "A new Session_Directory",
+    "Build_Mismatch state is known",
+    "Exact USER STEP command",
+]
+source = "docs/testing/probe-sessions.md#common-pre-flight"
+
+[[steps.fields]]
+id = "session.directory"
+label = "Session directory"
+type = "string"
+required = true
+source = "user"
+help = "The probes/output/<session-id>/ path printed by the runner."
+
+[[steps.fields]]
+id = "session.id"
+label = "Session id"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/session_id"
+help = "Session identity from session.json; the Companion preserves it as source data."
+
+[[steps.fields]]
+id = "session.game-build"
+label = "Game_Build"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/game_build"
+help = "The build recorded by the runner/doctor, not the Steam depot id."
+
+[[steps.fields]]
+id = "session.nmspy"
+label = "nmspy version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/nmspy"
+help = "Record this with the Game_Build for any later probe citation."
+
+[[steps.fields]]
+id = "session.pymhf"
+label = "pyMHF version"
+type = "string"
+required = true
+source = "metadata"
+metadata_pointer = "/pymhf"
+help = "The pyMHF version recorded in session.json."
+
+[[steps.fields]]
+id = "session.build-mismatch"
+label = "Build_Mismatch"
+type = "boolean"
+required = true
+source = "metadata"
+metadata_pointer = "/build_mismatch"
+help = "True means layout-derived values stay layout_unverified and cannot alone make a fact Confirmed."
+
+[[steps.fields]]
+id = "session.started-at"
+label = "Session start time"
+type = "timestamp"
+required = false
+source = "metadata"
+metadata_pointer = "/started_at"
+help = "The runner's recorded start time when present."
+
+[[steps.fields]]
+id = "session.backup-dir"
+label = "Runner backup directory"
+type = "string"
+required = false
+source = "metadata"
+metadata_pointer = "/backup_dir"
+help = "Displayed from session.json only; the Companion never opens this directory."
+
+[[steps.fields]]
+id = "session.real-run"
+label = "Real probe-run result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["done-rc-0", "failed"]
+help = "Do not reuse a session directory from a failed earlier attempt."
+
+[[steps.fields]]
+id = "session.user-step-command"
+label = "Printed USER STEP command"
+type = "text"
+required = true
+source = "user"
+help = "Copy the exact command the user runs; it is not executed by the Companion or agent."
+
+[[steps.fields]]
+id = "session.test-save-reminder"
+label = "Test_Save reminder confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "Confirm the runner's reminder before loading the recorded slot."
+
+# ---------------------------------------------------------------------------
+# Common marker protocol, then the probe-specific F6 views
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "procedure-marker-protocol"
+order = 50
+phase = "procedure"
+title = "Use F8 boundaries and annotate the game-produced observations"
+instruction = "Before each scripted action press F8 once and record its number, UTC time if visible, current location/UI, and planned action. Perform only that action, wait about two seconds, then press F8 again before the next action. For an F6 view, press F8 first, record the marker, then press F6 once and wait for the snapshot to finish. The interval between marker N and N+1 is the evidence window for action N. inventory_layout snapshots also have their own snapshot number; correlate by seq and timestamp. Alt+Tab to the Companion only to annotate the latest Marker or Probe_Snapshot; annotation never sends input to NMS."
+next_action = "Keep the marker table current for every action; use the Companion buttons or app-local hotkeys only after Alt+Tab."
+expected = [
+    "An F8 boundary before and after each scripted action",
+    "F8 before each F6 snapshot",
+    "A marker table with snapshot numbers, locations, and planned actions",
+]
+source = "docs/testing/probe-sessions.md#marker-and-hotkey-protocol"
+
+[[steps.fields]]
+id = "marker-table.location"
+label = "Current location and open UI"
+type = "string"
+required = true
+source = "user"
+help = "The location and UI for this marker interval; update the marker table as you go."
+
+[[steps.fields]]
+id = "marker-table.planned-action"
+label = "Planned action"
+type = "string"
+required = true
+source = "user"
+help = "The single action between the surrounding F8 boundaries."
+
+[[steps.fields]]
+id = "marker-table.notes"
+label = "Marker/snapshot correlation notes"
+type = "text"
+required = false
+source = "user"
+help = "Record marker number, snapshot number, UTC time, and any mismatch or unexpected record."
+
+[[steps]]
+id = "main-menu-snapshot"
+order = 60
+phase = "procedure"
+title = "Capture the main-menu no-loaded-player snapshot"
+instruction = "At the main menu, before loading any save, press F8 then F6. Record this as the no-loaded-player snapshot and wait for it to finish. Then press F8, load only the recorded Test_Save slot, confirm its marker, and wait for the world and inventory UI to be fully stable before the next step. If the snapshot is incomplete or an anomaly appears, record the anomaly; do not fabricate a player state. If a valid no-loaded-player observation cannot be obtained, mark this step not covered and record the reason."
+next_action = "Confirm the main-menu marker and snapshot references, enter the UI state, then load only the Test_Save."
+expected = [
+    "A main-menu F8 marker and one F6 player-state record",
+    "player-state available=false for the no-loaded-player state",
+    "No save loaded before the snapshot",
+    "No snapshot-complete record is required when the probe exits early without a loaded player",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "player_state"
+min_count = 1
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 0
+
+[[steps.fields]]
+id = "main-menu.loaded-state"
+label = "Main-menu loaded state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["main-menu-no-save-loaded", "save-loaded", "unknown"]
+help = "What the game UI actually showed before the F6 snapshot."
+
+[[steps.fields]]
+id = "main-menu.player-state-available"
+label = "Probe player-state available"
+type = "boolean"
+required = true
+source = "log"
+selector = "player_state"
+value_pointer = "/data/available"
+help = "Probe observation for the same snapshot; expected false at the main menu."
+
+[[steps.fields]]
+id = "main-menu.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "player_state"
+value_pointer = "/data/snapshot"
+min = 1
+help = "The snapshot number on the main-menu player-state record, not the F8 marker number. A snapshot-complete record may be absent when no player is loaded."
+
+[[steps.fields]]
+id = "main-menu.notes"
+label = "Main-menu observation notes"
+type = "text"
+required = false
+source = "user"
+help = "Record any anomaly, missing player-state record, or unexpected UI state."
+
+[[steps.screenshots]]
+id = "main-menu-state"
+prompt = "Optionally capture the main menu before loading a save, keeping the no-loaded-player UI visible."
+association = "player_state"
+required = false
+
+[[steps.cross_checks]]
+id = "main-menu-player-state"
+ui_prompt = "Confirm from the game UI that no save or player is loaded at the main menu."
+probe_prompt = "Inspect the player-state record for this snapshot: available, readable, name_with_title, mInventories[0] plausibility, and consistent. The no-loaded-player expectation is available=false."
+selector = "player_state"
+value_pointer = "/data/available"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "stable-world-baseline"
+order = 70
+phase = "procedure"
+title = "Capture the stable-world baseline"
+instruction = "After loading only the recorded Test_Save and confirming its marker, wait until the world and inventory UI are fully stable. Press F8, then F6 for the stable-world baseline and wait for completion. Record the player name/title and the loaded/consistent state shown by the UI. Do not move items. If the world or player-state signal is not stable, record an anomaly and a not-covered reason instead of treating the snapshot as loaded evidence."
+next_action = "Confirm the marker and snapshot, then compare the visible loaded state with the player-state record."
+expected = [
+    "A new F8 marker after the loaded world is stable",
+    "One complete F6 baseline snapshot",
+    "player-state available and consistent agree with the loaded UI",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "player_state"
+min_count = 1
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.fields]]
+id = "stable-world.loaded-state"
+label = "Loaded world state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["loaded-and-stable", "loading", "main-menu", "unknown"]
+help = "The actual world and inventory-UI state before the baseline F6."
+
+[[steps.fields]]
+id = "stable-world.player-name"
+label = "Player name/title shown by UI"
+type = "string"
+required = true
+source = "user"
+help = "The visible player name or title after loading the Test_Save."
+
+[[steps.fields]]
+id = "stable-world.player-state-available"
+label = "Probe player-state available"
+type = "boolean"
+required = true
+source = "log"
+selector = "player_state"
+value_pointer = "/data/available"
+help = "Probe observation for the baseline snapshot."
+
+[[steps.fields]]
+id = "stable-world.player-state-consistent"
+label = "Probe player-state consistent"
+type = "boolean"
+required = true
+source = "log"
+selector = "player_state"
+value_pointer = "/data/consistent"
+help = "The candidate loaded/consistent signal; a true value still needs the UI Cross_Check."
+
+[[steps.fields]]
+id = "stable-world.store-zero-plausible"
+label = "Probe mInventories[0] plausible"
+type = "boolean"
+required = false
+source = "log"
+selector = "player_state"
+value_pointer = "/data/mInventories_zero/plausible"
+help = "Part of the candidate consistency rule; keep any contradiction visible."
+
+[[steps.fields]]
+id = "stable-world.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "The baseline snapshot number used by later comparisons."
+
+[[steps.screenshots]]
+id = "stable-world-state"
+prompt = "Optionally capture the loaded stable world and inventory UI used for the baseline."
+association = "snapshot_complete"
+required = false
+
+[[steps.cross_checks]]
+id = "stable-world-player-state"
+ui_prompt = "Confirm the Test_Save is loaded, the world and inventory UI are stable, and the player name/title is the recorded Test_Save marker."
+probe_prompt = "Inspect player-state for the baseline snapshot: available, readable, name_with_title, mInventories[0] header/plausibility, and consistent."
+selector = "player_state"
+value_pointer = "/data/consistent"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "exosuit-general"
+order = 80
+phase = "procedure"
+title = "Observe the exosuit general inventory"
+instruction = "On foot, open the exosuit general inventory without moving items. Record visible columns, rows, usable slots, blocked/empty slots, and the known substance and product grid coordinates, amounts, maxima, and displayed stack limit. Identify one empty valid slot. Press F8, then F6, and wait for the snapshot. If the recorded starting stacks are absent or an observation is unreadable, record an anomaly and the not-covered reason rather than substituting another item silently."
+next_action = "Enter the visible grid, slot, item, amount, maximum, and stack values; then Cross_Check them against mInventories[0]."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Visible exosuit-general dimensions and valid/blocked cells",
+    "Known substance and product coordinates, amounts, and maxima",
+    "An empty valid slot",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_general_store"
+min_count = 1
+
+[[steps.fields]]
+id = "exosuit-general.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns visible in the exosuit-general grid."
+
+[[steps.fields]]
+id = "exosuit-general.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows visible in the exosuit-general grid."
+
+[[steps.fields]]
+id = "exosuit-general.usable-slots"
+label = "Usable/valid slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells the UI presents as usable, including occupied and empty valid cells."
+
+[[steps.fields]]
+id = "exosuit-general.blocked-slots"
+label = "Blocked/unusable slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells shown as blocked, locked, or otherwise not valid."
+
+[[steps.fields]]
+id = "exosuit-general.empty-valid-slots"
+label = "Empty valid slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Valid cells with no element in the UI."
+
+[[steps.fields]]
+id = "exosuit-general.substance-name"
+label = "Substance item name"
+type = "string"
+required = true
+source = "user"
+help = "The known substance's UI name."
+
+[[steps.fields]]
+id = "exosuit-general.substance-x"
+label = "Substance x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "Visible grid x coordinate."
+
+[[steps.fields]]
+id = "exosuit-general.substance-y"
+label = "Substance y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Visible grid y coordinate."
+
+[[steps.fields]]
+id = "exosuit-general.substance-amount"
+label = "Substance amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current stack amount shown by the UI."
+
+[[steps.fields]]
+id = "exosuit-general.substance-max"
+label = "Substance maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum stack amount shown by the UI."
+
+[[steps.fields]]
+id = "exosuit-general.product-name"
+label = "Product item name"
+type = "string"
+required = true
+source = "user"
+help = "The known product's UI name."
+
+[[steps.fields]]
+id = "exosuit-general.product-x"
+label = "Product x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "Visible grid x coordinate."
+
+[[steps.fields]]
+id = "exosuit-general.product-y"
+label = "Product y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Visible grid y coordinate."
+
+[[steps.fields]]
+id = "exosuit-general.product-amount"
+label = "Product amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current stack amount shown by the UI."
+
+[[steps.fields]]
+id = "exosuit-general.product-max"
+label = "Product maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum stack amount shown by the UI."
+
+[[steps.fields]]
+id = "exosuit-general.stack-limit"
+label = "Displayed stack limit"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "The stack limit the UI displays for the known stack, for stack_size_group comparison."
+
+[[steps.fields]]
+id = "exosuit-general.empty-valid-x"
+label = "Empty valid slot x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "X coordinate of the empty valid cell."
+
+[[steps.fields]]
+id = "exosuit-general.empty-valid-y"
+label = "Empty valid slot y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Y coordinate of the empty valid cell."
+
+[[steps.fields]]
+id = "exosuit-general.array"
+label = "Probe store array"
+type = "string"
+required = true
+source = "log"
+selector = "exosuit_general_store"
+value_pointer = "/data/array"
+help = "Expected mInventories for the exosuit-general candidate."
+
+[[steps.fields]]
+id = "exosuit-general.array-index"
+label = "Probe array index"
+type = "integer"
+required = true
+source = "log"
+selector = "exosuit_general_store"
+value_pointer = "/data/array_index"
+min = 0
+help = "Candidate index 0; the Cross_Check against the open UI establishes the role."
+
+[[steps.fields]]
+id = "exosuit-general.probe-capacity"
+label = "Probe capacity"
+type = "integer"
+required = true
+source = "log"
+selector = "exosuit_general_store"
+value_pointer = "/data/capacity"
+min = 0
+help = "Probe capacity shown with its provenance for comparison with the UI."
+
+[[steps.fields]]
+id = "exosuit-general.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "exosuit-general-grid"
+prompt = "Optionally capture the exosuit-general grid with the known substance, product, and empty valid slot visible."
+association = "exosuit_general_store"
+required = false
+
+[[steps.cross_checks]]
+id = "exosuit-general-role"
+ui_prompt = "Identify the open grid as exosuit general and read its visible role."
+probe_prompt = "Inspect the store's array and array_index and its contents; compare the candidate mInventories[0] with the open exosuit-general UI."
+selector = "exosuit_general_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-general-dimensions"
+ui_prompt = "Read the visible exosuit-general columns and rows."
+probe_prompt = "Inspect the same store record's width and height and compare both dimensions with the visible grid."
+selector = "exosuit_general_store"
+value_pointer = "/data/width"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-general-capacity"
+ui_prompt = "Read the exosuit-general capacity/usable-slot count shown or implied by the UI."
+probe_prompt = "Inspect the same store record's capacity and compare it with the visible usable cells."
+selector = "exosuit_general_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-general-valid-slots"
+ui_prompt = "Read the usable/valid coordinates and the empty valid slot from the grid."
+probe_prompt = "Inspect valid_slots.valid_count and valid_slots.valid coordinates for the same store and compare them with the UI cells."
+selector = "exosuit_general_store"
+value_pointer = "/data/valid_slots/valid_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-general-substance-element"
+ui_prompt = "Read the substance identity/category, (x,y), amount, and maximum from the UI."
+probe_prompt = "Find the element with the matching x/y in store.elements and compare id, type, amount, and max_amount; use the element coordinate, not its array index."
+selector = "exosuit_general_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-general-product-element"
+ui_prompt = "Read the product identity/category, (x,y), amount, and maximum from the UI."
+probe_prompt = "Find the element with the matching x/y in store.elements and compare id, type, amount, and max_amount."
+selector = "exosuit_general_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-general-stack-group"
+ui_prompt = "Read the known stack's displayed maximum/stack limit from the UI."
+probe_prompt = "Inspect stack_size_group.value/name and the element max_amount; compare the observed maximum with the UI limit."
+selector = "exosuit_general_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-general-empty-special"
+ui_prompt = "Inspect the empty, invalid, and any special-looking exosuit-general cells."
+probe_prompt = "Inspect special_slots.slots and the empty-element representation in store.elements; compare only cells the UI exposes."
+selector = "exosuit_general_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "exosuit-technology"
+order = 90
+phase = "procedure"
+title = "Observe exosuit technology"
+instruction = "Open exosuit technology. Record valid, invalid, and special-looking slots and the known installed technology's coordinate and charge/amount. Press F8, then F6, and wait for the snapshot. Keep every special-slot and empty-cell discrepancy; do not infer a special-slot rule from one coordinate. If the view or required technology observation cannot be obtained, mark this step not covered and record the reason."
+next_action = "Enter the visible technology slots and item values, then Cross_Check the special-slot and element records."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Valid, invalid, and special-looking cells recorded",
+    "Known technology coordinate and charge/amount",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_technology_store"
+min_count = 1
+
+[[steps.fields]]
+id = "exosuit-technology.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns in the technology grid."
+
+[[steps.fields]]
+id = "exosuit-technology.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows in the technology grid."
+
+[[steps.fields]]
+id = "exosuit-technology.valid-slots"
+label = "Valid slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells the UI presents as valid."
+
+[[steps.fields]]
+id = "exosuit-technology.invalid-slots"
+label = "Invalid/blocked slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells shown as invalid or unusable."
+
+[[steps.fields]]
+id = "exosuit-technology.special-slots"
+label = "Special-looking slots"
+type = "text"
+required = true
+source = "user"
+help = "Coordinates and visible appearance of special-looking cells, or 'none'."
+
+[[steps.fields]]
+id = "exosuit-technology.item-name"
+label = "Technology item"
+type = "string"
+required = true
+source = "user"
+help = "The known installed technology's UI name."
+
+[[steps.fields]]
+id = "exosuit-technology.item-x"
+label = "Technology x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "Visible grid x coordinate."
+
+[[steps.fields]]
+id = "exosuit-technology.item-y"
+label = "Technology y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Visible grid y coordinate."
+
+[[steps.fields]]
+id = "exosuit-technology.charge"
+label = "Technology charge/amount"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Charge or amount shown by the UI."
+
+[[steps.fields]]
+id = "exosuit-technology.max"
+label = "Technology maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Maximum charge/amount shown by the UI, or 0 when the UI shows no maximum."
+
+[[steps.fields]]
+id = "exosuit-technology.array-index"
+label = "Probe array index"
+type = "integer"
+required = true
+source = "log"
+selector = "exosuit_technology_store"
+value_pointer = "/data/array_index"
+min = 0
+help = "Candidate index 1 for exosuit technology."
+
+[[steps.fields]]
+id = "exosuit-technology.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "exosuit-technology-grid"
+prompt = "Optionally capture exosuit technology with the known technology and any special-looking cells visible."
+association = "exosuit_technology_store"
+required = false
+
+[[steps.cross_checks]]
+id = "exosuit-technology-role"
+ui_prompt = "Identify the open grid as exosuit technology and read its role."
+probe_prompt = "Inspect array/array_index and contents; compare candidate mInventories[1] with the open technology UI."
+selector = "exosuit_technology_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-technology-valid"
+ui_prompt = "Read the valid, invalid, and usable cells shown by the technology grid."
+probe_prompt = "Inspect width, height, capacity, valid_slots.valid_count, and valid coordinates for the same store."
+selector = "exosuit_technology_store"
+value_pointer = "/data/valid_slots/valid_count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-technology-special"
+ui_prompt = "Read each special-looking cell coordinate and appearance from the UI."
+probe_prompt = "Inspect special_slots.slots coordinates and type value/name; compare only what the UI exposes."
+selector = "exosuit_technology_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-technology-element"
+ui_prompt = "Read the installed technology identity/category, coordinate, charge/amount, and maximum from the UI."
+probe_prompt = "Find the element with matching x/y in store.elements and compare id, type, amount, and max_amount."
+selector = "exosuit_technology_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "exosuit-cargo"
+order = 100
+phase = "procedure"
+title = "Observe exosuit cargo"
+instruction = "Open exosuit cargo and record its dimensions and the known different stack's coordinate and amount. Press F8, then F6, and wait for the snapshot. Do not move the stack; record any empty or blocked cells needed to compare capacity and valid slots. If the cargo view or required observation cannot be obtained, mark this step not covered and record the reason."
+next_action = "Enter the visible cargo dimensions and item values, then Cross_Check candidate mInventories[2]."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Cargo dimensions and item coordinates/amounts",
+    "Valid/blocked cells needed for the capacity comparison",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_cargo_store"
+min_count = 1
+
+[[steps.fields]]
+id = "exosuit-cargo.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns in the cargo grid."
+
+[[steps.fields]]
+id = "exosuit-cargo.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows in the cargo grid."
+
+[[steps.fields]]
+id = "exosuit-cargo.usable-slots"
+label = "Usable/valid slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells presented as usable."
+
+[[steps.fields]]
+id = "exosuit-cargo.blocked-slots"
+label = "Blocked/unusable slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells shown as blocked or unusable."
+
+[[steps.fields]]
+id = "exosuit-cargo.item-name"
+label = "Cargo item name"
+type = "string"
+required = true
+source = "user"
+help = "The known different stack's UI name."
+
+[[steps.fields]]
+id = "exosuit-cargo.item-category"
+label = "Cargo item category"
+type = "string"
+required = true
+source = "user"
+help = "Category/type shown by the UI, such as substance or product."
+
+[[steps.fields]]
+id = "exosuit-cargo.item-x"
+label = "Cargo item x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "Visible grid x coordinate."
+
+[[steps.fields]]
+id = "exosuit-cargo.item-y"
+label = "Cargo item y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Visible grid y coordinate."
+
+[[steps.fields]]
+id = "exosuit-cargo.amount"
+label = "Cargo amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current amount shown by the UI."
+
+[[steps.fields]]
+id = "exosuit-cargo.max"
+label = "Cargo maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Maximum amount shown by the UI."
+
+[[steps.fields]]
+id = "exosuit-cargo.stack-limit"
+label = "Displayed stack limit"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "The stack limit displayed for the known cargo stack, for stack_size_group comparison."
+
+[[steps.fields]]
+id = "exosuit-cargo.special-slots"
+label = "Special/empty cells"
+type = "text"
+required = false
+source = "user"
+help = "Coordinates and appearance of special-looking or empty cells, or 'none'."
+
+[[steps.fields]]
+id = "exosuit-cargo.array-index"
+label = "Probe array index"
+type = "integer"
+required = true
+source = "log"
+selector = "exosuit_cargo_store"
+value_pointer = "/data/array_index"
+min = 0
+help = "Candidate index 2 for exosuit cargo."
+
+[[steps.fields]]
+id = "exosuit-cargo.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "exosuit-cargo-grid"
+prompt = "Optionally capture exosuit cargo with the known stack and visible dimensions."
+association = "exosuit_cargo_store"
+required = false
+
+[[steps.cross_checks]]
+id = "exosuit-cargo-role"
+ui_prompt = "Identify the open grid as exosuit cargo and read its role."
+probe_prompt = "Inspect array/array_index and contents; compare candidate mInventories[2] with the open cargo UI."
+selector = "exosuit_cargo_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-cargo-capacity"
+ui_prompt = "Read the cargo columns, rows, usable cells, and capacity shown by the UI."
+probe_prompt = "Inspect width, height, capacity, valid_slots.valid_count, and valid coordinates for the same store."
+selector = "exosuit_cargo_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-cargo-element"
+ui_prompt = "Read the cargo item identity/category, (x,y), amount, and maximum from the UI."
+probe_prompt = "Find the matching coordinate in store.elements and compare id, type, amount, and max_amount."
+selector = "exosuit_cargo_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-cargo-stack-group"
+ui_prompt = "Read the known cargo stack's displayed maximum/stack limit from the UI."
+probe_prompt = "Inspect the same store's stack_size_group.value/name and the matching element max_amount; compare them with the UI limit."
+selector = "exosuit_cargo_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "exosuit-cargo-special"
+ui_prompt = "Inspect the cargo grid's empty, invalid, and special-looking cells."
+probe_prompt = "Inspect special_slots.slots and the empty-element representation in store.elements; compare only UI-visible cells."
+selector = "exosuit_cargo_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "multi-tool"
+order = 110
+phase = "procedure"
+title = "Observe the equipped multi-tool inventory/technology state"
+instruction = "Display the equipped multi-tool's inventory/technology state without moving items. Record the visible grid, slots, item coordinates, amounts, maxima, and any special-looking cells. The reference-derived candidate is mInventories[3], but record the actual array and index rather than assuming it. Press F8, then F6, and wait for the snapshot. If no multi-tool is equipped or the view cannot be displayed, mark this step not covered with the reason."
+next_action = "Record the actual UI role and observed store array/index, then Cross_Check the candidate multi-tool store."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Multi-tool visible grid/slot/item state",
+    "Observed array/array_index for the open role",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "multi_tool_store"
+min_count = 1
+
+[[steps.fields]]
+id = "multi-tool.role"
+label = "Multi-tool UI role"
+type = "string"
+required = true
+source = "user"
+help = "The inventory/technology view actually displayed for the equipped multi-tool."
+
+[[steps.fields]]
+id = "multi-tool.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns in the visible multi-tool grid."
+
+[[steps.fields]]
+id = "multi-tool.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows in the visible multi-tool grid."
+
+[[steps.fields]]
+id = "multi-tool.usable-slots"
+label = "Usable/valid slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells presented as usable."
+
+[[steps.fields]]
+id = "multi-tool.special-slots"
+label = "Special-looking slots"
+type = "text"
+required = false
+source = "user"
+help = "Coordinates and appearance of special-looking cells, or 'none'."
+
+[[steps.fields]]
+id = "multi-tool.item-name"
+label = "Known item/technology"
+type = "string"
+required = true
+source = "user"
+help = "The observed item or installed technology name."
+
+[[steps.fields]]
+id = "multi-tool.item-category"
+label = "Item category/type"
+type = "string"
+required = true
+source = "user"
+help = "Category or type shown by the UI."
+
+[[steps.fields]]
+id = "multi-tool.item-x"
+label = "Item x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "Visible grid x coordinate."
+
+[[steps.fields]]
+id = "multi-tool.item-y"
+label = "Item y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Visible grid y coordinate."
+
+[[steps.fields]]
+id = "multi-tool.amount"
+label = "Item amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current amount shown by the UI."
+
+[[steps.fields]]
+id = "multi-tool.max"
+label = "Item maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Maximum shown by the UI, or 0 when no maximum is displayed."
+
+[[steps.fields]]
+id = "multi-tool.stack-limit"
+label = "Displayed stack limit"
+type = "integer"
+required = false
+source = "user"
+unit = "items"
+min = 0
+help = "The stack limit shown for the observed item, or 0 when the technology/charge UI shows no stack limit."
+
+[[steps.fields]]
+id = "multi-tool.observed-array"
+label = "Observed store array"
+type = "string"
+required = true
+source = "user"
+help = "The array/array_index identified from the snapshot, not a value assumed from this checklist."
+
+[[steps.fields]]
+id = "multi-tool.array-index"
+label = "Probe candidate array index"
+type = "integer"
+required = true
+source = "log"
+selector = "multi_tool_store"
+value_pointer = "/data/array_index"
+min = 0
+help = "The candidate record's index; compare it with the observed array/index."
+
+[[steps.fields]]
+id = "multi-tool.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "multi-tool-grid"
+prompt = "Optionally capture the equipped multi-tool inventory/technology view and its known item."
+association = "multi_tool_store"
+required = false
+
+[[steps.cross_checks]]
+id = "multi-tool-role"
+ui_prompt = "Identify the open multi-tool inventory/technology role and record its actual array/index evidence."
+probe_prompt = "Inspect candidate mInventories[3] array/array_index and contents; compare with the open multi-tool UI without assuming the candidate mapping."
+selector = "multi_tool_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "multi-tool-capacity"
+ui_prompt = "Read the multi-tool grid dimensions and usable capacity from the UI."
+probe_prompt = "Inspect width, height, capacity, and valid_slots for the same candidate store."
+selector = "multi_tool_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "multi-tool-element"
+ui_prompt = "Read the multi-tool item/technology identity, category, coordinate, amount, and maximum."
+probe_prompt = "Find the matching coordinate in store.elements and compare id, type, amount, and max_amount."
+selector = "multi_tool_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "multi-tool-stack-group"
+ui_prompt = "Read the observed multi-tool item's displayed maximum/stack limit, or record that the UI shows none."
+probe_prompt = "Inspect the candidate store's stack_size_group.value/name and the matching element max_amount; compare only what the UI exposes."
+selector = "multi_tool_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "multi-tool-special"
+ui_prompt = "Inspect the multi-tool grid's empty, invalid, and special-looking cells."
+probe_prompt = "Inspect special_slots.slots and the empty-element representation in store.elements for the candidate store."
+selector = "multi_tool_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "ship-inventory"
+order = 120
+phase = "procedure"
+title = "Observe the active ship inventory"
+instruction = "Enter the ship, open its inventory, and record the active ship's visible capacity and item positions without moving items. Record the ship name/class and the observed mShipInventories array index; the checklist does not assume which index is active. Press F8, then F6, and wait for the snapshot. If no ship is available or the view cannot be displayed, mark this step not covered with the reason."
+next_action = "Enter the active ship UI values and observed array index, then Cross_Check the mShipInventories candidate group."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Active ship visible capacity and item positions",
+    "Observed ship array index",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "ship_inventory_store"
+min_count = 1
+
+[[steps.fields]]
+id = "ship-inventory.ship-identity"
+label = "Active ship name/class"
+type = "string"
+required = true
+source = "user"
+help = "The ship name and class shown by the UI."
+
+[[steps.fields]]
+id = "ship-inventory.observed-index"
+label = "Observed mShipInventories index"
+type = "integer"
+required = true
+source = "user"
+min = 0
+max = 11
+help = "Index established by comparing the snapshot's per-index groups with the open ship UI; do not guess."
+
+[[steps.fields]]
+id = "ship-inventory.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns in the active ship inventory."
+
+[[steps.fields]]
+id = "ship-inventory.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows in the active ship inventory."
+
+[[steps.fields]]
+id = "ship-inventory.capacity"
+label = "Visible capacity/usable slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Capacity or usable slots shown by the UI."
+
+[[steps.fields]]
+id = "ship-inventory.item-name"
+label = "Known ship item"
+type = "string"
+required = true
+source = "user"
+help = "An item visible in the active ship inventory."
+
+[[steps.fields]]
+id = "ship-inventory.item-category"
+label = "Item category/type"
+type = "string"
+required = true
+source = "user"
+help = "Category or type shown by the UI."
+
+[[steps.fields]]
+id = "ship-inventory.item-x"
+label = "Item x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "Visible grid x coordinate."
+
+[[steps.fields]]
+id = "ship-inventory.item-y"
+label = "Item y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Visible grid y coordinate."
+
+[[steps.fields]]
+id = "ship-inventory.amount"
+label = "Item amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current amount shown by the UI."
+
+[[steps.fields]]
+id = "ship-inventory.max"
+label = "Item maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Maximum shown by the UI, or 0 when no maximum is displayed."
+
+[[steps.fields]]
+id = "ship-inventory.stack-limit"
+label = "Displayed stack limit"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "The stack limit displayed for the known ship item."
+
+[[steps.fields]]
+id = "ship-inventory.special-slots"
+label = "Special/empty cells"
+type = "text"
+required = false
+source = "user"
+help = "Coordinates and appearance of special-looking or empty cells, or 'none'."
+
+[[steps.fields]]
+id = "ship-inventory.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "ship-inventory-grid"
+prompt = "Optionally capture the active ship inventory with its capacity and a known item visible."
+association = "ship_inventory_store"
+required = false
+
+[[steps.cross_checks]]
+id = "ship-inventory-role"
+ui_prompt = "Identify the active ship inventory role and the observed mShipInventories index."
+probe_prompt = "Inspect the mShipInventories per-index groups and select the group whose array/array_index and contents match the active ship UI."
+selector = "ship_inventory_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-inventory-capacity"
+ui_prompt = "Read the active ship inventory columns, rows, capacity, and usable slots."
+probe_prompt = "For the selected active-ship index group, inspect width, height, capacity, valid_slots.valid_count, and valid coordinates."
+selector = "ship_inventory_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-inventory-element"
+ui_prompt = "Read the ship item identity/category, coordinate, amount, and maximum."
+probe_prompt = "In the selected index group, find the matching store.elements coordinate and compare id, type, amount, and max_amount."
+selector = "ship_inventory_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-inventory-stack-group"
+ui_prompt = "Read the known ship item's displayed maximum/stack limit from the UI."
+probe_prompt = "For the selected active-ship index group, inspect stack_size_group.value/name and the matching element max_amount."
+selector = "ship_inventory_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-inventory-special"
+ui_prompt = "Inspect the active ship inventory's empty, invalid, and special-looking cells."
+probe_prompt = "For the selected index group, inspect special_slots.slots and the empty-element representation in store.elements."
+selector = "ship_inventory_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "ship-cargo"
+order = 130
+phase = "procedure"
+title = "Observe the active ship cargo"
+instruction = "Open the active ship's cargo view and record its dimensions, capacity, and item coordinates/amounts without moving items. Record the observed mShipInventoriesCargo array index for the same active ship. Press F8, then F6, and wait for the snapshot. If the view cannot be displayed, mark this step not covered with the reason."
+next_action = "Enter the cargo UI values and observed array index, then Cross_Check the mShipInventoriesCargo candidate group."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Active ship cargo dimensions and item positions",
+    "Observed cargo array index",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "ship_cargo_store"
+min_count = 1
+
+[[steps.fields]]
+id = "ship-cargo.observed-index"
+label = "Observed mShipInventoriesCargo index"
+type = "integer"
+required = true
+source = "user"
+min = 0
+max = 11
+help = "Index established from the snapshot and the open active-ship cargo UI."
+
+[[steps.fields]]
+id = "ship-cargo.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns in the active ship cargo grid."
+
+[[steps.fields]]
+id = "ship-cargo.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows in the active ship cargo grid."
+
+[[steps.fields]]
+id = "ship-cargo.capacity"
+label = "Visible capacity/usable slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Capacity or usable slots shown by the UI."
+
+[[steps.fields]]
+id = "ship-cargo.item-name"
+label = "Known cargo item"
+type = "string"
+required = true
+source = "user"
+help = "An item visible in the active ship cargo."
+
+[[steps.fields]]
+id = "ship-cargo.item-x"
+label = "Item x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "Visible grid x coordinate."
+
+[[steps.fields]]
+id = "ship-cargo.item-y"
+label = "Item y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Visible grid y coordinate."
+
+[[steps.fields]]
+id = "ship-cargo.amount"
+label = "Item amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current amount shown by the UI."
+
+[[steps.fields]]
+id = "ship-cargo.max"
+label = "Item maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Maximum shown by the UI, or 0 when no maximum is displayed."
+
+[[steps.fields]]
+id = "ship-cargo.stack-limit"
+label = "Displayed stack limit"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "The stack limit displayed for the known cargo item."
+
+[[steps.fields]]
+id = "ship-cargo.special-slots"
+label = "Special/empty cells"
+type = "text"
+required = false
+source = "user"
+help = "Coordinates and appearance of special-looking or empty cells, or 'none'."
+
+[[steps.fields]]
+id = "ship-cargo.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "ship-cargo-grid"
+prompt = "Optionally capture the active ship cargo grid with its known item."
+association = "ship_cargo_store"
+required = false
+
+[[steps.cross_checks]]
+id = "ship-cargo-role"
+ui_prompt = "Identify the active ship cargo role and its observed array index."
+probe_prompt = "Inspect the mShipInventoriesCargo per-index groups and select the group matching the open cargo UI."
+selector = "ship_cargo_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-cargo-capacity"
+ui_prompt = "Read the active ship cargo columns, rows, capacity, and usable slots."
+probe_prompt = "For the selected index group, inspect width, height, capacity, and valid_slots."
+selector = "ship_cargo_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-cargo-element"
+ui_prompt = "Read the cargo item identity/category, coordinate, amount, and maximum."
+probe_prompt = "In the selected index group, find the matching store.elements coordinate and compare id, type, amount, and max_amount."
+selector = "ship_cargo_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-cargo-stack-group"
+ui_prompt = "Read the known ship-cargo item's displayed maximum/stack limit from the UI."
+probe_prompt = "For the selected active-ship cargo index group, inspect stack_size_group.value/name and the matching element max_amount."
+selector = "ship_cargo_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-cargo-special"
+ui_prompt = "Inspect the active ship cargo grid's empty, invalid, and special-looking cells."
+probe_prompt = "For the selected index group, inspect special_slots.slots and the empty-element representation in store.elements."
+selector = "ship_cargo_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "ship-technology"
+order = 140
+phase = "procedure"
+title = "Observe the active ship technology"
+instruction = "Open the active ship's technology view and record valid, invalid, and special-looking slots plus a known installed technology's coordinate and charge/amount. Record the observed mShipInventoriesTechOnly array index for the same active ship. Press F8, then F6, and wait for the snapshot. If the view cannot be displayed, mark this step not covered with the reason."
+next_action = "Enter the technology slots and item values, then Cross_Check the mShipInventoriesTechOnly candidate group."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Active ship technology slots and known technology",
+    "Observed technology array index",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "ship_technology_store"
+min_count = 1
+
+[[steps.fields]]
+id = "ship-technology.observed-index"
+label = "Observed mShipInventoriesTechOnly index"
+type = "integer"
+required = true
+source = "user"
+min = 0
+max = 11
+help = "Index established from the snapshot and the open active-ship technology UI."
+
+[[steps.fields]]
+id = "ship-technology.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns in the active ship technology grid."
+
+[[steps.fields]]
+id = "ship-technology.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows in the active ship technology grid."
+
+[[steps.fields]]
+id = "ship-technology.capacity"
+label = "Visible capacity/usable slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Capacity or usable slots shown by the ship technology UI."
+
+[[steps.fields]]
+id = "ship-technology.valid-slots"
+label = "Valid slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells presented as valid."
+
+[[steps.fields]]
+id = "ship-technology.invalid-slots"
+label = "Invalid/blocked slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells shown as invalid or unusable."
+
+[[steps.fields]]
+id = "ship-technology.special-slots"
+label = "Special-looking slots"
+type = "text"
+required = true
+source = "user"
+help = "Coordinates and appearance of special-looking cells, or 'none'."
+
+[[steps.fields]]
+id = "ship-technology.item-name"
+label = "Installed ship technology"
+type = "string"
+required = true
+source = "user"
+help = "The known installed ship technology's UI name."
+
+[[steps.fields]]
+id = "ship-technology.item-x"
+label = "Technology x"
+type = "integer"
+required = true
+source = "user"
+unit = "column"
+min = 0
+max = 19
+help = "Visible grid x coordinate."
+
+[[steps.fields]]
+id = "ship-technology.item-y"
+label = "Technology y"
+type = "integer"
+required = true
+source = "user"
+unit = "row"
+min = 0
+max = 19
+help = "Visible grid y coordinate."
+
+[[steps.fields]]
+id = "ship-technology.charge"
+label = "Technology charge/amount"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Charge or amount shown by the UI."
+
+[[steps.fields]]
+id = "ship-technology.max"
+label = "Technology maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Maximum shown by the UI, or 0 when no maximum is displayed."
+
+[[steps.fields]]
+id = "ship-technology.stack-limit"
+label = "Displayed stack/charge limit"
+type = "integer"
+required = false
+source = "user"
+unit = "charge"
+min = 0
+help = "The stack/charge limit shown for the observed technology, or 0 when the UI shows none."
+
+[[steps.fields]]
+id = "ship-technology.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "ship-technology-grid"
+prompt = "Optionally capture the active ship technology grid with special-looking cells visible."
+association = "ship_technology_store"
+required = false
+
+[[steps.cross_checks]]
+id = "ship-technology-role"
+ui_prompt = "Identify the active ship technology role and observed array index."
+probe_prompt = "Inspect the mShipInventoriesTechOnly per-index groups and select the group matching the open technology UI."
+selector = "ship_technology_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-technology-capacity"
+ui_prompt = "Read the ship technology columns, rows, capacity, valid slots, and invalid cells from the UI."
+probe_prompt = "For the selected index group, inspect width, height, capacity, valid_slots.valid_count, and valid coordinates."
+selector = "ship_technology_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-technology-stack-group"
+ui_prompt = "Read the observed technology's displayed stack/charge limit, or record that the UI shows none."
+probe_prompt = "For the selected index group, inspect stack_size_group.value/name and the element max_amount; compare only what the UI exposes."
+selector = "ship_technology_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-technology-special"
+ui_prompt = "Read the valid, invalid, and special-looking ship technology cells."
+probe_prompt = "For the selected index group, inspect valid_slots and special_slots.slots coordinates/types."
+selector = "ship_technology_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "ship-technology-element"
+ui_prompt = "Read the ship technology identity/category, coordinate, charge, and maximum."
+probe_prompt = "In the selected index group, find the matching store.elements coordinate and compare id, type, amount, and max_amount."
+selector = "ship_technology_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "vehicle-exocraft"
+order = 150
+phase = "procedure"
+title = "Observe the vehicle/exocraft inventory if provided"
+instruction = "Enter the vehicle/exocraft and display its inventory if the game provides one. Record the visible state and candidate array/index only when an actual UI exists. Press F8, then F6, and wait for the snapshot even when no inventory UI is available, so the state is recorded. If the game provides no inventory UI or the action cannot be performed, mark this step not covered with that reason; do not invent a list or a store mapping."
+next_action = "Record the vehicle UI state and F6 snapshot, or record the not-covered reason."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Vehicle/exocraft visible inventory state or an explicit not-covered reason",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "vehicle_inventory_store"
+min_count = 0
+
+[[steps.observations]]
+selector = "vehicle_technology_store"
+min_count = 0
+
+[[steps.fields]]
+id = "vehicle.identity"
+label = "Vehicle/exocraft type and name"
+type = "string"
+required = true
+source = "user"
+help = "The vehicle/exocraft used for this observation."
+
+[[steps.fields]]
+id = "vehicle.inventory-ui-available"
+label = "Inventory UI available"
+type = "boolean"
+required = true
+source = "user"
+help = "False is a valid not-covered outcome; do not substitute another vehicle or store."
+
+[[steps.fields]]
+id = "vehicle.observed-array"
+label = "Observed store array"
+type = "string"
+required = false
+source = "user"
+help = "When an inventory UI exists, record its actual mVehicleInventories or mVehicleTechInventories array/index."
+
+[[steps.fields]]
+id = "vehicle.observed-index"
+label = "Observed vehicle array index"
+type = "integer"
+required = false
+source = "user"
+min = 0
+max = 6
+help = "Establish from the per-index snapshot groups and the open vehicle UI; do not guess."
+
+[[steps.fields]]
+id = "vehicle.columns"
+label = "Visible columns"
+type = "integer"
+required = false
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns when an inventory UI is present."
+
+[[steps.fields]]
+id = "vehicle.rows"
+label = "Visible rows"
+type = "integer"
+required = false
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows when an inventory UI is present."
+
+[[steps.fields]]
+id = "vehicle.capacity"
+label = "Visible capacity/usable slots"
+type = "integer"
+required = false
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Capacity or usable slots when an inventory UI is present."
+
+[[steps.fields]]
+id = "vehicle.item-name"
+label = "Visible item"
+type = "string"
+required = false
+source = "user"
+help = "Item name, category, coordinate, amount, and maximum when visible."
+
+[[steps.fields]]
+id = "vehicle.item-coordinate"
+label = "Visible item coordinate"
+type = "string"
+required = false
+source = "user"
+help = "(x,y) coordinate of the visible item."
+
+[[steps.fields]]
+id = "vehicle.amount"
+label = "Visible item amount"
+type = "integer"
+required = false
+source = "user"
+unit = "items"
+min = 0
+help = "Amount shown by the UI."
+
+[[steps.fields]]
+id = "vehicle.max"
+label = "Visible item maximum"
+type = "integer"
+required = false
+source = "user"
+unit = "items"
+min = 0
+help = "Maximum shown by the UI."
+
+[[steps.fields]]
+id = "vehicle.item-category"
+label = "Visible item category/type"
+type = "string"
+required = false
+source = "user"
+help = "Category or type shown by the vehicle UI."
+
+[[steps.fields]]
+id = "vehicle.stack-limit"
+label = "Visible item stack limit"
+type = "integer"
+required = false
+source = "user"
+unit = "items"
+min = 0
+help = "Stack limit shown by the vehicle UI, or 0 when no stack limit is displayed."
+
+[[steps.fields]]
+id = "vehicle.special-slots"
+label = "Special/empty cells"
+type = "text"
+required = false
+source = "user"
+help = "Coordinates and appearance of special-looking or empty vehicle cells, or 'none'."
+
+[[steps.fields]]
+id = "vehicle.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "The F6 snapshot still records all arrays when the vehicle has no inventory UI."
+
+[[steps.screenshots]]
+id = "vehicle-state"
+prompt = "Optionally capture the vehicle/exocraft state, including the inventory UI when one exists."
+association = "snapshot_complete"
+required = false
+
+[[steps.cross_checks]]
+id = "vehicle-inventory-capacity"
+ui_prompt = "If an inventory UI exists, read its role, dimensions, capacity, and visible items; otherwise choose not-observed."
+probe_prompt = "Inspect mVehicleInventories per-index groups and compare the group matching the open vehicle UI; if no UI exists, no agreement may be claimed."
+selector = "vehicle_inventory_store"
+value_pointer = "/data/capacity"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "vehicle-technology-capacity"
+ui_prompt = "If a vehicle technology UI exists, read its role and slots; otherwise choose not-observed."
+probe_prompt = "Inspect mVehicleTechInventories per-index groups for the same state."
+selector = "vehicle_technology_store"
+value_pointer = "/data/capacity"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "vehicle-inventory-element"
+ui_prompt = "If an inventory UI exists, read the visible item identity/category, coordinate, amount, and maximum; otherwise choose not-observed."
+probe_prompt = "In the matching mVehicleInventories index group, find the store.elements coordinate and compare id, type, amount, and max_amount."
+selector = "vehicle_inventory_store"
+value_pointer = "/data/store/elements"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "vehicle-inventory-stack"
+ui_prompt = "If an inventory UI exists, read the visible item's displayed stack limit and special/empty cells; otherwise choose not-observed."
+probe_prompt = "In the matching mVehicleInventories index group, inspect stack_size_group.value/name, special_slots.slots, and the empty-element representation."
+selector = "vehicle_inventory_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "vehicle-technology-element"
+ui_prompt = "If a vehicle technology UI exists, read the visible technology identity/category, coordinate, amount, and maximum; otherwise choose not-observed."
+probe_prompt = "In the matching mVehicleTechInventories index group, find the store.elements coordinate and compare id, type, amount, and max_amount."
+selector = "vehicle_technology_store"
+value_pointer = "/data/store/elements"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "vehicle-technology-special"
+ui_prompt = "If a vehicle technology UI exists, read its special-looking cells and displayed stack/charge limit; otherwise choose not-observed."
+probe_prompt = "In the matching mVehicleTechInventories index group, inspect special_slots.slots and stack_size_group.value/name."
+selector = "vehicle_technology_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = false
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "freighter"
+order = 160
+phase = "procedure"
+title = "Observe the freighter inventory and technology state"
+instruction = "Board the freighter, open its inventory, and record the visible state and role. Display the freighter technology view as well when available. Reference-derived candidates are mInventories[7] and mInventories[8], not Confirmed mappings; record what the snapshot actually shows. Press F8, then F6, and wait for the snapshot. If the freighter is unavailable or the view cannot be displayed, mark this step not covered with the reason."
+next_action = "Enter the freighter visible state and observed array/index, then Cross_Check the candidate stores."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Freighter visible state and role",
+    "Observed freighter and technology array/index",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "freighter_store"
+min_count = 1
+
+[[steps.observations]]
+selector = "freighter_technology_store"
+min_count = 1
+
+[[steps.fields]]
+id = "freighter.role"
+label = "Freighter UI role"
+type = "string"
+required = true
+source = "user"
+help = "The inventory and technology views actually displayed on the freighter."
+
+[[steps.fields]]
+id = "freighter.observed-array"
+label = "Observed store array/index"
+type = "string"
+required = true
+source = "user"
+help = "The array and index identified from the snapshot for the open freighter role."
+
+[[steps.fields]]
+id = "freighter.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns in the freighter inventory."
+
+[[steps.fields]]
+id = "freighter.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows in the freighter inventory."
+
+[[steps.fields]]
+id = "freighter.capacity"
+label = "Visible capacity/usable slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Capacity or usable slots shown by the UI."
+
+[[steps.fields]]
+id = "freighter.valid-slots"
+label = "Valid slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells presented as valid."
+
+[[steps.fields]]
+id = "freighter.item-name"
+label = "Visible item/technology"
+type = "string"
+required = true
+source = "user"
+help = "A visible item or installed technology name."
+
+[[steps.fields]]
+id = "freighter.item-category"
+label = "Item category/type"
+type = "string"
+required = true
+source = "user"
+help = "Category or type shown by the UI."
+
+[[steps.fields]]
+id = "freighter.item-coordinate"
+label = "Item coordinate"
+type = "string"
+required = true
+source = "user"
+help = "(x,y) coordinate of the visible item."
+
+[[steps.fields]]
+id = "freighter.amount"
+label = "Item amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Current amount shown by the UI."
+
+[[steps.fields]]
+id = "freighter.max"
+label = "Item maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Maximum shown by the UI, or 0 when no maximum is displayed."
+
+[[steps.fields]]
+id = "freighter.stack-limit"
+label = "Displayed stack limit"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Stack limit shown for the visible freighter item, or 0 when the UI shows no stack limit."
+
+[[steps.fields]]
+id = "freighter.inventory-special-slots"
+label = "Freighter inventory special/empty cells"
+type = "text"
+required = false
+source = "user"
+help = "Special-looking or empty inventory cells and coordinates, or 'none'."
+
+[[steps.fields]]
+id = "freighter.technology-special-slots"
+label = "Freighter technology special slots"
+type = "text"
+required = false
+source = "user"
+help = "Special-looking technology cells and coordinates, or 'none'."
+
+[[steps.fields]]
+id = "freighter.array-index"
+label = "Probe candidate array index"
+type = "integer"
+required = true
+source = "log"
+selector = "freighter_store"
+value_pointer = "/data/array_index"
+min = 0
+help = "Candidate index 7 for freighter inventory."
+
+[[steps.fields]]
+id = "freighter.technology-array-index"
+label = "Probe technology candidate index"
+type = "integer"
+required = true
+source = "log"
+selector = "freighter_technology_store"
+value_pointer = "/data/array_index"
+min = 0
+help = "Candidate index 8 for freighter technology."
+
+[[steps.fields]]
+id = "freighter.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "freighter-grid"
+prompt = "Optionally capture the freighter inventory and technology views with the observed items."
+association = "freighter_store"
+required = false
+
+[[steps.cross_checks]]
+id = "freighter-role"
+ui_prompt = "Identify the open freighter inventory role and record its observed array/index."
+probe_prompt = "Inspect candidate mInventories[7] array/array_index and contents against the open freighter UI."
+selector = "freighter_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "freighter-capacity"
+ui_prompt = "Read the freighter inventory dimensions, capacity, and valid slots."
+probe_prompt = "Inspect width, height, capacity, valid_slots.valid_count, and valid coordinates for candidate mInventories[7]."
+selector = "freighter_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "freighter-element"
+ui_prompt = "Read the freighter item/technology identity, category, coordinate, amount, and maximum."
+probe_prompt = "Find the matching coordinate in store.elements and compare id, type, amount, and max_amount."
+selector = "freighter_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "freighter-stack-group"
+ui_prompt = "Read the visible freighter item's displayed maximum/stack limit from the UI."
+probe_prompt = "Inspect candidate mInventories[7] stack_size_group.value/name and the matching element max_amount."
+selector = "freighter_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "freighter-special"
+ui_prompt = "Inspect the freighter inventory's empty, invalid, and special-looking cells."
+probe_prompt = "Inspect candidate mInventories[7] special_slots.slots and the empty-element representation in store.elements."
+selector = "freighter_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "freighter-technology-stack-group"
+ui_prompt = "Read the freighter technology's displayed stack/charge limit, or record that the UI shows none."
+probe_prompt = "Inspect candidate mInventories[8] stack_size_group.value/name and the matching element max_amount."
+selector = "freighter_technology_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "freighter-technology-special"
+ui_prompt = "Read the freighter technology special-looking cells and installed technology."
+probe_prompt = "Inspect candidate mInventories[8] special_slots.slots and store.elements; compare only UI-visible cells."
+selector = "freighter_technology_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "storage-container"
+order = 170
+phase = "procedure"
+title = "Observe the prepared base storage container"
+instruction = "Return to the test base, open the prepared storage container, and record its in-game name, visible capacity, contents, and any special slots. The reference-derived candidates are mInventories[12..21] with 12 as the first container, but the open UI must establish which index actually matches. Press F8, then F6, and wait for the snapshot; this snapshot still covers all arrays and supplies the container's candidate index comparison. If the container is not accessible or its contents do not match mInventories[12], keep the mapping as an open question, record an anomaly/not-covered reason, and do not attach the evidence to a different container."
+next_action = "Enter the container name, capacity, contents, and observed index; Cross_Check candidate mInventories[12]."
+expected = [
+    "F8 marker and one complete F6 snapshot",
+    "Container in-game name, visible capacity, contents, and special slots",
+    "Whether the open UI contents match mInventories[12]",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#1-inventory_layout"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "storage_container_store"
+min_count = 1
+
+[[steps.fields]]
+id = "storage-container.name"
+label = "Container in-game name"
+type = "string"
+required = true
+source = "user"
+help = "The exact name shown by the game UI, including any custom name or fallback."
+
+[[steps.fields]]
+id = "storage-container.observed-index"
+label = "Observed container array index"
+type = "integer"
+required = true
+source = "user"
+min = 0
+max = 32
+help = "The index whose contents and name match the open UI; reference candidates are 12..21."
+
+[[steps.fields]]
+id = "storage-container.matches-index-12"
+label = "Open UI matches mInventories[12]"
+type = "enum"
+required = true
+source = "user"
+allowed = ["yes", "no", "unresolved", "not-observed"]
+help = "If no, keep the mapping open and do not attach name/contents evidence to another index silently."
+
+[[steps.fields]]
+id = "storage-container.columns"
+label = "Visible columns"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Columns in the container grid."
+
+[[steps.fields]]
+id = "storage-container.rows"
+label = "Visible rows"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 1
+max = 20
+help = "Rows in the container grid."
+
+[[steps.fields]]
+id = "storage-container.capacity"
+label = "Visible capacity/usable slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Capacity or usable slots shown by the UI."
+
+[[steps.fields]]
+id = "storage-container.valid-slots"
+label = "Valid slots"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Cells presented as valid."
+
+[[steps.fields]]
+id = "storage-container.special-slots"
+label = "Special slots"
+type = "text"
+required = true
+source = "user"
+help = "Coordinates and appearance of special cells, or 'none'."
+
+[[steps.fields]]
+id = "storage-container.contents"
+label = "Visible contents"
+type = "text"
+required = true
+source = "user"
+help = "For each visible item: UI name, category, (x,y), amount, and maximum."
+
+[[steps.fields]]
+id = "storage-container.stack-limits"
+label = "Visible stack limits"
+type = "text"
+required = true
+source = "user"
+help = "For each visible stack, record the UI name and displayed stack limit; use 'none displayed' where applicable."
+
+[[steps.fields]]
+id = "storage-container.probe-name"
+label = "Probe store name"
+type = "string"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/name"
+help = "The candidate store's fixed-string name, for comparison with the UI title."
+
+[[steps.fields]]
+id = "storage-container.array-index"
+label = "Probe candidate array index"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/array_index"
+min = 0
+help = "Candidate index 12; the open UI decides whether it is correct."
+
+[[steps.fields]]
+id = "storage-container.probe-capacity"
+label = "Probe capacity"
+type = "integer"
+required = true
+source = "log"
+selector = "storage_container_store"
+value_pointer = "/data/capacity"
+min = 0
+help = "The candidate store's capacity for comparison with the UI."
+
+[[steps.fields]]
+id = "storage-container.snapshot-number"
+label = "F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "Cite this snapshot number and store array/array_index in the Cross_Check text."
+
+[[steps.screenshots]]
+id = "storage-container-grid"
+prompt = "Optionally capture the open storage container, its in-game name, capacity, and contents."
+association = "storage_container_store"
+required = false
+
+[[steps.cross_checks]]
+id = "storage-container-role"
+ui_prompt = "Read the container's in-game name and identify the store array/index whose contents match the open UI."
+probe_prompt = "Inspect candidate mInventories[12] array/array_index, name, and contents; compare with the open container without assuming the index."
+selector = "storage_container_store"
+value_pointer = "/data/array_index"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "storage-container-name"
+ui_prompt = "Read the container title/name shown by the game UI, including custom text or fallback."
+probe_prompt = "Inspect the candidate store's name field and compare it with the UI title; note that an empty/default name may need separate fallback evidence."
+selector = "storage_container_store"
+value_pointer = "/data/name"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "storage-container-capacity"
+ui_prompt = "Read the container columns, rows, capacity, and valid slots."
+probe_prompt = "Inspect width, height, capacity, valid_slots.valid_count, and valid coordinates for the matching store."
+selector = "storage_container_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "storage-container-contents"
+ui_prompt = "Read each visible container item identity, category, (x,y), amount, and maximum."
+probe_prompt = "For the matching store, find each store.elements coordinate and compare id, type, amount, and max_amount. If the contents do not match this store, record a mismatch/open mapping."
+selector = "storage_container_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "storage-container-stack-group"
+ui_prompt = "Read each visible container stack's displayed maximum/stack limit from the UI."
+probe_prompt = "For the matching store, inspect stack_size_group.value/name and each matching element max_amount; compare them with the UI limits."
+selector = "storage_container_store"
+value_pointer = "/data/stack_size_group/value"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "storage-container-special"
+ui_prompt = "Read the container's special-looking cells and empty slots."
+probe_prompt = "Inspect special_slots.slots and the store's empty-element representation; compare only UI-visible cells."
+selector = "storage_container_store"
+value_pointer = "/data/special_slots/slots"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+# ---------------------------------------------------------------------------
+# Final persistence: save -> reload -> dump -> compare, in this order.
+# All cleanup must be complete before these phases begin.
+# ---------------------------------------------------------------------------
+
+[[steps]]
+id = "persistence-save"
+order = 900
+phase = "persistence-save"
+title = "Final save: finish cleanup and save the Test_Save"
+instruction = "Finish every probe action and all cleanup before starting this four-phase persistence sequence; never add cleanup after it. Return the character to the recorded safe base position and leave all inventories in the intended final state. Save in the recorded Test_Save slot with the game's normal save action and record the save time and whether the automatic or manual files were updated. Do not save in any other slot."
+next_action = "Confirm cleanup is finished and the final state is recorded, then save only the Test_Save."
+expected = [
+    "All cleanup completed before the final sequence",
+    "Character at the safe base position",
+    "Only the recorded Test_Save slot saved",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "persistence-save.cleanup-complete"
+label = "Cleanup complete before final sequence"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true before saving; if false, finish cleanup before starting persistence-save again."
+
+[[steps.fields]]
+id = "persistence-save.final-position"
+label = "Final character position"
+type = "string"
+required = true
+source = "user"
+help = "The recorded safe base position."
+
+[[steps.fields]]
+id = "persistence-save.final-inventory-state"
+label = "Intended final inventory state"
+type = "text"
+required = true
+source = "user"
+help = "Expected exosuit general/technology/cargo, multi-tool, ship, vehicle, freighter, and container state before saving."
+
+[[steps.fields]]
+id = "persistence-save.time"
+label = "Save time"
+type = "timestamp"
+required = true
+source = "user"
+help = "Time of the final save in the Test_Save slot."
+
+[[steps.fields]]
+id = "persistence-save.files-updated"
+label = "Save files updated"
+type = "enum"
+required = true
+source = "user"
+allowed = ["automatic", "manual", "both", "unknown"]
+help = "Which member of the recorded slot pair the game updated."
+
+[[steps]]
+id = "persistence-reload"
+order = 910
+phase = "persistence-reload"
+title = "Reload the same Test_Save slot"
+instruction = "Leave the loaded state and load that same recorded Test_Save slot again. Confirm it is the test slot, not a different slot or an older restore point, and confirm its marker. Do not perform cleanup or item moves after the save. If the marker or state is wrong, stop without saving and follow the restore/confirmation procedure in test-save.md."
+next_action = "Confirm the same slot and marker, then wait for a stable world before the dump."
+expected = [
+    "Same Test_Save slot reloaded",
+    "Slot marker confirmed",
+    "No other slot loaded or changed",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "persistence-reload.same-slot"
+label = "Same Test_Save slot reloaded"
+type = "boolean"
+required = true
+source = "user"
+help = "Must be true; an older restore point is not the expected slot state."
+
+[[steps.fields]]
+id = "persistence-reload.marker-confirmed"
+label = "Test_Save marker confirmed"
+type = "boolean"
+required = true
+source = "user"
+help = "The in-game marker still matches the recorded Test_Save."
+
+[[steps.fields]]
+id = "persistence-reload.time"
+label = "Reload time"
+type = "timestamp"
+required = true
+source = "user"
+help = "Time the same slot was reloaded."
+
+[[steps.fields]]
+id = "persistence-reload.loaded-state"
+label = "Post-reload loaded state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["loaded-and-stable", "loading", "wrong-slot", "unknown"]
+help = "The world must be stable before the F8/F6 dump."
+
+[[steps]]
+id = "persistence-dump"
+order = 920
+phase = "persistence-dump"
+title = "Dump the post-reload inventory and player state"
+instruction = "Once the reloaded world and inventory UI are stable, reopen exosuit general, technology, and cargo and record the post-reload values needed for comparison. Press F8, then F6 for the post-reload dump and wait for completion. Record the snapshot number and the Session_Log reference. The ordered Session_Log is the dump; do not perform another item move as a dump."
+next_action = "Confirm the post-reload marker/snapshot and enter the post-reload UI values."
+expected = [
+    "Post-reload F8 marker and one complete F6 snapshot",
+    "Post-reload player-state and store records",
+    "Post-reload UI values for comparison",
+]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.observations]]
+selector = "player_state"
+min_count = 1
+
+[[steps.observations]]
+selector = "snapshot_complete"
+min_count = 1
+
+[[steps.observations]]
+selector = "exosuit_general_store"
+min_count = 1
+
+[[steps.fields]]
+id = "post-reload.loaded-state"
+label = "Post-reload world state"
+type = "enum"
+required = true
+source = "user"
+allowed = ["loaded-and-stable", "loading", "wrong-slot", "unknown"]
+help = "Actual UI state before the dump."
+
+[[steps.fields]]
+id = "post-reload.player-name"
+label = "Post-reload player name/title"
+type = "string"
+required = true
+source = "user"
+help = "The Test_Save marker shown after reload."
+
+[[steps.fields]]
+id = "post-reload.player-state-consistent"
+label = "Post-reload probe consistency"
+type = "boolean"
+required = true
+source = "log"
+selector = "player_state"
+value_pointer = "/data/consistent"
+help = "Probe observation for the post-reload snapshot."
+
+[[steps.fields]]
+id = "post-reload.general-capacity"
+label = "Post-reload exosuit-general capacity"
+type = "integer"
+required = true
+source = "user"
+unit = "slots"
+min = 0
+max = 400
+help = "Visible capacity/usable slots after reload."
+
+[[steps.fields]]
+id = "post-reload.stack-limit"
+label = "Post-reload displayed stack limit"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Post-reload stack limit for the known exosuit-general stack."
+
+[[steps.fields]]
+id = "post-reload.empty-valid-slot"
+label = "Post-reload empty valid slot"
+type = "string"
+required = true
+source = "user"
+help = "Post-reload (x,y) of the empty valid exosuit-general cell."
+
+[[steps.fields]]
+id = "post-reload.substance-amount"
+label = "Post-reload substance amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Post-reload amount of the known substance."
+
+[[steps.fields]]
+id = "post-reload.substance-max"
+label = "Post-reload substance maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Post-reload maximum shown for the known substance."
+
+[[steps.fields]]
+id = "post-reload.substance-coordinate"
+label = "Post-reload substance coordinate"
+type = "string"
+required = true
+source = "user"
+help = "Post-reload (x,y) of the known substance."
+
+[[steps.fields]]
+id = "post-reload.product-amount"
+label = "Post-reload product amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Post-reload amount of the known product."
+
+[[steps.fields]]
+id = "post-reload.product-max"
+label = "Post-reload product maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Post-reload maximum shown for the known product."
+
+[[steps.fields]]
+id = "post-reload.product-coordinate"
+label = "Post-reload product coordinate"
+type = "string"
+required = true
+source = "user"
+help = "Post-reload (x,y) of the known product."
+
+[[steps.fields]]
+id = "post-reload.technology-charge"
+label = "Post-reload technology charge"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Post-reload charge/amount of the known technology."
+
+[[steps.fields]]
+id = "post-reload.cargo-amount"
+label = "Post-reload cargo amount"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+help = "Post-reload amount of the known cargo stack."
+
+[[steps.fields]]
+id = "post-reload.technology-coordinate"
+label = "Post-reload technology coordinate"
+type = "string"
+required = true
+source = "user"
+help = "Post-reload (x,y) of the known installed technology."
+
+[[steps.fields]]
+id = "post-reload.technology-max"
+label = "Post-reload technology maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "charge"
+min = 0
+help = "Post-reload maximum charge/amount shown for the known technology."
+
+[[steps.fields]]
+id = "post-reload.cargo-coordinate"
+label = "Post-reload cargo coordinate"
+type = "string"
+required = true
+source = "user"
+help = "Post-reload (x,y) of the known exosuit-cargo stack."
+
+[[steps.fields]]
+id = "post-reload.cargo-max"
+label = "Post-reload cargo maximum"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 1
+help = "Post-reload maximum shown for the known cargo stack."
+
+[[steps.fields]]
+id = "post-reload.snapshot-number"
+label = "Post-reload F6 snapshot number"
+type = "integer"
+required = true
+source = "log"
+selector = "snapshot_complete"
+value_pointer = "/data/snapshot"
+min = 1
+help = "The dump snapshot number for the final comparison."
+
+[[steps.fields]]
+id = "post-reload.log-reference"
+label = "Session_Log reference"
+type = "string"
+required = true
+source = "user"
+help = "The session.jsonl path plus the marker/seq/snapshot range that forms the dump."
+
+[[steps.screenshots]]
+id = "post-reload-grid"
+prompt = "Optionally capture the post-reload exosuit grids and player state used for the dump."
+association = "exosuit_general_store"
+required = false
+
+[[steps.cross_checks]]
+id = "post-reload-player-state"
+ui_prompt = "Confirm the reloaded Test_Save marker and stable loaded state."
+probe_prompt = "Inspect the post-reload player-state record and compare available, readable, name_with_title, mInventories[0] plausibility, and consistent with the UI."
+selector = "player_state"
+value_pointer = "/data/consistent"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "post-reload-general-capacity"
+ui_prompt = "Read the post-reload exosuit-general capacity and usable cells."
+probe_prompt = "Inspect the post-reload mInventories[0] width, height, capacity, and valid_slots; retain the values for the final comparison."
+selector = "exosuit_general_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "persistence-compare"
+order = 930
+phase = "persistence-compare"
+title = "Compare post-reload state with the pre-save expected state"
+instruction = "Compare the post-reload UI with the expected state recorded before the save, not merely with the pre-save observation. Compare the post-reload snapshot with the earlier stable snapshots for the same array/array_index and record any changed array, capacity, item amount, or slot state. Use the Cross_Checks and the recorded snapshot references. Finish by recording an overall pass, fail, or unresolved result with discrepancies. No cleanup or additional in-game action belongs after this phase."
+next_action = "Record the UI and snapshot comparisons, every difference, and the overall result."
+expected = [
+    "Post-reload UI compared with the pre-save expected state",
+    "Post-reload snapshot compared with earlier stable snapshots for the same array/index",
+    "All changed arrays, capacities, amounts, and slot states recorded",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "compare.expected-state-reference"
+label = "Pre-save expected-state reference"
+type = "string"
+required = true
+source = "user"
+help = "The starting-state fields and earlier step/snapshot references that define the expected state."
+
+[[steps.fields]]
+id = "compare.ui-vs-expected"
+label = "Post-reload UI versus expected"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare with the pre-save expected state, not only the immediately pre-save observation."
+
+[[steps.fields]]
+id = "compare.snapshot-vs-earlier"
+label = "Post-reload snapshot versus earlier stable snapshots"
+type = "enum"
+required = true
+source = "user"
+allowed = ["match", "mismatch", "unresolved", "not-observed"]
+help = "Compare the same array/array_index and store fields across snapshots."
+
+[[steps.fields]]
+id = "compare.changed-arrays"
+label = "Changed arrays"
+type = "text"
+required = true
+source = "user"
+help = "List changed array/array_index values or 'none'."
+
+[[steps.fields]]
+id = "compare.changed-capacities"
+label = "Changed capacities"
+type = "text"
+required = true
+source = "user"
+help = "List capacity/width/height/valid-slot changes or 'none'."
+
+[[steps.fields]]
+id = "compare.changed-items"
+label = "Changed items or amounts"
+type = "text"
+required = true
+source = "user"
+help = "List item identity, coordinate, amount, max_amount, or stack changes or 'none'."
+
+[[steps.fields]]
+id = "compare.changed-slots"
+label = "Changed slot states"
+type = "text"
+required = true
+source = "user"
+help = "List valid/special/empty slot changes or 'none'."
+
+[[steps.fields]]
+id = "compare.discrepancy-notes"
+label = "Discrepancy notes"
+type = "text"
+required = false
+source = "user"
+help = "Keep both values and the discrepancy; do not select the probe value only because it has more digits."
+
+[[steps.fields]]
+id = "compare.result"
+label = "Final comparison result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "unresolved"]
+help = "Pass only when the post-reload state agrees with the expected state or every difference is explained."
+
+[[steps.cross_checks]]
+id = "compare-exosuit-capacity"
+ui_prompt = "Compare the post-reload exosuit-general capacity/usable cells with the expected values recorded in exosuit-general."
+probe_prompt = "Compare the post-reload mInventories[0] capacity with the earlier stable snapshot for the same array/index and record any difference."
+selector = "exosuit_general_store"
+value_pointer = "/data/capacity"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "compare-exosuit-elements"
+ui_prompt = "Compare the post-reload known substance and product coordinates, amounts, maxima, and empty valid slot with the pre-save expected values."
+probe_prompt = "Compare the post-reload store.elements with the earlier stable exosuit-general snapshot by coordinate; record changed ids, types, amounts, max_amount, and empty cells."
+selector = "exosuit_general_store"
+value_pointer = "/data/store/elements"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps.cross_checks]]
+id = "compare-player-state"
+ui_prompt = "Compare the post-reload loaded/stable state with the stable-world baseline and the Test_Save marker."
+probe_prompt = "Compare post-reload player-state available/readable/name_with_title/mInventories[0]/consistent with the baseline player-state record; record every difference."
+selector = "player_state"
+value_pointer = "/data/consistent"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+instruction = "After the final save/reload/dump/compare sequence, exit NMS through its normal quit action and wait for the pyMHF process to exit. Do not delete or edit the log. Run ./dev probe-check 'probes/output/<session-id>/session.jsonl' using the real session directory; the input is session.jsonl, not session.json. Continue only with exit status 0, then review counts by probe and kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the closing record. A skipped hook is not an observation. Attach the checker output and completed checklist to the session record. The Companion only shows/copies this command and records the user-marked result; it does not run the checker or claim a pass."
+id = "probe-check"
+order = 940
+phase = "procedure"
+title = "Exit NMS and run the Probe_Output_Checker"
+next_action = "Record the checker exit status and counts, attach its output, or keep the evidence incomplete."
+expected = [
+    "NMS exited normally and the session writer closed the log",
+    "probe-check exits 0 on the actual session.jsonl",
+    "Counts and integrity findings reviewed",
+    "Checker output and checklist attached",
+]
+source = "docs/testing/probe-sessions.md#common-finish-and-probe-check"
+
+[[steps.fields]]
+id = "probe-check.exit-code"
+label = "probe-check exit code"
+type = "integer"
+required = true
+source = "user"
+min = 0
+max = 255
+help = "The actual command exit status; 0 is required to continue."
+
+[[steps.fields]]
+id = "probe-check.result"
+label = "User-marked probe-check result"
+type = "enum"
+required = true
+source = "user"
+allowed = ["pass", "fail", "not-run", "not-applicable"]
+help = "This is a user-recorded result; the Companion does not run or certify the checker."
+
+[[steps.fields]]
+id = "probe-check.errors"
+label = "Error records"
+type = "integer"
+required = true
+source = "user"
+unit = "records"
+min = 0
+help = "Error count from the checker summary."
+
+[[steps.fields]]
+id = "probe-check.anomalies"
+label = "Anomaly records"
+type = "integer"
+required = true
+source = "user"
+unit = "records"
+min = 0
+help = "Anomaly count; review each one before citing evidence."
+
+[[steps.fields]]
+id = "probe-check.layout-unverified"
+label = "layout_unverified records"
+type = "integer"
+required = true
+source = "user"
+unit = "records"
+min = 0
+help = "Records read through unverified layouts during a Build_Mismatch."
+
+[[steps.fields]]
+id = "probe-check.skipped-hooks"
+label = "Skipped hooks"
+type = "integer"
+required = true
+source = "user"
+unit = "hooks"
+min = 0
+help = "Skipped hooks are not observations; record the reasons."
+
+[[steps.fields]]
+id = "probe-check.dropped-records"
+label = "Dropped records"
+type = "integer"
+required = true
+source = "user"
+unit = "records"
+min = 0
+help = "Dropped-record count from the checker summary."
+
+[[steps.fields]]
+id = "probe-check.closing-record"
+label = "Closing record"
+type = "enum"
+required = true
+source = "user"
+allowed = ["present", "missing", "unknown"]
+help = "A missing close means the log is incomplete even when observations parsed."
+
+[[steps.fields]]
+id = "probe-check.output-reference"
+label = "Checker output reference"
+type = "string"
+required = true
+source = "user"
+help = "Where the checker output and completed checklist are attached to the session record."
+
+[[steps.fields]]
+id = "probe-check.counts-notes"
+label = "Counts and integrity notes"
+type = "text"
+required = false
+source = "user"
+help = "Record counts by probe/kind and any malformed, out-of-order, truncated, or anomalous evidence."
