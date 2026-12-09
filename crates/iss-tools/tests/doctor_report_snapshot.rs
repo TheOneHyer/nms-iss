@@ -67,6 +67,7 @@ fn fixed_local() -> LocalConfig {
         game_build: "186923".to_owned(),
         game_build_source: "marker+resource".to_owned(),
         steam_buildid: "26924890".to_owned(),
+        steam_dir: r"D:\Steam".to_owned(),
     }
 }
 

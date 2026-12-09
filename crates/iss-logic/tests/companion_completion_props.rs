@@ -282,7 +282,7 @@ fn field_source() -> impl Strategy<Value = FieldSource> {
     prop::sample::select(&[FieldSource::User, FieldSource::Metadata, FieldSource::Log])
 }
 
-fn field_state(kind: FieldKind, source: FieldSource) -> impl Strategy<Value = FieldState> {
+fn field_state(kind: FieldKind, source: &FieldSource) -> impl Strategy<Value = FieldState> + use<> {
     let mut states = vec![
         FieldState::Missing,
         FieldState::Valid,
@@ -292,7 +292,7 @@ fn field_state(kind: FieldKind, source: FieldSource) -> impl Strategy<Value = Fi
     if kind != FieldKind::String {
         states.push(FieldState::Invalid);
     }
-    if source == FieldSource::Log {
+    if source == &FieldSource::Log {
         states.push(FieldState::LayoutUnverified);
     }
     prop::sample::select(states)
@@ -300,7 +300,7 @@ fn field_state(kind: FieldKind, source: FieldSource) -> impl Strategy<Value = Fi
 
 fn field_seed() -> impl Strategy<Value = (FieldKind, FieldSource, bool, FieldState)> {
     (field_kind(), field_source(), any::<bool>()).prop_flat_map(|(kind, source, required)| {
-        field_state(kind, source).prop_map(move |state| (kind, source, required, state))
+        field_state(kind, &source).prop_map(move |state| (kind, source.clone(), required, state))
     })
 }
 
@@ -634,7 +634,7 @@ fn build_field(policy: &FieldPolicy) -> StepField {
         label: format!("Field {}", policy.id),
         field_type: policy.kind.field_type(),
         required: policy.required,
-        source: policy.source,
+        source: policy.source.clone(),
         help: "Read the value.".to_owned(),
         unit: (policy.kind == FieldKind::Integer).then(|| "slots".to_owned()),
         allowed: if policy.kind == FieldKind::Enum {
@@ -663,7 +663,7 @@ fn insert_field(run: &mut StepRun, policy: &FieldPolicy, seq: &mut u64) {
         FieldState::Empty => FieldKind::empty_value(),
         FieldState::Invalid => policy.kind.invalid_value(),
     };
-    let mut stored = match policy.source {
+    let mut stored = match &policy.source {
         FieldSource::User => FieldValue::new(value, Provenance::User),
         FieldSource::Metadata => FieldValue::new(value, Provenance::Metadata),
         FieldSource::Log => {
@@ -672,11 +672,15 @@ fn insert_field(run: &mut StepRun, policy: &FieldPolicy, seq: &mut u64) {
             *seq += 1;
             FieldValue::from_log(value, reference)
         }
+        FieldSource::Pipeline { .. } => FieldValue::new(value, Provenance::Pipeline),
+        FieldSource::Checker { .. } => FieldValue::new(value, Provenance::Checker),
     };
     if policy.state == FieldState::WrongProvenance {
-        stored.provenance = match policy.source {
+        stored.provenance = match &policy.source {
             FieldSource::User => Provenance::Metadata,
             FieldSource::Metadata | FieldSource::Log => Provenance::User,
+            FieldSource::Pipeline { .. } => Provenance::Checker,
+            FieldSource::Checker { .. } => Provenance::Pipeline,
         };
     }
     run.fields.insert(policy.id.clone(), stored);

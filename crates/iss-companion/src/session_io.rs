@@ -1227,6 +1227,11 @@ pub struct TailPollOutcome {
     pub bytes_read: u64,
     /// True when `session.jsonl` existed during this poll.
     pub log_present: bool,
+    /// True for the first successful read after attach, resume, or rescan.
+    ///
+    /// Records carried by this poll are the catch-up batch: the Workbench
+    /// marks them as Backlog observations and never auto-registers them.
+    pub catch_up: bool,
 }
 
 impl TailPollOutcome {
@@ -1271,6 +1276,8 @@ pub struct TailPoller {
     previous_len: Option<u64>,
     saw_log: bool,
     last_status: TailStatus,
+    /// False until the first successful read after attach, resume, or rescan.
+    catch_up_complete: bool,
 }
 
 impl TailPoller {
@@ -1323,6 +1330,7 @@ impl TailPoller {
             previous_len: None,
             saw_log: false,
             last_status: TailStatus::Waiting,
+            catch_up_complete: false,
         }
     }
 
@@ -1418,11 +1426,17 @@ impl TailPoller {
             self.last_status = report.status;
         }
 
+        let catch_up = log_present && !self.catch_up_complete;
+        if log_present {
+            self.catch_up_complete = true;
+        }
+
         TailPollOutcome {
             events,
             status: report,
             bytes_read,
             log_present,
+            catch_up,
         }
     }
 
@@ -1463,6 +1477,7 @@ impl TailPoller {
             .collect();
         self.previous_len = None;
         self.last_status = TailStatus::Waiting;
+        self.catch_up_complete = false;
         events
     }
 

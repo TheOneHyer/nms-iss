@@ -1,6 +1,7 @@
 #Requires -Version 7
 # Pester 5 tests for the Probe_Runner (tools/probe-run.ps1 and
 # tools/lib/ProbeRun.psm1). Requirements 10.1-10.13 and 21.5, 21.7.
+# The -ResultJson coverage also satisfies probe-workbench Requirement 24.7.
 #
 # Every fixture lives under $TestDrive. The doctor, signature scan, process
 # list, and backup are injected scriptblocks, so these tests never run the
@@ -262,7 +263,8 @@ nmspy_internal = false
             [scriptblock]$DoctorScript,
             [scriptblock]$SigscanScript,
             [scriptblock]$ProcessListScript,
-            [scriptblock]$BackupScript
+            [scriptblock]$BackupScript,
+            [switch]$ResultJson
         )
 
         $parameters = @{
@@ -290,6 +292,7 @@ nmspy_internal = false
         if ($null -ne $SigscanScript) { $parameters.SigscanScript = $SigscanScript }
         if ($null -ne $ProcessListScript) { $parameters.ProcessListScript = $ProcessListScript }
         if ($null -ne $BackupScript) { $parameters.BackupScript = $BackupScript }
+        if ($ResultJson) { $parameters.ResultJson = $true }
         return $parameters
     }
 
@@ -325,6 +328,242 @@ nmspy_internal = false
             Stderr = $stderr
         }
     }
+
+    $script:RunnerJsonPrefix = 'ISS-PROBE-RUN-JSON '
+    $script:ProbeRunScriptPath = Join-Path -Path $script:RepoRoot -ChildPath 'tools\probe-run.ps1'
+
+    function Get-RunnerJsonRecords {
+        <#
+        .SYNOPSIS
+            Returns every ISS-PROBE-RUN-JSON stdout line with its raw JSON and
+            parsed payload. A malformed or multiline prefixed line fails.
+        #>
+        param([Parameter(Mandatory)][AllowEmptyString()][string]$Stdout)
+
+        $records = [Collections.Generic.List[object]]::new()
+        foreach ($line in ($Stdout -split "\r?\n")) {
+            if (-not $line.StartsWith($script:RunnerJsonPrefix, [StringComparison]::Ordinal)) {
+                continue
+            }
+            $json = $line.Substring($script:RunnerJsonPrefix.Length)
+            if ([string]::IsNullOrWhiteSpace($json) -or $json.Contains("`r") -or $json.Contains("`n")) {
+                throw "prefixed runner JSON is empty or spans lines: '$line'"
+            }
+            $payload = $json | ConvertFrom-Json -ErrorAction Stop
+            if ($null -eq $payload) {
+                throw "prefixed runner JSON is not an object: '$line'"
+            }
+            $records.Add([pscustomobject]@{
+                Line    = $line
+                Json    = $json
+                Payload = $payload
+            })
+        }
+        return @($records)
+    }
+
+    function Get-RunnerFinalResult {
+        <# Returns the last prefixed Runner_Result and requires every field. #>
+        param([Parameter(Mandatory)][AllowEmptyString()][string]$Stdout)
+
+        $records = @(Get-RunnerJsonRecords -Stdout $Stdout)
+        if ($records.Count -eq 0) {
+            throw 'no ISS-PROBE-RUN-JSON lines were written'
+        }
+        $final = $records[$records.Count - 1].Payload
+        $names = @($final.PSObject.Properties.Name)
+        $required = @(
+            'schema', 'stage', 'success', 'exit_code', 'dry_run',
+            'failure_code', 'failure_reason', 'game_build', 'nmspy',
+            'build_mismatch', 'allow_build_mismatch', 'probes',
+            'session_id', 'session_dir', 'backup_dir', 'mods_dir',
+            'game_launch'
+        )
+        foreach ($name in $required) {
+            if ($names -notcontains $name) {
+                throw "final Runner_Result is missing '$name'"
+            }
+        }
+        return $final
+    }
+
+    function New-ProbeRunEntryWrapper {
+        <#
+        .SYNOPSIS
+            Writes a TestDrive wrapper that invokes the real probe-run.ps1
+            with injected doctor, sigscan, process-list, and backup results.
+            The wrapper is needed because probe-run.ps1 ends with exit and a
+            -File argument cannot receive a ScriptBlock.
+        #>
+        param([Parameter(Mandatory)][string]$Path)
+
+        $content = @'
+#Requires -Version 7
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$ProbeRunScript,
+    [Parameter(Mandatory)][string]$FixtureRoot,
+    [Parameter(Mandatory)][ValidateSet('success', 'mismatch')][string]$Scenario
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$repo = Join-Path -Path $FixtureRoot -ChildPath 'repo'
+$probes = Join-Path -Path $repo -ChildPath 'probes'
+$topics = Join-Path -Path $probes -ChildPath 'topics'
+$output = Join-Path -Path $probes -ChildPath 'output'
+$backupRoot = Join-Path -Path $FixtureRoot -ChildPath 'backups'
+$backupDirectory = Join-Path -Path $backupRoot -ChildPath 'NMS-20261206-010203'
+$gameDirectory = Join-Path -Path $FixtureRoot -ChildPath 'game'
+$savesDirectory = Join-Path -Path $FixtureRoot -ChildPath 'saves'
+$mismatch = $Scenario -eq 'mismatch'
+
+$doctor = [pscustomobject]@{
+    ExitCode = 0
+    Output = 'injected doctor fixture'
+    LocalConfig = [pscustomobject]@{
+        Exists = $true
+        GameBuild = '187408'
+        GameDirectory = $gameDirectory
+        SavesDirectory = $savesDirectory
+    }
+    DoctorReport = [pscustomobject]@{
+        game = [pscustomobject]@{ dir = $gameDirectory }
+        nmsrs = [pscustomobject]@{ installed = $false; loader_file = '' }
+        conflicts = [pscustomobject]@{ winhttp_dll = $false; asi_loader = $false }
+        nmspy = [pscustomobject]@{
+            installed = if ($mismatch) { '187080.0' } else { '187408.0' }
+            matches_build = -not $mismatch
+        }
+    }
+}
+$scan = [pscustomobject]@{
+    ExitCode = 0
+    Output = 'injected sigscan fixture'
+    generated_at = '2026-12-06T01:02:03Z'
+    exe_sha256 = ('ab' * 32)
+    signatures = @(
+        [pscustomobject]@{
+            id = 'nmspy.cGcApplication.Update'
+            status = 'unique'
+            target_rva = '0x1234'
+            pattern = '48 89 5C 24'
+            nmspy_internal = $true
+        }
+        [pscustomobject]@{
+            id = 'probe.inventory_layout.Snapshot'
+            status = 'unique'
+            target_rva = '0x2345'
+            pattern = '40 53 48 83'
+            nmspy_internal = $false
+        }
+    )
+    overlaps = @()
+}
+
+$parameters = @{
+    Probes = @('inventory_layout')
+    RepoRoot = $repo
+    ProbesRoot = $probes
+    TopicsRoot = $topics
+    ProbeOutputRoot = $output
+    LocalConfigPath = Join-Path -Path $repo -ChildPath '.iss\local.toml'
+    DoctorReportPath = Join-Path -Path $repo -ChildPath '.iss\doctor.json'
+    ScanReportPath = Join-Path -Path $repo -ChildPath '.iss\sigscan.json'
+    SignatureCatalogPath = Join-Path -Path $repo -ChildPath 'docs\re-notes\data\signatures.toml'
+    OwnershipCatalogPath = Join-Path -Path $repo -ChildPath 'docs\re-notes\data\nmsrs-ownership.toml'
+    BackupRoot = $backupRoot
+    BackupScriptPath = Join-Path -Path $repo -ChildPath 'tools\backup-saves.ps1'
+    PymhfVersion = '0.2.5'
+    Clock = { '2026-12-06T01:02:03Z' }
+    SessionId = '20261206T010203Z-ab12'
+    DoctorScript = { param($Context) $doctor }
+    SigscanScript = { param($Context) $scan }
+    ProcessListScript = { param($Context) @() }
+    BackupScript = {
+        param($Context)
+        [pscustomobject]@{
+            ExitCode = 0
+            Output = 'injected backup fixture'
+            BackupDirectory = $backupDirectory
+        }
+    }
+    ResultJson = $true
+}
+if (-not $mismatch) {
+    $parameters.AllowBuildMismatch = $true
+}
+
+& $ProbeRunScript @parameters
+$exitCode = $LASTEXITCODE
+exit $exitCode
+'@
+
+        Write-Utf8NoBom -Path $Path -Content $content
+        return (Assert-SafeTestPath $Path)
+    }
+
+    function Invoke-ProbeRunEntry {
+        <#
+        .SYNOPSIS
+            Runs the real probe-run.ps1 in a child 64-bit pwsh through the
+            TestDrive wrapper, capturing stdout, stderr, and the exit code.
+        #>
+        param(
+            [Parameter(Mandatory)][object]$Fixture,
+            [Parameter(Mandatory)][string]$WrapperPath,
+            [Parameter(Mandatory)][ValidateSet('success', 'mismatch')][string]$Scenario,
+            [int]$TimeoutSeconds = 60
+        )
+
+        $pwsh = 'C:\Program Files\PowerShell\7\pwsh.exe'
+        if (-not (Test-Path -LiteralPath $pwsh -PathType Leaf)) {
+            throw "64-bit PowerShell 7 not found at '$pwsh'"
+        }
+
+        $psi = [Diagnostics.ProcessStartInfo]::new()
+        $psi.FileName = $pwsh
+        foreach ($argument in @(
+                '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                '-File', $WrapperPath,
+                '-ProbeRunScript', $script:ProbeRunScriptPath,
+                '-FixtureRoot', $Fixture.Root,
+                '-Scenario', $Scenario)) {
+            [void]$psi.ArgumentList.Add($argument)
+        }
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+        $psi.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+        $psi.WorkingDirectory = $Fixture.Root
+
+        $process = [Diagnostics.Process]::new()
+        $process.StartInfo = $psi
+        try { [void]$process.Start() }
+        catch {
+            $process.Dispose()
+            throw "failed to start probe-run.ps1 fixture: $($_.Exception.Message)"
+        }
+
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+            try { $process.Kill($true) } catch { $null = $_ }
+            throw "probe-run.ps1 fixture did not exit within $TimeoutSeconds seconds"
+        }
+        $stdout = $stdoutTask.GetAwaiter().GetResult()
+        $stderr = $stderrTask.GetAwaiter().GetResult()
+        $exitCode = [int]$process.ExitCode
+        $process.Dispose()
+
+        return [pscustomobject]@{
+            ExitCode = $exitCode
+            Stdout   = $stdout
+            Stderr   = $stderr
+        }
+    }
 }
 
 AfterAll {
@@ -334,15 +573,78 @@ AfterAll {
 
 Describe 'Probe runner precondition gates' {
     It 'stops with no session directory when <Name>' -ForEach @(
-        @{ Name = 'the Game_Build is Unknown'; Case = 'unknown-build'; Expected = 'Game_Build is Unknown' }
-        @{ Name = 'an NMS.rs loader is present'; Case = 'nmsrs'; Expected = "NMS\.rs loader detected: 'iss_dll\.dll'" }
-        @{ Name = 'an ASI loader is present'; Case = 'asi'; Expected = 'ASI loader detected' }
-        @{ Name = 'winhttp.dll is present'; Case = 'winhttp'; Expected = "loader conflict detected: 'winhttp\.dll'" }
-        @{ Name = 'the Build_Mismatch is not approved'; Case = 'mismatch'; Expected = 'Build_Mismatch: Game_Build 187408 has nmspy 187080\.0' }
-        @{ Name = 'an nmspy internal hook is not unique'; Case = 'internal-ambiguous'; Expected = "nmspy internal hook 'nmspy\.cGcApplication\.Update' is ambiguous, not unique" }
-        @{ Name = 'NMS.exe is running'; Case = 'running-nms'; Expected = 'NMS\.exe is running' }
-        @{ Name = 'a probe name is unknown'; Case = 'unknown-probe'; Expected = "probe 'does_not_exist' does not exist" }
-        @{ Name = 'the backup fails'; Case = 'backup-failed'; Expected = 'backup-saves failed with exit code 1' }
+        @{
+            Name = 'the Game_Build is Unknown'
+            Case = 'unknown-build'
+            Expected = 'Game_Build is Unknown'
+            FailureCode = 'doctor'
+            Stages = @('doctor')
+            ExpectedProbes = @('inventory_layout')
+        }
+        @{
+            Name = 'an NMS.rs loader is present'
+            Case = 'nmsrs'
+            Expected = "NMS\.rs loader detected: 'iss_dll\.dll'"
+            FailureCode = 'loader'
+            Stages = @('doctor', 'loader')
+            ExpectedProbes = @('inventory_layout')
+        }
+        @{
+            Name = 'an ASI loader is present'
+            Case = 'asi'
+            Expected = 'ASI loader detected'
+            FailureCode = 'loader'
+            Stages = @('doctor', 'loader')
+            ExpectedProbes = @('inventory_layout')
+        }
+        @{
+            Name = 'winhttp.dll is present'
+            Case = 'winhttp'
+            Expected = "loader conflict detected: 'winhttp\.dll'"
+            FailureCode = 'loader'
+            Stages = @('doctor', 'loader')
+            ExpectedProbes = @('inventory_layout')
+        }
+        @{
+            Name = 'the Build_Mismatch is not approved'
+            Case = 'mismatch'
+            Expected = 'Build_Mismatch: Game_Build 187408 has nmspy 187080\.0'
+            FailureCode = 'build-mismatch'
+            Stages = @('doctor', 'loader', 'build-mismatch')
+            ExpectedProbes = @('inventory_layout')
+        }
+        @{
+            Name = 'an nmspy internal hook is not unique'
+            Case = 'internal-ambiguous'
+            Expected = "nmspy internal hook 'nmspy\.cGcApplication\.Update' is ambiguous, not unique"
+            FailureCode = 'signature'
+            Stages = @('doctor', 'loader', 'build-mismatch', 'signature')
+            ExpectedProbes = @('inventory_layout')
+        }
+        @{
+            Name = 'NMS.exe is running'
+            Case = 'running-nms'
+            Expected = 'NMS\.exe is running'
+            FailureCode = 'running-game'
+            Stages = @('doctor', 'loader', 'build-mismatch', 'signature', 'running-game')
+            ExpectedProbes = @('inventory_layout')
+        }
+        @{
+            Name = 'a probe name is unknown'
+            Case = 'unknown-probe'
+            Expected = "probe 'does_not_exist' does not exist"
+            FailureCode = 'probe-name'
+            Stages = @('doctor', 'loader', 'build-mismatch', 'signature', 'running-game', 'probe-names')
+            ExpectedProbes = @('does_not_exist')
+        }
+        @{
+            Name = 'the backup fails'
+            Case = 'backup-failed'
+            Expected = 'backup-saves failed with exit code 1'
+            FailureCode = 'backup'
+            Stages = @('doctor', 'loader', 'build-mismatch', 'signature', 'running-game', 'probe-names', 'backup')
+            ExpectedProbes = @('inventory_layout')
+        }
     ) {
         $case = $_
         $fixture = New-ProbeFixture "gate-$($case.Case)"
@@ -392,7 +694,7 @@ Describe 'Probe runner precondition gates' {
         $parameters = New-ProbeRunParameters -Fixture $fixture -Probes $probeNames `
             -AllowBuildMismatch:$allowMismatch -DoctorScript $doctorScript `
             -SigscanScript $sigscanScript -ProcessListScript $processScript `
-            -BackupScript $backupScript
+            -BackupScript $backupScript -ResultJson
 
         $captured = Invoke-ProbeRunCaptured $parameters
 
@@ -410,6 +712,37 @@ Describe 'Probe runner precondition gates' {
         else {
             $backupState.Calls | Should -Be 0
         }
+
+        # Every stage begins with one prefixed single-line JSON event; the
+        # final prefixed line is the Runner_Result for the failed gate.
+        $records = @(Get-RunnerJsonRecords -Stdout $captured.Stdout)
+        $records.Count | Should -Be (@($case.Stages).Count + 1)
+        for ($index = 0; $index -lt @($case.Stages).Count; $index++) {
+            $event = $records[$index].Payload
+            $event.schema | Should -Be 1
+            $event.stage | Should -Be $case.Stages[$index]
+            $event.success | Should -BeTrue
+            $event.failure_code | Should -BeNullOrEmpty
+            ($event.PSObject.Properties.Name | Sort-Object) -join ',' |
+                Should -Be 'failure_code,schema,stage,success'
+        }
+
+        $final = Get-RunnerFinalResult -Stdout $captured.Stdout
+        $final.schema | Should -Be 1
+        $final.stage | Should -Be $case.Stages[$case.Stages.Count - 1]
+        $final.success | Should -BeFalse
+        $final.exit_code | Should -Be 1
+        $final.dry_run | Should -BeFalse
+        $final.failure_code | Should -Be $case.FailureCode
+        $final.failure_reason | Should -Match $case.Expected
+        (@($final.probes) -join ',') | Should -Be (@($case.ExpectedProbes) -join ',')
+        $final.session_id | Should -BeNullOrEmpty
+        $final.session_dir | Should -BeNullOrEmpty
+        $final.backup_dir | Should -BeNullOrEmpty
+        $final.mods_dir | Should -BeNullOrEmpty
+        $final.game_launch | Should -BeNull
+        $records[$records.Count - 1].Line.StartsWith($script:RunnerJsonPrefix) | Should -BeTrue
+        $captured.Stdout | Should -Match 'Running Doctor precondition checks\.'
     }
 }
 
@@ -516,6 +849,7 @@ Describe 'Probe runner happy path' {
         $expected = (
             "[pymhf]`n" +
             "mod_dir = `"{CURR_DIR}`"`n" +
+            "interactive_console = false`n" +
             "`n" +
             "[pymhf.logging]`n" +
             "shown = false`n" +
@@ -538,6 +872,432 @@ Describe 'Probe runner happy path' {
         $expectedCommand = "pymhf run '$script:HappySessionDir\mods'"
         $userSteps[0] | Should -Be "USER STEP: $expectedCommand"
         $script:HappyRun.Result.UserStep | Should -Be $expectedCommand
+    }
+}
+
+Describe 'Probe runner -ResultJson success' {
+    BeforeAll {
+        $script:JsonSuccessFixture = New-ProbeFixture 'result-json-success'
+        $script:JsonSuccessBackupDir = Join-Path -Path $script:JsonSuccessFixture.Root `
+            -ChildPath 'backups\NMS-20261206-010203'
+        $venvScripts = Join-Path -Path $script:JsonSuccessFixture.Probes -ChildPath '.venv\Scripts'
+        [void](Assert-SafeTestPath $venvScripts)
+        [void][IO.Directory]::CreateDirectory($venvScripts)
+        $script:JsonSuccessPymhf = Join-Path -Path $venvScripts -ChildPath 'pymhf.exe'
+        Write-Utf8NoBom -Path $script:JsonSuccessPymhf -Content ''
+
+        $script:JsonSuccessBackupState = New-BackupState -Directory $script:JsonSuccessBackupDir
+        $doctor = New-DoctorFixture -Fixture $script:JsonSuccessFixture `
+            -GameBuild '187408' -NmspyVersion '187080.0' -MatchesBuild $false
+        $scan = New-ScanFixture -Fixture $script:JsonSuccessFixture
+        $doctorScript = { param($Context) $doctor }
+        $sigscanScript = { param($Context) $scan }
+        $processScript = { param($Context) @() }
+        $backupScript = {
+            param($Context)
+            $script:JsonSuccessBackupState.Calls++
+            $script:JsonSuccessBackupState.Result
+        }
+        $parameters = New-ProbeRunParameters -Fixture $script:JsonSuccessFixture `
+            -Probes @('inventory_layout') -AllowBuildMismatch -ResultJson `
+            -DoctorScript $doctorScript -SigscanScript $sigscanScript `
+            -ProcessListScript $processScript -BackupScript $backupScript
+        $script:JsonSuccessRun = Invoke-ProbeRunCaptured $parameters
+        $script:JsonSuccessLines = @($script:JsonSuccessRun.Stdout -split "\r?\n" |
+            Where-Object { $_ -ne '' })
+        $script:JsonSuccessRecords = @(Get-RunnerJsonRecords -Stdout $script:JsonSuccessRun.Stdout)
+        $script:JsonSuccessFinal = Get-RunnerFinalResult -Stdout $script:JsonSuccessRun.Stdout
+        $script:JsonSuccessSessionDir = Join-Path -Path $script:JsonSuccessFixture.Output `
+            -ChildPath '20261206T010203Z-ab12'
+        $script:JsonSuccessMods = Join-Path -Path $script:JsonSuccessSessionDir -ChildPath 'mods'
+        $script:JsonSuccessConfig = [IO.File]::ReadAllText(
+            (Join-Path -Path $script:JsonSuccessMods -ChildPath 'pymhf.toml'))
+        $script:JsonSuccessUserStep = "`$env:Path = '$venvScripts;' + `$env:Path; & '$script:JsonSuccessPymhf' run '$script:JsonSuccessMods'"
+    }
+
+    It 'writes one prefixed single-line JSON event per stage and keeps human lines' {
+        $expectedStages = @(
+            'doctor', 'loader', 'build-mismatch', 'signature',
+            'running-game', 'probe-names', 'backup', 'session-files', 'ready'
+        )
+        $script:JsonSuccessRecords.Count | Should -Be ($expectedStages.Count + 1)
+        for ($index = 0; $index -lt $expectedStages.Count; $index++) {
+            $record = $script:JsonSuccessRecords[$index]
+            $record.Line.StartsWith($script:RunnerJsonPrefix) | Should -BeTrue
+            @($record.Line -split "\r?\n").Count | Should -Be 1
+            $record.Json | Should -Not -Match '[\r\n]'
+            $event = $record.Payload
+            $event.schema | Should -Be 1
+            $event.stage | Should -Be $expectedStages[$index]
+            $event.success | Should -BeTrue
+            $event.failure_code | Should -BeNullOrEmpty
+            ($event.PSObject.Properties.Name | Sort-Object) -join ',' |
+                Should -Be 'failure_code,schema,stage,success'
+        }
+
+        $script:JsonSuccessLines | Should -Contain 'Running Doctor precondition checks.'
+        $script:JsonSuccessLines | Should -Contain 'Running Signature_Scanner precondition checks.'
+        $script:JsonSuccessLines | Should -Contain 'Running verified save backup.'
+        $script:JsonSuccessLines | Should -Contain "Backup directory: $script:JsonSuccessBackupDir"
+        $script:JsonSuccessLines | Should -Contain "Session directory: $script:JsonSuccessSessionDir"
+        $script:JsonSuccessLines | Should -Contain 'Build_Mismatch: true (Game_Build 187408, nmspy 187080.0)'
+        $script:JsonSuccessLines | Should -Contain "USER STEP: $script:JsonSuccessUserStep"
+        $script:JsonSuccessLines | Should -Contain 'Probe session is ready. The runner has not launched No Man''s Sky.'
+        @($script:JsonSuccessLines | Where-Object { $_ -like 'OPTIONAL USER STEP:*' }).Count |
+            Should -Be 1
+        $script:JsonSuccessRun.Stderr | Should -BeNullOrEmpty
+    }
+
+    It 'returns every final Runner_Result field from the real run' {
+        $final = $script:JsonSuccessFinal
+        $final.schema | Should -Be 1
+        $final.stage | Should -Be 'ready'
+        $final.success | Should -BeTrue
+        $final.exit_code | Should -Be 0
+        $final.dry_run | Should -BeFalse
+        $final.failure_code | Should -BeNullOrEmpty
+        $final.failure_reason | Should -BeNullOrEmpty
+        $final.game_build | Should -Be '187408'
+        $final.nmspy | Should -Be '187080.0'
+        $final.build_mismatch | Should -BeTrue
+        $final.allow_build_mismatch | Should -BeTrue
+        (@($final.probes) -join ',') | Should -Be 'inventory_layout'
+        $final.session_id | Should -Be '20261206T010203Z-ab12'
+        $final.session_dir | Should -Be $script:JsonSuccessSessionDir
+        $final.backup_dir | Should -Be $script:JsonSuccessBackupDir
+        $final.mods_dir | Should -Be $script:JsonSuccessMods
+
+        $final.game_launch.available | Should -BeTrue
+        $final.game_launch.reason | Should -BeNullOrEmpty
+        $final.game_launch.pymhf_exe | Should -Be $script:JsonSuccessPymhf
+        (@($final.game_launch.args) -join '|') |
+            Should -Be (@('run', $script:JsonSuccessMods) -join '|')
+        $final.game_launch.path_prefix |
+            Should -Be (Split-Path -Parent $script:JsonSuccessPymhf)
+        $final.game_launch.user_step | Should -Be $script:JsonSuccessUserStep
+
+        $script:JsonSuccessBackupState.Calls | Should -Be 1
+        Test-Path -LiteralPath (Join-Path -Path $script:JsonSuccessSessionDir -ChildPath 'session.json') `
+            -PathType Leaf | Should -BeTrue
+    }
+
+    It 'writes mods/pymhf.toml with interactive_console = false' {
+        $script:JsonSuccessConfig | Should -Match '(?m)^\[pymhf\]\r?$'
+        $script:JsonSuccessConfig | Should -Match '(?m)^interactive_console = false\r?$'
+        $script:JsonSuccessConfig | Should -Not -Match '(?m)^interactive_console = true\r?$'
+        $script:JsonSuccessConfig | Should -Match '(?m)^\[pymhf\.logging\]\r?$'
+        $script:JsonSuccessConfig | Should -Match '(?m)^log_dir = '
+        $script:JsonSuccessConfig | Should -Match '(?m)^\[pymhf\.gui\]\r?$'
+        $script:JsonSuccessConfig | Should -Match '(?m)^shown = false\r?$'
+    }
+}
+
+Describe 'Probe runner -ResultJson Build_Mismatch' {
+    It 'reports the build mismatch code, both versions, and no session or backup' {
+        $fixture = New-ProbeFixture 'result-json-build-mismatch'
+        $backupState = New-BackupState -Directory (Join-Path -Path $fixture.Root `
+            -ChildPath 'backups\NMS-20261206-010203')
+        $doctor = New-DoctorFixture -Fixture $fixture `
+            -GameBuild '187408' -NmspyVersion '187080.0' -MatchesBuild $false
+        $scan = New-ScanFixture -Fixture $fixture
+        $doctorScript = { param($Context) $doctor }
+        $sigscanScript = { param($Context) $scan }
+        $processScript = { param($Context) @() }
+        $backupScript = { param($Context) $backupState.Calls++; $backupState.Result }
+        $parameters = New-ProbeRunParameters -Fixture $fixture `
+            -Probes @('inventory_layout') -ResultJson -DoctorScript $doctorScript `
+            -SigscanScript $sigscanScript -ProcessListScript $processScript `
+            -BackupScript $backupScript
+
+        $captured = Invoke-ProbeRunCaptured $parameters
+        $final = Get-RunnerFinalResult -Stdout $captured.Stdout
+        $records = @(Get-RunnerJsonRecords -Stdout $captured.Stdout)
+
+        $captured.Result.Success | Should -BeFalse
+        $captured.Result.ExitCode | Should -Be 1
+        $final.schema | Should -Be 1
+        $final.stage | Should -Be 'build-mismatch'
+        $final.success | Should -BeFalse
+        $final.exit_code | Should -Be 1
+        $final.dry_run | Should -BeFalse
+        $final.failure_code | Should -Be 'build-mismatch'
+        $final.failure_reason | Should -Match 'Build_Mismatch: Game_Build 187408 has nmspy 187080\.0'
+        $final.game_build | Should -Be '187408'
+        $final.nmspy | Should -Be '187080.0'
+        $final.build_mismatch | Should -BeTrue
+        $final.allow_build_mismatch | Should -BeFalse
+        $final.session_id | Should -BeNullOrEmpty
+        $final.session_dir | Should -BeNullOrEmpty
+        $final.backup_dir | Should -BeNullOrEmpty
+        $final.game_launch | Should -BeNull
+        (@($records.Payload.stage)) | Should -Be @('doctor', 'loader', 'build-mismatch', 'build-mismatch')
+        $backupState.Calls | Should -Be 0
+        Test-Path -LiteralPath $fixture.Output | Should -BeFalse
+    }
+}
+
+Describe 'Probe runner -ResultJson dry run' {
+    It 'reports the dry-run result and writes no session, stub, or backup' {
+        $fixture = New-ProbeFixture 'result-json-dry-run'
+        [void](Assert-SafeTestPath $fixture.Output)
+        [void][IO.Directory]::CreateDirectory($fixture.Output)
+        $venvScripts = Join-Path -Path $fixture.Probes -ChildPath '.venv\Scripts'
+        [void](Assert-SafeTestPath $venvScripts)
+        [void][IO.Directory]::CreateDirectory($venvScripts)
+        $pymhf = Join-Path -Path $venvScripts -ChildPath 'pymhf.exe'
+        Write-Utf8NoBom -Path $pymhf -Content ''
+
+        $backupState = New-BackupState -Directory (Join-Path -Path $fixture.Root `
+            -ChildPath 'backups\NMS-20261206-010203')
+        $doctor = New-DoctorFixture -Fixture $fixture
+        $scan = New-ScanFixture -Fixture $fixture
+        $doctorScript = { param($Context) $doctor }
+        $sigscanScript = { param($Context) $scan }
+        $processScript = { param($Context) @() }
+        $backupScript = { param($Context) $backupState.Calls++; $backupState.Result }
+        $parameters = New-ProbeRunParameters -Fixture $fixture `
+            -Probes @('inventory_layout') -DryRun -ResultJson `
+            -DoctorScript $doctorScript -SigscanScript $sigscanScript `
+            -ProcessListScript $processScript -BackupScript $backupScript
+
+        $snapshot = {
+            @(Get-ChildItem -LiteralPath $fixture.Root -Recurse -Force |
+                ForEach-Object {
+                    $relative = [IO.Path]::GetRelativePath($fixture.Root, $_.FullName)
+                    "$relative|$($_.PSIsContainer)|$(if ($_.PSIsContainer) { 0 } else { $_.Length })"
+                } | Sort-Object)
+        }
+        $before = & $snapshot
+        $captured = Invoke-ProbeRunCaptured $parameters
+        $after = & $snapshot
+
+        $lines = @($captured.Stdout -split "\r?\n" | Where-Object { $_ -ne '' })
+        $records = @(Get-RunnerJsonRecords -Stdout $captured.Stdout)
+        $final = Get-RunnerFinalResult -Stdout $captured.Stdout
+        $sessionDir = Join-Path -Path $fixture.Output -ChildPath '20261206T010203Z-ab12'
+        $mods = Join-Path -Path $sessionDir -ChildPath 'mods'
+        $expectedStages = @(
+            'doctor', 'loader', 'build-mismatch', 'signature',
+            'running-game', 'probe-names', 'backup', 'session-files', 'ready'
+        )
+
+        ($after -join "`n") | Should -Be ($before -join "`n") `
+            -Because '-DryRun must not create, modify, or delete any file or directory'
+        $captured.Result.Success | Should -BeTrue
+        $captured.Result.ExitCode | Should -Be 0
+        $captured.Result.DryRun | Should -BeTrue
+        $final.success | Should -BeTrue
+        $final.exit_code | Should -Be 0
+        $final.dry_run | Should -BeTrue
+        $final.failure_code | Should -BeNullOrEmpty
+        $final.failure_reason | Should -BeNullOrEmpty
+        $final.game_build | Should -Be '187408'
+        $final.nmspy | Should -Be '187408.0'
+        $final.build_mismatch | Should -BeFalse
+        $final.allow_build_mismatch | Should -BeFalse
+        $final.session_id | Should -Be '20261206T010203Z-ab12'
+        $final.session_dir | Should -Be $sessionDir
+        $final.backup_dir | Should -BeNullOrEmpty
+        $final.mods_dir | Should -Be $mods
+        $final.game_launch.available | Should -BeTrue
+        $final.game_launch.pymhf_exe | Should -Be $pymhf
+        (@($records.Payload.stage)) | Should -Be ($expectedStages + 'ready')
+        $lines | Should -Contain 'DRY RUN: no backup, session directory, or game launch was performed.'
+        $lines | Should -Contain 'Backup directory: skipped (-DryRun)'
+        @($lines | Where-Object { $_ -like 'OPTIONAL USER STEP:*' }).Count | Should -Be 0
+        $backupState.Calls | Should -Be 0
+        Test-Path -LiteralPath $sessionDir | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path -Path $mods -ChildPath 'pymhf.toml') | Should -BeFalse
+    }
+}
+
+Describe 'Probe runner -ResultJson missing pymhf.exe' {
+    It 'keeps the run successful but reports game_launch unavailable with the reason' {
+        $fixture = New-ProbeFixture 'result-json-missing-pymhf'
+        $backupDir = Join-Path -Path $fixture.Root -ChildPath 'backups\NMS-20261206-010203'
+        $backupState = New-BackupState -Directory $backupDir
+        $doctor = New-DoctorFixture -Fixture $fixture
+        $scan = New-ScanFixture -Fixture $fixture
+        $doctorScript = { param($Context) $doctor }
+        $sigscanScript = { param($Context) $scan }
+        $processScript = { param($Context) @() }
+        $backupScript = { param($Context) $backupState.Calls++; $backupState.Result }
+        $parameters = New-ProbeRunParameters -Fixture $fixture `
+            -Probes @('inventory_layout') -ResultJson -DoctorScript $doctorScript `
+            -SigscanScript $sigscanScript -ProcessListScript $processScript `
+            -BackupScript $backupScript
+
+        $captured = Invoke-ProbeRunCaptured $parameters
+        $final = Get-RunnerFinalResult -Stdout $captured.Stdout
+        $sessionDir = Join-Path -Path $fixture.Output -ChildPath '20261206T010203Z-ab12'
+        $mods = Join-Path -Path $sessionDir -ChildPath 'mods'
+        $venvScripts = Join-Path -Path $fixture.Probes -ChildPath '.venv\Scripts'
+        $pymhf = Join-Path -Path $venvScripts -ChildPath 'pymhf.exe'
+
+        $captured.Result.Success | Should -BeTrue
+        $final.success | Should -BeTrue
+        $final.failure_code | Should -BeNullOrEmpty
+        $final.session_dir | Should -Be $sessionDir
+        $final.game_launch.available | Should -BeFalse
+        $final.game_launch.pymhf_exe | Should -Be $pymhf
+        $final.game_launch.reason | Should -Be "pyMHF executable not found: '$pymhf'"
+        (@($final.game_launch.args) -join '|') | Should -Be (@('run', $mods) -join '|')
+        $final.game_launch.path_prefix | Should -Be $venvScripts
+        $final.game_launch.user_step | Should -Be "pymhf run '$mods'"
+        Test-Path -LiteralPath $pymhf | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path -Path $mods -ChildPath 'pymhf.toml') -PathType Leaf |
+            Should -BeTrue -Because 'a missing pyMHF executable does not make the runner fail'
+    }
+}
+
+Describe 'Probe runner -ResultJson paths with spaces and apostrophes' {
+    It 'preserves every path exactly in the final result and human command' {
+        $fixture = New-ProbeFixture "result-json O'Brien path"
+        $venvScripts = Join-Path -Path $fixture.Probes -ChildPath '.venv\Scripts'
+        [void](Assert-SafeTestPath $venvScripts)
+        [void][IO.Directory]::CreateDirectory($venvScripts)
+        $pymhf = Join-Path -Path $venvScripts -ChildPath 'pymhf.exe'
+        Write-Utf8NoBom -Path $pymhf -Content ''
+        $backupDir = Join-Path -Path $fixture.Root -ChildPath "backups\NMS O'Brien 20261206"
+        $backupState = New-BackupState -Directory $backupDir
+        $doctor = New-DoctorFixture -Fixture $fixture
+        $scan = New-ScanFixture -Fixture $fixture
+        $doctorScript = { param($Context) $doctor }
+        $sigscanScript = { param($Context) $scan }
+        $processScript = { param($Context) @() }
+        $backupScript = { param($Context) $backupState.Calls++; $backupState.Result }
+        $parameters = New-ProbeRunParameters -Fixture $fixture `
+            -Probes @('inventory_layout') -ResultJson -DoctorScript $doctorScript `
+            -SigscanScript $sigscanScript -ProcessListScript $processScript `
+            -BackupScript $backupScript
+
+        $captured = Invoke-ProbeRunCaptured $parameters
+        $records = @(Get-RunnerJsonRecords -Stdout $captured.Stdout)
+        $final = Get-RunnerFinalResult -Stdout $captured.Stdout
+        $sessionDir = Join-Path -Path $fixture.Output -ChildPath '20261206T010203Z-ab12'
+        $mods = Join-Path -Path $sessionDir -ChildPath 'mods'
+        $lines = @($captured.Stdout -split "\r?\n" | Where-Object { $_ -ne '' })
+        $userSteps = @($lines | Where-Object { $_ -like 'USER STEP:*' })
+
+        $final.success | Should -BeTrue
+        $final.session_id | Should -Be '20261206T010203Z-ab12'
+        $final.session_dir | Should -Be $sessionDir
+        $final.backup_dir | Should -Be $backupDir
+        $final.mods_dir | Should -Be $mods
+        $final.game_launch.available | Should -BeTrue
+        $final.game_launch.pymhf_exe | Should -Be $pymhf
+        $final.game_launch.path_prefix | Should -Be $venvScripts
+        (@($final.game_launch.args) -join '|') | Should -Be (@('run', $mods) -join '|')
+        @($final.game_launch.args).Count | Should -Be 2
+        $records[$records.Count - 1].Json | Should -Not -Match '[\r\n]'
+        $userSteps.Count | Should -Be 1
+        $userSteps[0] | Should -Match ([regex]::Escape($pymhf.Replace("'", "''")))
+        $userSteps[0] | Should -Match ([regex]::Escape($mods.Replace("'", "''")))
+
+        $config = [IO.File]::ReadAllText((Join-Path -Path $mods -ChildPath 'pymhf.toml'))
+        $config | Should -Match '(?m)^interactive_console = false\r?$'
+        $config | Should -Not -Match '(?m)^interactive_console = true\r?$'
+    }
+}
+
+Describe 'Probe runner -ResultJson session-write failure' {
+    It 'reports the session-write failure after the backup stage without attaching' {
+        $fixture = New-ProbeFixture 'result-json-session-write'
+        $outputAsFile = Join-Path -Path $fixture.Root -ChildPath 'output-root-file'
+        Write-Utf8NoBom -Path $outputAsFile -Content 'not a directory'
+        $backupDir = Join-Path -Path $fixture.Root -ChildPath 'backups\NMS-20261206-010203'
+        $backupState = New-BackupState -Directory $backupDir
+        $doctor = New-DoctorFixture -Fixture $fixture
+        $scan = New-ScanFixture -Fixture $fixture
+        $doctorScript = { param($Context) $doctor }
+        $sigscanScript = { param($Context) $scan }
+        $processScript = { param($Context) @() }
+        $backupScript = { param($Context) $backupState.Calls++; $backupState.Result }
+        $parameters = New-ProbeRunParameters -Fixture $fixture `
+            -Probes @('inventory_layout') -ResultJson -DoctorScript $doctorScript `
+            -SigscanScript $sigscanScript -ProcessListScript $processScript `
+            -BackupScript $backupScript
+        $parameters.ProbeOutputRoot = $outputAsFile
+
+        $captured = Invoke-ProbeRunCaptured $parameters
+        $records = @(Get-RunnerJsonRecords -Stdout $captured.Stdout)
+        $final = Get-RunnerFinalResult -Stdout $captured.Stdout
+        $sessionDir = Join-Path -Path $outputAsFile -ChildPath '20261206T010203Z-ab12'
+        $mods = Join-Path -Path $sessionDir -ChildPath 'mods'
+
+        $captured.Result.Success | Should -BeFalse
+        $captured.Result.ExitCode | Should -Be 1
+        $final.success | Should -BeFalse
+        $final.exit_code | Should -Be 1
+        $final.failure_code | Should -Be 'session-write'
+        $final.failure_reason | Should -Match 'could not write Probe_Session files:'
+        $final.stage | Should -Be 'session-files'
+        $final.session_id | Should -Be '20261206T010203Z-ab12'
+        $final.session_dir | Should -Be $sessionDir
+        $final.backup_dir | Should -Be $backupDir
+        $final.mods_dir | Should -Be $mods
+        $final.game_launch.available | Should -BeFalse
+        (@($records.Payload.stage)) |
+            Should -Be @(
+                'doctor', 'loader', 'build-mismatch', 'signature',
+                'running-game', 'probe-names', 'backup', 'session-files', 'session-files'
+            )
+        $backupState.Calls | Should -Be 1
+        Test-Path -LiteralPath $outputAsFile -PathType Leaf | Should -BeTrue
+        [IO.File]::ReadAllText($outputAsFile) | Should -Be 'not a directory'
+    }
+}
+
+Describe 'Probe runner -ResultJson entry point' {
+    BeforeAll {
+        $script:EntryWrapper = New-ProbeRunEntryWrapper -Path (
+            Join-Path -Path $script:TestDriveRoot -ChildPath 'probe-run-entry-wrapper.ps1')
+    }
+
+    It 'prints the final Runner_Result and DONE rc=0 on success' {
+        $fixture = New-ProbeFixture 'result-json-entry-success'
+        $run = Invoke-ProbeRunEntry -Fixture $fixture -WrapperPath $script:EntryWrapper `
+            -Scenario 'success'
+        $lines = @($run.Stdout -split "\r?\n" | Where-Object { $_ -ne '' })
+        $final = Get-RunnerFinalResult -Stdout $run.Stdout
+        $sessionDir = Join-Path -Path $fixture.Output -ChildPath '20261206T010203Z-ab12'
+
+        $run.ExitCode | Should -Be 0 -Because $run.Stderr
+        $lines[$lines.Count - 1] | Should -Be 'DONE rc=0'
+        $lines[$lines.Count - 2].StartsWith($script:RunnerJsonPrefix) | Should -BeTrue
+        $final.success | Should -BeTrue
+        $final.exit_code | Should -Be 0
+        $final.stage | Should -Be 'ready'
+        $final.failure_code | Should -BeNullOrEmpty
+        $final.failure_reason | Should -BeNullOrEmpty
+        $final.session_id | Should -Be '20261206T010203Z-ab12'
+        $final.session_dir | Should -Be $sessionDir
+        $lines | Should -Contain "Session directory: $sessionDir"
+        Test-Path -LiteralPath (Join-Path -Path $sessionDir -ChildPath 'session.json') `
+            -PathType Leaf | Should -BeTrue
+        $run.Stderr | Should -BeNullOrEmpty
+    }
+
+    It 'prints the Build_Mismatch Runner_Result and DONE rc=1 on failure' {
+        $fixture = New-ProbeFixture 'result-json-entry-mismatch'
+        $run = Invoke-ProbeRunEntry -Fixture $fixture -WrapperPath $script:EntryWrapper `
+            -Scenario 'mismatch'
+        $lines = @($run.Stdout -split "\r?\n" | Where-Object { $_ -ne '' })
+        $final = Get-RunnerFinalResult -Stdout $run.Stdout
+
+        $run.ExitCode | Should -Be 1 -Because $run.Stderr
+        $lines[$lines.Count - 1] | Should -Be 'DONE rc=1'
+        $lines[$lines.Count - 2].StartsWith($script:RunnerJsonPrefix) | Should -BeTrue
+        $final.success | Should -BeFalse
+        $final.exit_code | Should -Be 1
+        $final.stage | Should -Be 'build-mismatch'
+        $final.failure_code | Should -Be 'build-mismatch'
+        $final.game_build | Should -Be '187408'
+        $final.nmspy | Should -Be '187080.0'
+        $final.build_mismatch | Should -BeTrue
+        $final.allow_build_mismatch | Should -BeFalse
+        $run.Stderr | Should -Match 'Build_Mismatch: Game_Build 187408 has nmspy 187080\.0'
+        Test-Path -LiteralPath $fixture.Output | Should -BeFalse
     }
 }
 
@@ -651,6 +1411,7 @@ Describe 'Probe runner pyMHF config generation' {
         $expected = (
             "[pymhf]`n" +
             "mod_dir = `"{CURR_DIR}`"`n" +
+            "interactive_console = false`n" +
             "`n" +
             "[pymhf.logging]`n" +
             "shown = false`n" +

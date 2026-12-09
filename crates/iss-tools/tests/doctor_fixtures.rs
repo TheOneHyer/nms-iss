@@ -332,6 +332,7 @@ fn assert_design_schemas(json: &str, toml_text: &str) {
             "game_build",
             "game_build_source",
             "steam_buildid",
+            "steam_dir",
         ])
     );
 }
@@ -454,6 +455,35 @@ fn iss_game_dir_precedes_cli_and_steam_discovery() {
         Some(env_game.to_string_lossy().as_ref())
     );
     assert_eq!(result.report.game.build, BUILD_MARKER);
+}
+
+#[test]
+fn steam_dir_is_recorded_from_an_injected_steam_tree_and_empty_when_not_found() {
+    let sandbox = Sandbox::new();
+    let steam_root = sandbox.root.join("steam");
+    make_steam(&steam_root, "186924");
+    let inventory = inventory(&[("rust", "1.100.1")]);
+    let args = sandbox.args(None);
+
+    // Discovery succeeds: the injected temp Steam path is written to local.toml.
+    // No registry lookup happens because `steam_path` is supplied directly.
+    let env = sandbox.env(None, Some(&steam_root));
+    let result = Sandbox::run(&args, &env, &inventory, &all_tools_ok(), &matching_nmspy());
+    assert_eq!(result.code, ExitCode::SUCCESS);
+    assert_eq!(result.local.steam_dir, steam_root.to_string_lossy());
+    let local: toml::Value = toml::from_str(&result.toml_text).expect("TOML parses");
+    assert_eq!(
+        local["steam_dir"].as_str(),
+        Some(steam_root.to_string_lossy().as_ref())
+    );
+
+    // Discovery fails: the recorded value is empty rather than a real path.
+    let env = sandbox.env(None, None);
+    let result = Sandbox::run(&args, &env, &inventory, &all_tools_ok(), &matching_nmspy());
+    assert_eq!(result.code, ExitCode::SUCCESS);
+    assert_eq!(result.local.steam_dir, "");
+    let local: toml::Value = toml::from_str(&result.toml_text).expect("TOML parses");
+    assert_eq!(local["steam_dir"].as_str(), Some(""));
 }
 
 #[test]

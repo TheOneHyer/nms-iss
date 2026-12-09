@@ -158,10 +158,13 @@ fn field_body(selector_ids: Vec<String>) -> impl Strategy<Value = StepField> {
                 } else {
                     (None, None)
                 };
-                let (metadata_pointer, selector, value_pointer) = match source {
+                let (metadata_pointer, selector, value_pointer) = match &source {
                     FieldSource::User => (None, None, None),
                     FieldSource::Metadata => (Some(metadata_pointer), None, None),
                     FieldSource::Log => (None, Some(selector), Some(value_pointer)),
+                    FieldSource::Pipeline { .. } | FieldSource::Checker { .. } => {
+                        (None, None, None)
+                    }
                 };
                 StepField {
                     id: String::new(),

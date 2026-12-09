@@ -57,7 +57,21 @@ arboard = { version = "=3.7.0", features = ["image-data"] }
 rfd = "=0.18.0"
 time = "=0.3.55"
 sha2 = "=0.11.3"
-windows-sys = "=0.61.2"
+windows-sys = { version = "=0.61.2", features = [
+    # Job-object creation and known-folder path release support.
+    "Win32_Security",
+    "Win32_System_Com",
+    # AllocConsole and SW_SHOWMINNOACTIVE for the Game_Launch console.
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    # PROCESS_CREATION_FLAGS for the Game_Launch and check children.
+    "Win32_System_Threading",
+    # Read-only per-user app light/dark mode for the Workbench theme adapter.
+    "Win32_System_Registry",
+    # SHGetKnownFolderPath for the screenshot source known folders.
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [profile.release]
 opt-level = 3

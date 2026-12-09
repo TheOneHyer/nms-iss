@@ -143,7 +143,7 @@ fn bounds_for(field_type: FieldType) -> BoxedStrategy<(Option<f64>, Option<f64>)
 }
 
 fn pointer_plan(
-    source: FieldSource,
+    source: &FieldSource,
 ) -> BoxedStrategy<(Option<String>, Option<String>, Option<String>)> {
     match source {
         FieldSource::User => Just((None, None, None)).boxed(),
@@ -157,6 +157,9 @@ fn pointer_plan(
         )
             .prop_map(|(selector, pointer)| (None, Some(selector), Some(pointer)))
             .boxed(),
+        FieldSource::Pipeline { .. } | FieldSource::Checker { .. } => {
+            Just((None, None, None)).boxed()
+        }
     }
 }
 
@@ -170,7 +173,7 @@ fn field_definition() -> impl Strategy<Value = StepField> {
             unit_declaration(),
             allowed_for(field_type),
             bounds_for(field_type),
-            pointer_plan(source),
+            pointer_plan(&source),
         )
             .prop_map(
                 move |(
@@ -187,7 +190,7 @@ fn field_definition() -> impl Strategy<Value = StepField> {
                     label,
                     field_type,
                     required,
-                    source,
+                    source: source.clone(),
                     help,
                     unit,
                     allowed,
@@ -532,17 +535,19 @@ struct ReferenceValidation {
     layout_unverified: bool,
 }
 
-fn expected_provenance(source: FieldSource) -> Provenance {
+fn expected_provenance(source: &FieldSource) -> Provenance {
     match source {
         FieldSource::User => Provenance::User,
         FieldSource::Metadata => Provenance::Metadata,
         FieldSource::Log => Provenance::Log,
+        FieldSource::Pipeline { .. } => Provenance::Pipeline,
+        FieldSource::Checker { .. } => Provenance::Checker,
     }
 }
 
 fn reference_declaration(field: &StepField, issues: &mut Vec<RefIssue>) {
-    match field.source {
-        FieldSource::User => {
+    match &field.source {
+        FieldSource::User | FieldSource::Checker { .. } => {
             if field.metadata_pointer.is_some()
                 || field.selector.is_some()
                 || field.value_pointer.is_some()
@@ -569,6 +574,15 @@ fn reference_declaration(field: &StepField, issues: &mut Vec<RefIssue>) {
                 issues.push(RefIssue::InvalidDeclaration);
             }
         }
+        FieldSource::Pipeline { pipeline_step, .. } => {
+            if field.metadata_pointer.is_some()
+                || field.selector.is_some()
+                || field.value_pointer.is_some()
+                || pipeline_step.trim().is_empty()
+            {
+                issues.push(RefIssue::InvalidDeclaration);
+            }
+        }
     }
     if field.field_type == FieldType::Enum && field.allowed.is_empty() {
         issues.push(RefIssue::InvalidDeclaration);
@@ -587,14 +601,14 @@ fn reference_declaration(field: &StepField, issues: &mut Vec<RefIssue>) {
 }
 
 fn reference_provenance(field: &StepField, input: &FieldInput, issues: &mut Vec<RefIssue>) {
-    let expected = expected_provenance(field.source);
+    let expected = expected_provenance(&field.source);
     if input.provenance != expected {
         issues.push(RefIssue::WrongSource {
             expected: expected.as_str(),
             actual: input.provenance.as_str(),
         });
     }
-    match field.source {
+    match &field.source {
         FieldSource::User => {
             if !input.origin.is_user_action() {
                 issues.push(RefIssue::WrongOrigin);
@@ -630,6 +644,22 @@ fn reference_provenance(field: &StepField, input: &FieldInput, issues: &mut Vec<
                     issues.push(RefIssue::MissingReference);
                 }
                 _ => {}
+            }
+        }
+        FieldSource::Pipeline { .. } => {
+            if input.origin != ValueOrigin::PipelineEvidence {
+                issues.push(RefIssue::WrongOrigin);
+            }
+            if input.user_confirmed || input.reference.is_some() {
+                issues.push(RefIssue::InvalidDeclaration);
+            }
+        }
+        FieldSource::Checker { .. } => {
+            if input.origin != ValueOrigin::CheckerResult {
+                issues.push(RefIssue::WrongOrigin);
+            }
+            if input.user_confirmed || input.reference.is_some() {
+                issues.push(RefIssue::InvalidDeclaration);
             }
         }
     }
@@ -826,10 +856,10 @@ fn reference_layout(field: &StepField, input: &FieldInput) -> bool {
 }
 
 fn reference_source_coherent(field: &StepField, input: &FieldInput) -> bool {
-    if input.provenance != expected_provenance(field.source) {
+    if input.provenance != expected_provenance(&field.source) {
         return false;
     }
-    match field.source {
+    match &field.source {
         FieldSource::User => {
             input.origin.is_user_action() && input.user_confirmed && input.value.is_none()
         }
@@ -842,6 +872,16 @@ fn reference_source_coherent(field: &StepField, input: &FieldInput) -> bool {
                     field.selector.as_deref() == Some(reference.selector.as_str())
                         && !reference.records.is_empty()
                 })
+        }
+        FieldSource::Pipeline { .. } => {
+            input.origin == ValueOrigin::PipelineEvidence
+                && !input.user_confirmed
+                && input.reference.is_none()
+        }
+        FieldSource::Checker { .. } => {
+            input.origin == ValueOrigin::CheckerResult
+                && !input.user_confirmed
+                && input.reference.is_none()
         }
     }
 }
@@ -1267,7 +1307,7 @@ proptest! {
         prop_assert_eq!(validation.user_confirmed, input.user_confirmed);
         prop_assert_eq!(&validation.reference, &input.reference);
         prop_assert_eq!(validation.layout_unverified, reference.layout_unverified);
-        prop_assert_eq!(validation.declared_source, field.source);
+        prop_assert_eq!(&validation.declared_source, &field.source);
         prop_assert_eq!(&validation.declared_selector, &field.selector);
 
         // The durable conversion follows the same source-coherence rule and
@@ -1282,7 +1322,7 @@ proptest! {
             provenance: if coherent {
                 input.provenance
             } else {
-                expected_provenance(field.source)
+                expected_provenance(&field.source)
             },
             reference: if coherent { input.reference.clone() } else { None },
             layout_unverified: coherent && reference.layout_unverified,
@@ -1453,7 +1493,7 @@ proptest! {
             label: "Cross source".to_owned(),
             field_type: FieldType::String,
             required: false,
-            source,
+            source: source.clone(),
             help: String::new(),
             unit: None,
             allowed: Vec::new(),
@@ -1469,7 +1509,7 @@ proptest! {
         prop_assert!(validation.text.is_empty(), "metadata text must not leak into a foreign field");
         prop_assert_eq!(validation.stored_value(), Value::String(String::new()));
         let stored = validation.into_field_value();
-        prop_assert_eq!(stored.provenance, expected_provenance(source));
+        prop_assert_eq!(stored.provenance, expected_provenance(&source));
         prop_assert!(stored.reference.is_none());
         prop_assert_eq!(stored.value, Value::String(String::new()));
     }
@@ -1547,7 +1587,7 @@ proptest! {
             label: "Cross source".to_owned(),
             field_type: FieldType::String,
             required: false,
-            source,
+            source: source.clone(),
             help: String::new(),
             unit: None,
             allowed: Vec::new(),
@@ -1570,7 +1610,7 @@ proptest! {
         prop_assert!(validation.text.is_empty(), "log text must not leak into a foreign field");
         prop_assert_eq!(validation.stored_value(), Value::String(String::new()));
         let stored = validation.into_field_value();
-        prop_assert_eq!(stored.provenance, expected_provenance(source));
+        prop_assert_eq!(stored.provenance, expected_provenance(&source));
         prop_assert!(stored.reference.is_none());
         prop_assert!(!stored.layout_unverified);
     }

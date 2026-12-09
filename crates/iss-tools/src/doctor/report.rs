@@ -118,6 +118,9 @@ pub struct LocalConfig {
     pub game_build: String,
     pub game_build_source: String,
     pub steam_buildid: String,
+    /// Steam installation directory discovered from the registry; empty when
+    /// Steam was not found.
+    pub steam_dir: String,
 }
 
 /// The report plus the local configuration produced by one doctor run.
@@ -283,6 +286,7 @@ pub fn render_local(local: &LocalConfig) -> String {
         toml_string(&local.game_build_source)
     );
     let _ = writeln!(out, "steam_buildid = {}", toml_string(&local.steam_buildid));
+    let _ = writeln!(out, "steam_dir = {}", toml_string(&local.steam_dir));
     out
 }
 
@@ -403,6 +407,7 @@ mod tests {
             game_build: "186923".to_owned(),
             game_build_source: "marker+resource".to_owned(),
             steam_buildid: "26924890".to_owned(),
+            steam_dir: r"D:\Steam".to_owned(),
         };
         DoctorOutputs { report, local }
     }

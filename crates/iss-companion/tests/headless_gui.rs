@@ -17,8 +17,11 @@ use eframe::App as _;
 use eframe::egui::{self, Context, Event, Key, Modifiers, Pos2, Rect, Vec2};
 use iss_companion::app::{CompanionApp, CompanionConfig};
 use iss_companion::platform::{AppLocalKeys, ClipboardImageError, ClipboardImages, RgbaImage};
+use iss_companion::{WorkbenchTab, is_single_column};
 use iss_logic::companion_run::CrossCheckOutcome;
 use iss_logic::session_log::{MarkerData, Record, RecordBody};
+use iss_logic::workbench_state::LogPlacement;
+use iss_logic::workbench_theme::format_duration;
 use serde_json::{Map, json};
 
 const SESSION_ID: &str = "20261206T150000Z-3fa2";
@@ -479,6 +482,146 @@ fn joined_labels(output: &egui::FullOutput) -> String {
         .join("\n")
 }
 
+fn assert_no_raw_milliseconds(text: &str) {
+    for (index, _) in text.match_indices("ms") {
+        let before = text[..index].trim_end();
+        assert!(
+            !before
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_digit()),
+            "raw millisecond count in `{text}`"
+        );
+    }
+}
+
+fn assert_text_shape_not_clipped(
+    shape: &egui::Shape,
+    clip_rect: Rect,
+    screen_rect: Rect,
+    expected: &str,
+    found: &mut bool,
+) {
+    match shape {
+        egui::Shape::Vec(children) => {
+            for child in children {
+                assert_text_shape_not_clipped(child, clip_rect, screen_rect, expected, found);
+            }
+        }
+        egui::Shape::Text(text) if text.galley.job.text == expected => {
+            *found = true;
+            assert!(
+                !text.galley.elided,
+                "text `{expected}` was elided instead of wrapped"
+            );
+            let bounds = text.visual_bounding_rect();
+            let tolerance = 1.0;
+            assert!(
+                bounds.min.x >= clip_rect.min.x - tolerance
+                    && bounds.min.y >= clip_rect.min.y - tolerance
+                    && bounds.max.x <= clip_rect.max.x + tolerance
+                    && bounds.max.y <= clip_rect.max.y + tolerance,
+                "text `{expected}` was clipped: bounds={bounds:?} clip={clip_rect:?}"
+            );
+            assert!(
+                bounds.min.x >= screen_rect.min.x - tolerance
+                    && bounds.min.y >= screen_rect.min.y - tolerance
+                    && bounds.max.x <= screen_rect.max.x + tolerance
+                    && bounds.max.y <= screen_rect.max.y + tolerance,
+                "text `{expected}` fell outside the window: bounds={bounds:?} screen={screen_rect:?}"
+            );
+        }
+        _ => {}
+    }
+}
+
+fn assert_text_not_clipped(output: &egui::FullOutput, expected: &str, screen_rect: Rect) {
+    let mut found = false;
+    for clipped in &output.shapes {
+        assert_text_shape_not_clipped(
+            &clipped.shape,
+            clipped.clip_rect,
+            screen_rect,
+            expected,
+            &mut found,
+        );
+    }
+    assert!(
+        found,
+        "no rendered text shape contained `{expected}`; accessible text: {}",
+        joined_labels(output)
+    );
+}
+
+fn collect_non_text_shape_bounds(shape: &egui::Shape, bounds: &mut Vec<Rect>) {
+    match shape {
+        egui::Shape::Vec(children) => {
+            for child in children {
+                collect_non_text_shape_bounds(child, bounds);
+            }
+        }
+        egui::Shape::Noop | egui::Shape::Text(_) => {}
+        _ => {
+            let rect = shape.visual_bounding_rect();
+            if rect.is_finite() && rect.width() > 0.0 && rect.height() > 0.0 {
+                bounds.push(rect);
+            }
+        }
+    }
+}
+
+fn non_text_shape_bounds(output: &egui::FullOutput) -> Vec<Rect> {
+    let mut bounds = Vec::new();
+    for clipped in &output.shapes {
+        collect_non_text_shape_bounds(&clipped.shape, &mut bounds);
+    }
+    bounds
+}
+
+fn rect_contains(outer: Rect, inner: Rect) -> bool {
+    let tolerance = 0.5;
+    inner.min.x >= outer.min.x - tolerance
+        && inner.min.y >= outer.min.y - tolerance
+        && inner.max.x <= outer.max.x + tolerance
+        && inner.max.y <= outer.max.y + tolerance
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn accesskit_rect(rect: egui::accesskit::Rect) -> Rect {
+    Rect::from_min_max(
+        Pos2::new(rect.x0 as f32, rect.y0 as f32),
+        Pos2::new(rect.x1 as f32, rect.y1 as f32),
+    )
+}
+
+fn node_bounds(output: &egui::FullOutput, label: &str) -> Rect {
+    let node = accesskit_nodes(output)
+        .iter()
+        .find(|(_, node)| node_label(node) == Some(label))
+        .map_or_else(
+            || panic!("missing AccessKit node `{label}`"),
+            |(_, node)| node,
+        );
+    node.bounds().map_or_else(
+        || panic!("AccessKit node `{label}` has no bounds"),
+        accesskit_rect,
+    )
+}
+
+fn node_text_bounds(output: &egui::FullOutput, text: &str) -> Rect {
+    let node = accesskit_nodes(output)
+        .iter()
+        .find(|(_, node)| node_text(node) == Some(text))
+        .map_or_else(
+            || panic!("missing AccessKit text `{text}`"),
+            |(_, node)| node,
+        );
+    node.bounds().map_or_else(
+        || panic!("AccessKit text `{text}` has no bounds"),
+        accesskit_rect,
+    )
+}
+
 fn focus_request(output: &egui::FullOutput, label: &str) -> Event {
     Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
         action: egui::accesskit::Action::Focus,
@@ -498,9 +641,13 @@ fn find_node_id_starting_with(output: &egui::FullOutput, prefix: &str) -> egui::
         )
 }
 
-fn scroll_into_view_request(output: &egui::FullOutput, label_prefix: &str) -> Event {
+fn scroll_action_request(
+    output: &egui::FullOutput,
+    label_prefix: &str,
+    action: egui::accesskit::Action,
+) -> Event {
     Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
-        action: egui::accesskit::Action::ScrollIntoView,
+        action,
         target_node: find_node_id_starting_with(output, label_prefix),
         target_tree: egui::accesskit::TreeId::ROOT,
         data: None,
@@ -871,25 +1018,60 @@ fn required_actions_remain_reachable_at_100_150_and_200_percent() {
             Some(egui::TextWrapMode::Wrap),
             "the real UI must enable wrapping at {scale}"
         );
-        assert!(
-            accesskit_nodes(&output)
-                .iter()
-                .filter(|(_, node)| node.role() == egui::accesskit::Role::ScrollBar)
-                .count()
-                >= 3,
-            "wrapped/scrollable layout regions must expose scroll bars at {scale}"
-        );
-        let required = required_control_labels(&harness.app);
-        let _ = assert_focus_reachable(&mut harness, scale, &required);
+        let narrow = is_single_column(PHYSICAL_SIZE[0] / scale);
+        if narrow {
+            // Below 720 logical points only one tab is rendered at a time.
+            for tab in WorkbenchTab::ALL {
+                assert_text_present(&output, tab.label());
+            }
+            assert!(
+                accesskit_nodes(&output)
+                    .iter()
+                    .filter(|(_, node)| node.role() == egui::accesskit::Role::ScrollBar)
+                    .count()
+                    >= 1,
+                "the active tab must keep a scrollable region at {scale}"
+            );
+            harness.app.set_narrow_tab(WorkbenchTab::Steps);
+            let _ = harness.warm(scale);
+            assert_action_focusable_and_reachable(&mut harness, scale, "Next step");
+            assert_action_focusable_and_reachable(
+                &mut harness,
+                scale,
+                "Revisit step 2: Observe and annotate",
+            );
+            harness.app.set_narrow_tab(WorkbenchTab::Log);
+            let _ = harness.warm(scale);
+            assert_action_focusable_and_reachable(&mut harness, scale, "Pause live log");
+            harness.app.set_narrow_tab(WorkbenchTab::CurrentStep);
+            let _ = harness.warm(scale);
+        } else {
+            assert!(
+                accesskit_nodes(&output)
+                    .iter()
+                    .filter(|(_, node)| node.role() == egui::accesskit::Role::ScrollBar)
+                    .count()
+                    >= 3,
+                "wrapped/scrollable layout regions must expose scroll bars at {scale}"
+            );
+            let required = required_control_labels(&harness.app);
+            let _ = assert_focus_reachable(&mut harness, scale, &required);
+        }
 
         let ready_fixture = Fixture::new(0);
         let mut ready = Harness::new(ready_fixture.app());
         fill_required_evidence(&mut ready.app);
+        if narrow {
+            ready.app.set_narrow_tab(WorkbenchTab::CurrentStep);
+        }
         assert_action_focusable_and_reachable(&mut ready, scale, "Mark step complete");
 
         let run_fixture = Fixture::new(0);
         let mut run_ready = Harness::new(run_fixture.app());
         make_run_completion_ready(&mut run_ready.app);
+        if narrow {
+            run_ready.app.set_narrow_tab(WorkbenchTab::CurrentStep);
+        }
         assert_action_focusable_and_reachable(&mut run_ready, scale, "Complete run with gaps");
     }
 }
@@ -921,7 +1103,7 @@ fn focused_widget_paints_the_persistent_high_contrast_focus_indicator() {
 
     let expected_color = iss_companion::ui::accessibility::focus_color(&harness.ctx);
     let (expected_width, contrast) = iss_companion::focus_indicator();
-    assert_eq!(expected_width, 3.0);
+    assert_eq!(expected_width, 2.0);
     assert!(contrast >= 4.5);
     let style = harness.ctx.global_style();
     assert!(style.visuals.widgets.active.bg_stroke.width >= expected_width);
@@ -1124,7 +1306,20 @@ fn hotkeys_require_focus_refresh_and_confirmation_without_session_writes() {
             .record
             .step("observe")
             .map_or(0, |step| step.annotations.len()),
-        0
+        1,
+        "the live Marker is auto-registered by the refresh"
+    );
+    assert!(
+        refreshed
+            .active_run()
+            .expect("run")
+            .record
+            .step("observe")
+            .expect("observe")
+            .annotations
+            .iter()
+            .any(|annotation| annotation.provenance
+                == iss_logic::companion_run::RegistrationProvenance::AutoRegistered)
     );
     assert_eq!(refreshed_fixture.session_bytes(), before_refresh);
 
@@ -1163,12 +1358,25 @@ fn appended_records_preserve_scroll_editor_buffers_and_focus() {
     let mut harness = Harness::new(fixture.app());
     let mut output = harness.warm(1.0);
 
-    // Move the real log ScrollArea away from the live bottom with an
-    // AccessKit scroll action, then confirm the app considers the user to be
-    // reading history.
-    let scroll_event = scroll_into_view_request(&output, "line 1 ");
-    let _ = harness.run(1.0, true, vec![scroll_event]);
-    for _ in 0..3 {
+    // Virtualization only exposes the rows in the viewport, so drive the real
+    // ScrollArea with AccessKit scroll actions until it leaves the live bottom.
+    let mut scroll_event =
+        scroll_action_request(&output, "line ", egui::accesskit::Action::ScrollUp);
+    for _ in 0..12 {
+        let _ = harness.run(1.0, true, vec![scroll_event]);
+        output = harness.warm(1.0);
+        if !harness
+            .app
+            .active_run()
+            .expect("run")
+            .log_view
+            .is_following()
+        {
+            break;
+        }
+        scroll_event = scroll_action_request(&output, "line ", egui::accesskit::Action::ScrollUp);
+    }
+    for _ in 0..2 {
         output = harness.warm(1.0);
     }
     assert!(
@@ -1318,5 +1526,539 @@ fn screenshot_caption_and_preview_are_keyboard_reviewable() {
             .any(|(_, node)| node.role() == egui::accesskit::Role::Image
                 && node_label(node) == Some("Screenshot preview: keyboard caption")),
         "saved caption must become the preview's accessible name"
+    );
+}
+#[test]
+fn log_viewer_dock_controls_and_keyboard_splitter_are_operable() {
+    let fixture = Fixture::new(0);
+    let mut harness = Harness::new(fixture.app());
+    let mut output = harness.warm(1.0);
+
+    // The placement radio is a real keyboard-focusable control and persists.
+    let bottom = find_node_id(&output, "Log viewer placement Bottom");
+    let _ = harness.run(
+        1.0,
+        true,
+        vec![Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node: bottom,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            },
+        )],
+    );
+    let _ = harness.warm(1.0);
+    assert_eq!(
+        harness.app.log_viewer_settings().placement,
+        LogPlacement::Bottom
+    );
+
+    // Return to the right dock so ArrowLeft exercises the width splitter.
+    harness
+        .app
+        .set_log_viewer_placement(LogPlacement::Right)
+        .expect("persist right placement");
+    output = harness.warm(1.0);
+    let splitter = find_node_id_starting_with(&output, "Log viewer splitter");
+    let _ = harness.run(
+        1.0,
+        true,
+        vec![Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Focus,
+                target_node: splitter,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            },
+        )],
+    );
+    output = harness.run(1.0, true, Vec::new());
+    assert_eq!(focused_id(&output), splitter);
+
+    let before = harness.app.log_viewer_settings().size_percent;
+    let _ = harness.run(1.0, true, key_tap(Key::ArrowLeft));
+    let after = harness.app.log_viewer_settings().size_percent;
+    assert_eq!(
+        after,
+        (before + 5).min(100),
+        "the keyboard splitter must resize the right dock"
+    );
+
+    let reloaded = fixture.app();
+    assert_eq!(reloaded.log_viewer_settings().size_percent, after);
+}
+
+#[test]
+fn observation_summary_collapses_and_expands_from_registered_counts() {
+    let fixture = Fixture::new(0);
+    let app = fixture.app();
+    let summary = app.observation_summary().expect("summary");
+    assert_eq!(summary.rows.len(), 2);
+    assert_eq!(summary.required_total, 2);
+    assert_eq!(summary.registered_required, 0);
+    assert_eq!(
+        summary.collapsed_line(),
+        "0 of 2 required observations registered"
+    );
+    assert!(summary.rows.iter().any(|row| row.label == "Marker"));
+    assert!(
+        summary
+            .rows
+            .iter()
+            .any(|row| row.label == "Probe snapshot: F6 synthetic snapshot")
+    );
+    assert!(
+        summary
+            .expanded_lines()
+            .iter()
+            .all(|line| line.ends_with("none observed")),
+        "unregistered declarations must not invent a reference"
+    );
+
+    let mut harness = Harness::new(app);
+    let collapsed = harness.warm(1.0);
+    assert_text_present(&collapsed, "0 of 2 required observations registered");
+    assert_text_present(&collapsed, "Show observation summary");
+    assert!(
+        !joined_labels(&collapsed).contains("Latest registered reference:"),
+        "collapsed summary must be one line"
+    );
+
+    harness.app.set_observation_summary_expanded(true);
+    let expanded = harness.warm(1.0);
+    assert_text_present(&expanded, "Hide observation summary");
+    assert_text_present(&expanded, "Probe snapshot: F6 synthetic snapshot");
+    assert_text_present(&expanded, "required: 1; registered: 0");
+    assert_text_present(&expanded, "Latest registered reference: none observed");
+
+    // Navigating to a step that declares no observations must not leak the
+    // checklist's other selectors into its summary.
+    harness
+        .app
+        .navigate_to_step("preflight")
+        .expect("preflight step");
+    harness.app.set_observation_summary_expanded(false);
+    let preflight_summary = harness.app.observation_summary().expect("summary");
+    assert!(preflight_summary.is_empty());
+    assert_eq!(
+        preflight_summary.collapsed_line(),
+        "No required observations declared for this step"
+    );
+    let preflight = harness.warm(1.0);
+    assert_text_present(
+        &preflight,
+        "No required observations declared for this step",
+    );
+    assert!(!joined_labels(&preflight).contains("Probe snapshot: F6 synthetic snapshot"));
+
+    // Register the real fixture Marker and Probe_Snapshot through the same
+    // app actions a user drives. The collapsed and expanded counts must both
+    // come from those durable registrations.
+    let mut app = fixture.app();
+    app.begin_annotation_action("marker");
+    app.confirm_annotation_dialog()
+        .expect("register the synthetic Marker");
+    let marker_summary = app.observation_summary().expect("summary");
+    assert_eq!(marker_summary.registered_required, 1);
+    assert_eq!(
+        marker_summary.collapsed_line(),
+        "1 of 2 required observations registered"
+    );
+    assert_eq!(
+        marker_summary
+            .rows
+            .iter()
+            .find(|row| row.label == "Marker")
+            .expect("Marker row")
+            .registered,
+        1
+    );
+    assert_eq!(
+        marker_summary
+            .rows
+            .iter()
+            .find(|row| row.label != "Marker")
+            .expect("Probe snapshot row")
+            .registered,
+        0
+    );
+
+    app.begin_annotation_action("snapshot");
+    app.confirm_annotation_dialog()
+        .expect("register the synthetic Probe_Snapshot");
+    let registered = app.observation_summary().expect("summary");
+    assert_eq!(registered.required_total, 2);
+    assert_eq!(registered.registered_required, 2);
+    assert_eq!(
+        registered.collapsed_line(),
+        "2 of 2 required observations registered"
+    );
+    assert!(
+        registered
+            .rows
+            .iter()
+            .all(|row| row.registered == 1 && row.latest_registered.is_some()),
+        "every declared row must show its own registered count and reference"
+    );
+
+    let mut harness = Harness::new(app);
+    let collapsed = harness.warm(1.0);
+    assert_text_present(&collapsed, "2 of 2 required observations registered");
+    assert_text_present(&collapsed, "Show observation summary");
+    harness.app.set_observation_summary_expanded(true);
+    let expanded = harness.warm(1.0);
+    assert_text_present(&expanded, "required: 1; registered: 1");
+    assert!(
+        !joined_labels(&expanded).contains("none observed"),
+        "registered observations must replace the empty reference"
+    );
+    assert!(
+        joined_labels(&expanded)
+            .matches("Latest registered reference: ")
+            .count()
+            >= 2,
+        "expanded summary must keep per-selector detail"
+    );
+}
+
+#[test]
+fn status_bar_has_two_plain_language_rows_and_inline_details() {
+    let fixture = Fixture::new(0);
+    let mut app = fixture.app();
+    app.active_run_mut()
+        .expect("run")
+        .tail
+        .tail_mut()
+        .set_stale_after_ms(0);
+    app.poll_tail_now();
+    let last_update = app
+        .tail_status()
+        .and_then(|status| status.last_update_unix_ms)
+        .expect("synthetic log has an update time");
+    let now = last_update + 213_647;
+    app.set_pipeline_clock(move || iss_companion::RunTimestamp::from_unix_ms(now))
+        .expect("fixed status clock");
+
+    let view = app.status_bar_view_at(now);
+    let lines = view.summary_lines();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].contains("Session: 20261206T150000Z-3fa2"));
+    assert!(lines[0].contains("Probe: headless_probe"));
+    assert!(lines[0].contains("Run record:"));
+    assert_eq!(
+        view.log_state,
+        format!("stale for {}", format_duration(213_647)),
+        "the status bar must use format_duration, not the raw millisecond report"
+    );
+    assert_eq!(view.log_state, "stale for 3:33");
+    assert!(lines[1].contains("Pipeline:"));
+    for line in lines {
+        assert_no_raw_milliseconds(&line);
+        assert!(line.is_ascii());
+    }
+
+    // Exercise both sides of the 720-point breakpoint at 100, 150, and 200
+    // percent text size. Each logical line may wrap, but every glyph must stay
+    // inside its clip rect and the window.
+    for logical_width in [1280.0_f32, 719.0] {
+        for text_size in [100_u16, 150, 200] {
+            let mut app = fixture.app();
+            app.active_run_mut()
+                .expect("run")
+                .tail
+                .tail_mut()
+                .set_stale_after_ms(0);
+            app.poll_tail_now();
+            let last_update = app
+                .tail_status()
+                .and_then(|status| status.last_update_unix_ms)
+                .expect("synthetic log has an update time");
+            let now = last_update + 213_647;
+            app.set_pipeline_clock(move || iss_companion::RunTimestamp::from_unix_ms(now))
+                .expect("fixed status clock");
+            app.set_text_size_percent(text_size)
+                .expect("text size setting");
+
+            let expected = app.status_bar_view().summary_lines();
+            let mut harness = Harness::new(app);
+            let scale = PHYSICAL_SIZE[0] / logical_width;
+            let output = harness.warm(scale);
+            let screen_rect = Rect::from_min_size(
+                Pos2::ZERO,
+                Vec2::new(logical_width, PHYSICAL_SIZE[1] / scale),
+            );
+            for line in expected {
+                assert_text_present(&output, &line);
+                assert_text_not_clipped(&output, &line, screen_rect);
+                assert_no_raw_milliseconds(&line);
+            }
+            assert_text_present(&output, "Show session details");
+            assert_text_not_clipped(&output, "Show session details", screen_rect);
+        }
+    }
+
+    let mut harness = Harness::new(fixture.app());
+    let collapsed = harness.warm(1.0);
+    assert!(
+        !joined_labels(&collapsed).contains("Checklist SHA-256:"),
+        "details start collapsed"
+    );
+    harness.app.set_status_details_expanded(true);
+    let expanded = harness.warm(1.0);
+    assert_text_present(&expanded, "Hide session details");
+    assert_text_present(&expanded, "Checklist SHA-256:");
+}
+
+#[test]
+fn interactive_targets_are_at_least_24_logical_points() {
+    let fixture = Fixture::new(0);
+    let mut harness = Harness::new(fixture.app());
+    let output = harness.warm(1.0);
+    for (_, node) in accesskit_nodes(&output) {
+        if !egui::accessibility::is_input(node.role()) || node.is_disabled() {
+            continue;
+        }
+        let Some(bounds) = node.bounds() else {
+            continue;
+        };
+        let rect = accesskit_rect(bounds);
+        assert!(
+            rect.width() >= 24.0 && rect.height() >= 24.0,
+            "target `{}` with role {:?} is only {} by {} points",
+            node.label().unwrap_or("<unnamed>"),
+            node.role(),
+            rect.width(),
+            rect.height()
+        );
+    }
+}
+
+#[test]
+fn keyboard_focus_scrolls_an_offscreen_control_into_view() {
+    let fixture = Fixture::new(0);
+    let mut harness = Harness::new(fixture.app());
+    let baseline = harness.warm(1.0);
+    let label = "Assign pending observation";
+    let before = node_bounds(&baseline, label);
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(PHYSICAL_SIZE[0], PHYSICAL_SIZE[1]));
+    let request = focus_request(&baseline, label);
+    let first = harness.run(1.0, true, vec![request]);
+    assert_eq!(focused_label(&first), Some(label));
+    let mut output = first;
+    for _ in 0..30 {
+        output = harness.run(1.0, true, Vec::new());
+    }
+    let after = node_bounds(&output, label);
+    assert!(
+        after.min.y < before.min.y,
+        "the focused control should scroll upward: before {before:?}, after {after:?}"
+    );
+    assert!(
+        screen.contains(after.center()),
+        "the focused control must be inside the visible window: {after:?}"
+    );
+}
+
+#[test]
+fn step_rows_are_single_targets_with_plain_status_and_no_inline_buttons() {
+    let fixture = Fixture::new(0);
+    let mut app = fixture.app();
+    app.active_run_mut()
+        .expect("run")
+        .record
+        .ensure_step("observe")
+        .set_status(
+            STARTED_AT,
+            iss_logic::companion_run::CompletionStatus::InProgress,
+            None,
+        );
+    let rows = app.step_rows();
+    let observe = rows
+        .iter()
+        .find(|row| row.step_id == "observe")
+        .expect("observe row");
+    assert_eq!(observe.status_text(), "in-progress");
+    assert_eq!(
+        iss_logic::workbench_theme::status_label(observe.status),
+        "In progress"
+    );
+
+    let mut harness = Harness::new(app);
+    let output = harness.warm(1.0);
+    assert_text_present(&output, "Status: In progress");
+    assert_text_present(&output, "required item");
+
+    let row_labels = [
+        "Revisit step 1: Headless preflight",
+        "Revisit step 2: Observe and annotate",
+        "Revisit step 3: Final save",
+        "Revisit step 4: Final reload",
+        "Revisit step 5: Final dump",
+        "Revisit step 6: Final compare",
+    ];
+    for label in row_labels {
+        let controls = accesskit_nodes(&output)
+            .iter()
+            .filter(|(_, node)| node_label(node) == Some(label))
+            .collect::<Vec<_>>();
+        assert_eq!(controls.len(), 1, "`{label}` must have one row target");
+        let node = &controls[0].1;
+        assert_eq!(node.role(), egui::accesskit::Role::Button);
+        assert!(node.supports_action(egui::accesskit::Action::Click));
+        assert!(node.supports_action(egui::accesskit::Action::Focus));
+        assert!(!node.is_disabled());
+        assert!(
+            node.bounds().is_some(),
+            "`{label}` must be a real row target"
+        );
+    }
+
+    // The interactive target covers the complete row, including the second
+    // status line, and no second interactive control is nested inside it.
+    let observe_row = node_bounds(&output, "Revisit step 2: Observe and annotate");
+    let status_bounds = node_text_bounds(&output, "Status: In progress");
+    assert!(
+        rect_contains(observe_row, status_bounds),
+        "the row target must include its second status line: row={observe_row:?} status={status_bounds:?}"
+    );
+    assert!(
+        observe_row.height() >= 24.0,
+        "the whole-row target must be at least 24 points high"
+    );
+    let interactive_inside = accesskit_nodes(&output)
+        .iter()
+        .filter(|(_, node)| egui::accessibility::is_input(node.role()))
+        .filter_map(|(_, node)| node.bounds())
+        .map(accesskit_rect)
+        .filter(|bounds| rect_contains(observe_row, *bounds))
+        .count();
+    assert_eq!(
+        interactive_inside, 1,
+        "the row must expose exactly one interactive target and no inline buttons"
+    );
+
+    // The vector Status_Badge is painted inside the row target's badge slot,
+    // while the adjacent text supplies the non-color status label.
+    let badge_slot = Rect::from_min_max(
+        observe_row.min,
+        Pos2::new(observe_row.min.x + 32.0, observe_row.min.y + 32.0),
+    );
+    assert!(
+        non_text_shape_bounds(&output)
+            .iter()
+            .any(|bounds| rect_contains(badge_slot, *bounds)),
+        "the observe row must paint its vector Status_Badge"
+    );
+    assert!(
+        accesskit_nodes(&output).iter().all(|(_, node)| {
+            !node
+                .label()
+                .is_some_and(|label| label.starts_with("Revisit step") && label.contains("button"))
+        }),
+        "rows expose no separate inline buttons"
+    );
+
+    // Activating the single row target navigates to that step.
+    let target = find_node_id(&output, "Revisit step 1: Headless preflight");
+    let _ = harness.run(
+        1.0,
+        true,
+        vec![Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node: target,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            },
+        )],
+    );
+    let output = harness.warm(1.0);
+    assert_eq!(
+        harness.app.active_run().expect("run").current_step,
+        "preflight"
+    );
+
+    let target = find_node_id(&output, "Revisit step 2: Observe and annotate");
+    let _ = harness.run(
+        1.0,
+        true,
+        vec![Event::AccessKitActionRequest(
+            egui::accesskit::ActionRequest {
+                action: egui::accesskit::Action::Click,
+                target_node: target,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                data: None,
+            },
+        )],
+    );
+    let _ = harness.warm(1.0);
+    assert_eq!(
+        harness.app.active_run().expect("run").current_step,
+        "observe"
+    );
+}
+
+#[test]
+fn below_720_points_reflows_to_tabs_and_720_keeps_columns() {
+    assert!(is_single_column(719.0));
+    assert!(!is_single_column(720.0));
+
+    let fixture = Fixture::new(0);
+    let mut harness = Harness::new(fixture.app());
+    let narrow_scale = PHYSICAL_SIZE[0] / 719.0;
+    let mut output = harness.warm(narrow_scale);
+    for tab in WorkbenchTab::ALL {
+        assert_text_present(&output, tab.accessible_name());
+    }
+
+    let tab_markers = [
+        (WorkbenchTab::Prepare, "Refresh sessions"),
+        (WorkbenchTab::Steps, "Previous step"),
+        (WorkbenchTab::CurrentStep, "Per-step notes"),
+        (WorkbenchTab::Log, "Pause live log"),
+    ];
+    for (selected, selected_marker) in tab_markers {
+        // Activate the actual tab control, not just the app state setter.
+        let target = find_node_id(&output, selected.accessible_name());
+        let _ = harness.run(
+            narrow_scale,
+            true,
+            vec![Event::AccessKitActionRequest(
+                egui::accesskit::ActionRequest {
+                    action: egui::accesskit::Action::Click,
+                    target_node: target,
+                    target_tree: egui::accesskit::TreeId::ROOT,
+                    data: None,
+                },
+            )],
+        );
+        output = harness.warm(narrow_scale);
+        assert_eq!(harness.app.narrow_tab(), selected);
+        assert_text_present(&output, selected_marker);
+        for (other, other_marker) in tab_markers {
+            if other != selected {
+                assert!(
+                    !joined_labels(&output).contains(other_marker),
+                    "the {} tab must be the only rendered tab; found `{other_marker}`",
+                    selected.label()
+                );
+            }
+        }
+        if selected == WorkbenchTab::CurrentStep {
+            assert_text_present(&output, "Show observation summary");
+        }
+        if selected == WorkbenchTab::Steps {
+            assert_text_present(&output, "Revisit step 2: Observe and annotate");
+        }
+    }
+
+    let mut wide = Harness::new(fixture.app());
+    let wide_scale = PHYSICAL_SIZE[0] / 720.0;
+    let output = wide.warm(wide_scale);
+    assert_text_present(&output, "Previous step");
+    assert!(
+        !joined_labels(&output).contains("Current step tab"),
+        "720 points uses the wide multi-column layout"
     );
 }

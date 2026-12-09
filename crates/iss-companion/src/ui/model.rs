@@ -566,15 +566,18 @@ pub fn step_rows(
 }
 
 /// Non-color status symbol. Text status is always rendered alongside it.
+///
+/// This legacy model value is printable ASCII. The current renderer draws
+/// the distinct vector `Status_Badge` from `ui::theme` instead of a font glyph.
 #[must_use]
 pub const fn status_symbol(status: CompletionStatus) -> &'static str {
     match status {
-        CompletionStatus::NotStarted => "○",
-        CompletionStatus::InProgress | CompletionStatus::Reopened => "◐",
-        CompletionStatus::Completed | CompletionStatus::Complete => "●",
-        CompletionStatus::CompletedWithGaps | CompletionStatus::CompleteWithGaps => "▲",
-        CompletionStatus::NotCovered => "—",
-        CompletionStatus::Blocked => "■",
+        CompletionStatus::NotStarted => "o",
+        CompletionStatus::InProgress | CompletionStatus::Reopened => "~",
+        CompletionStatus::Completed | CompletionStatus::Complete => "x",
+        CompletionStatus::CompletedWithGaps | CompletionStatus::CompleteWithGaps => "!",
+        CompletionStatus::NotCovered => "-",
+        CompletionStatus::Blocked => "#",
     }
 }
 

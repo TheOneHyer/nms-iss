@@ -270,7 +270,7 @@ fn assert_selector_references(definition: &ChecklistDefinition) {
             );
         }
         for field in &step.fields {
-            match field.source {
+            match &field.source {
                 FieldSource::User => {
                     assert!(field.metadata_pointer.is_none());
                     assert!(field.selector.is_none());
@@ -319,6 +319,38 @@ fn assert_selector_references(definition: &ChecklistDefinition) {
                         )
                     });
                     assert!(field.metadata_pointer.is_none());
+                }
+                FieldSource::Pipeline {
+                    pipeline_step,
+                    value_pointer,
+                } => {
+                    assert!(
+                        !pipeline_step.trim().is_empty(),
+                        "{} step `{}` pipeline field `{}` lacks its pipeline step",
+                        definition.name,
+                        step.id,
+                        field.id
+                    );
+                    validate_pointer(value_pointer).unwrap_or_else(|error| {
+                        panic!(
+                            "{} step `{}` pipeline field `{}`: {error}",
+                            definition.name, step.id, field.id
+                        )
+                    });
+                    assert!(field.metadata_pointer.is_none());
+                    assert!(field.selector.is_none());
+                    assert!(field.value_pointer.is_none());
+                }
+                FieldSource::Checker { value_pointer } => {
+                    validate_pointer(value_pointer).unwrap_or_else(|error| {
+                        panic!(
+                            "{} step `{}` checker field `{}`: {error}",
+                            definition.name, step.id, field.id
+                        )
+                    });
+                    assert!(field.metadata_pointer.is_none());
+                    assert!(field.selector.is_none());
+                    assert!(field.value_pointer.is_none());
                 }
             }
         }

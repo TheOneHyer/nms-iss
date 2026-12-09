@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c29ba5496d7d0ed8162d29d416b1e10ad130ff879a6e7b00e3a16e0c587dbb60 # shrinks to fixture = Fixture { output_root: "C:\\No Man's Sky", session_id: "session '20261208T120000Z-3fa2' a", result: RunnerResult { schema: 1, stage: "ready", success: true, exit_code: 0, dry_run: false, failure_code: None, failure_reason: None, game_build: Some("187408"), nmspy: Some("187080.0"), build_mismatch: false, allow_build_mismatch: false, probes: ["inventory_layout"], session_id: Some("session '20261208T120000Z-3fa2' a"), session_dir: Some("C:\\No Man's Sky\\session '20261208T120000Z-3fa2' a"), backup_dir: Some("C:\\No Man's Sky\\backup 'evidence'\\NMS-session '20261208T120000Z-3fa2' a"), mods_dir: Some("C:\\No Man's Sky\\session '20261208T120000Z-3fa2' a\\mods"), game_launch: Some(GameLaunchSpec { available: false, pymhf_exe: "C:\\No Man's Sky\\probes\\.venv\\Scripts\\pymhf.exe", args: ["run", "C:\\No Man's Sky\\session '20261208T120000Z-3fa2' a\\mods"], path_prefix: "C:\\No Man's Sky\\probes\\.venv\\Scripts", user_step: "& 'C:\\No Man's Sky\\probes\\.venv\\Scripts\\pymhf.exe' run 'C:\\No Man's Sky\\session '20261208T120000Z-3fa2' a\\mods'", reason: Some("pymhf.exe was not found") }) } }, exit_code = -1

@@ -1,4 +1,5 @@
-//! Schema-1 `Checklist_Definition` TOML model, validation, and identity.
+//! Schema-1 and schema-2 `Checklist_Definition` TOML model, validation, and
+//! identity.
 //!
 //! A `Checklist_Definition` is versioned data that describes one reusable
 //! manual checklist: its applicable Probes, source reference, observation
@@ -7,6 +8,13 @@
 //! [`DefinitionId`] used to keep existing `Run_Records` tied to their original
 //! checklist. It performs no I/O: the caller supplies the definition text and
 //! the exact file bytes used for the content hash.
+//!
+//! Schema 1 keeps the `user`, `metadata`, and `log` field sources. Schema 2
+//! adds the derived `pipeline` and `checker` sources. The stored TOML shape is
+//! flat: `source = "pipeline"` with `pipeline_step` and `value_pointer`, and
+//! `source = "checker"` with `value_pointer`. The public [`FieldSource`] keeps
+//! those pointers in its data-carrying variants so a derived field always
+//! travels with its source coordinates.
 //!
 //! Loading is all-or-nothing. Any unsupported schema, duplicate id or order,
 //! missing required property, invalid phase/field/selector, bad source anchor,
@@ -24,8 +32,20 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// The only `Checklist_Definition` schema version this module reads and writes.
-pub const SCHEMA_VERSION: u32 = 1;
+/// The current `Checklist_Definition` schema version this module writes.
+pub const SCHEMA_VERSION: u32 = 2;
+/// The original `Checklist_Definition` schema, still accepted on read.
+pub const SCHEMA_VERSION_1: u32 = 1;
+/// The `Checklist_Definition` schema with derived `pipeline`/`checker` fields.
+pub const SCHEMA_VERSION_2: u32 = 2;
+/// Every schema version the parser accepts.
+pub const SUPPORTED_SCHEMA_VERSIONS: [u32; 2] = [SCHEMA_VERSION_1, SCHEMA_VERSION_2];
+
+/// True when `schema` is a readable `Checklist_Definition` schema.
+#[must_use]
+pub const fn is_supported_schema(schema: u32) -> bool {
+    schema == SCHEMA_VERSION_1 || schema == SCHEMA_VERSION_2
+}
 
 /// `Session_Log` record kinds a selector may name.
 ///
@@ -49,7 +69,7 @@ pub const CROSS_CHECK_OUTCOMES: [&str; 4] = ["match", "mismatch", "unresolved", 
 /// One parsed `Checklist_Definition`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChecklistDefinition {
-    /// Schema version; must be [`SCHEMA_VERSION`].
+    /// Schema version: [`SCHEMA_VERSION_1`] or [`SCHEMA_VERSION_2`].
     pub schema: u32,
     /// Stable checklist name, for example `inventory_layout`.
     pub name: String,
@@ -495,6 +515,7 @@ pub struct ObservationSpec {
 
 /// A value declared by a step.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "StepFieldRepr", into = "StepFieldRepr")]
 pub struct StepField {
     /// Stable field id, unique within the step.
     pub id: String,
@@ -568,7 +589,12 @@ impl FieldType {
 }
 
 /// Where a [`StepField`] value comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// `Pipeline` and `Checker` are derived, non-editable sources introduced by
+/// schema 2. Their source coordinates travel inside the variant; the TOML
+/// representation stays flat (`source = "pipeline"` plus `pipeline_step` and
+/// `value_pointer`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FieldSource {
     /// Entered or explicitly confirmed by the user. Never auto-populated.
@@ -578,17 +604,222 @@ pub enum FieldSource {
     /// Derived from a `Session_Log` observation through `selector` and
     /// `value_pointer`.
     Log,
+    /// Derived from recorded `Pipeline_Evidence` for one pipeline step.
+    Pipeline {
+        /// Pipeline step whose recorded evidence supplies the value.
+        pipeline_step: String,
+        /// RFC 6901 JSON Pointer into that step's recorded evidence.
+        value_pointer: String,
+    },
+    /// Derived from the latest current `Checker_Result`.
+    Checker {
+        /// RFC 6901 JSON Pointer into the recorded probe-check report.
+        value_pointer: String,
+    },
 }
 
 impl FieldSource {
     /// Returns the TOML spelling of this source.
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
+    pub const fn as_str(&self) -> &'static str {
         match self {
             Self::User => "user",
             Self::Metadata => "metadata",
             Self::Log => "log",
+            Self::Pipeline { .. } => "pipeline",
+            Self::Checker { .. } => "checker",
         }
+    }
+
+    /// True for sources the Workbench derives from recorded evidence. Derived
+    /// fields are never user-editable and never auto-populate a `user` field.
+    #[must_use]
+    pub const fn is_derived(&self) -> bool {
+        !matches!(self, Self::User)
+    }
+
+    /// True when the user may enter or confirm this field directly.
+    #[must_use]
+    pub const fn is_user_editable(&self) -> bool {
+        matches!(self, Self::User)
+    }
+
+    /// True for the schema-2-only source variants.
+    #[must_use]
+    pub const fn requires_schema_2(&self) -> bool {
+        matches!(self, Self::Pipeline { .. } | Self::Checker { .. })
+    }
+}
+
+/// Flat TOML shape of a [`StepField`].
+///
+/// Keeping this separate from the public data-carrying [`FieldSource`] lets
+/// schema-2 definitions use `source = "pipeline"` with sibling
+/// `pipeline_step`/`value_pointer` keys while the model keeps the pointers in
+/// the variant. `pipeline_step` is rejected for every other source during
+/// conversion.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StepFieldRepr {
+    id: String,
+    label: String,
+    #[serde(rename = "type")]
+    field_type: FieldType,
+    required: bool,
+    source: FieldSourceTag,
+    help: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    allowed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    metadata_pointer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    selector: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    value_pointer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pipeline_step: Option<String>,
+}
+
+/// The `source` spelling in the flat TOML shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum FieldSourceTag {
+    User,
+    Metadata,
+    Log,
+    Pipeline,
+    Checker,
+}
+
+impl From<StepField> for StepFieldRepr {
+    fn from(field: StepField) -> Self {
+        let StepField {
+            id,
+            label,
+            field_type,
+            required,
+            source,
+            help,
+            unit,
+            allowed,
+            min,
+            max,
+            metadata_pointer,
+            selector,
+            value_pointer,
+        } = field;
+
+        let mut pipeline_step = None;
+        let mut value_pointer = value_pointer;
+        let source = match source {
+            FieldSource::User => FieldSourceTag::User,
+            FieldSource::Metadata => FieldSourceTag::Metadata,
+            FieldSource::Log => FieldSourceTag::Log,
+            FieldSource::Pipeline {
+                pipeline_step: step,
+                value_pointer: pointer,
+            } => {
+                pipeline_step = Some(step);
+                value_pointer = Some(pointer);
+                FieldSourceTag::Pipeline
+            }
+            FieldSource::Checker {
+                value_pointer: pointer,
+            } => {
+                value_pointer = Some(pointer);
+                FieldSourceTag::Checker
+            }
+        };
+
+        Self {
+            id,
+            label,
+            field_type,
+            required,
+            source,
+            help,
+            unit,
+            allowed,
+            min,
+            max,
+            metadata_pointer,
+            selector,
+            value_pointer,
+            pipeline_step,
+        }
+    }
+}
+
+impl TryFrom<StepFieldRepr> for StepField {
+    type Error = String;
+
+    fn try_from(repr: StepFieldRepr) -> Result<Self, Self::Error> {
+        let StepFieldRepr {
+            id,
+            label,
+            field_type,
+            required,
+            source,
+            help,
+            unit,
+            allowed,
+            min,
+            max,
+            metadata_pointer,
+            selector,
+            value_pointer,
+            pipeline_step,
+        } = repr;
+
+        if source != FieldSourceTag::Pipeline && pipeline_step.is_some() {
+            return Err("pipeline_step is only valid with source = \"pipeline\"".to_owned());
+        }
+
+        let mut field_value_pointer = value_pointer;
+        let source = match source {
+            FieldSourceTag::User => FieldSource::User,
+            FieldSourceTag::Metadata => FieldSource::Metadata,
+            FieldSourceTag::Log => FieldSource::Log,
+            FieldSourceTag::Pipeline => {
+                let pipeline_step = pipeline_step.ok_or_else(|| {
+                    "missing field `pipeline_step` for a pipeline source".to_owned()
+                })?;
+                let value_pointer = field_value_pointer.take().ok_or_else(|| {
+                    "missing field `value_pointer` for a pipeline source".to_owned()
+                })?;
+                FieldSource::Pipeline {
+                    pipeline_step,
+                    value_pointer,
+                }
+            }
+            FieldSourceTag::Checker => {
+                let value_pointer = field_value_pointer.take().ok_or_else(|| {
+                    "missing field `value_pointer` for a checker source".to_owned()
+                })?;
+                FieldSource::Checker { value_pointer }
+            }
+        };
+
+        Ok(Self {
+            id,
+            label,
+            field_type,
+            required,
+            source,
+            help,
+            unit,
+            allowed,
+            min,
+            max,
+            metadata_pointer,
+            selector,
+            value_pointer: field_value_pointer,
+        })
     }
 }
 
@@ -693,7 +924,7 @@ pub enum DefinitionErrorKind {
     Toml { message: String },
     /// The definition bytes are not UTF-8.
     Utf8,
-    /// The definition declares a schema other than [`SCHEMA_VERSION`].
+    /// The definition declares a schema outside [`SUPPORTED_SCHEMA_VERSIONS`].
     UnsupportedSchema { found: u32 },
     /// A required property is absent.
     MissingProperty { property: String },
@@ -728,7 +959,7 @@ impl fmt::Display for DefinitionErrorKind {
             Self::Utf8 => formatter.write_str("the definition is not valid UTF-8")?,
             Self::UnsupportedSchema { found } => write!(
                 formatter,
-                "unsupported schema {found}, expected {SCHEMA_VERSION}"
+                "unsupported schema {found}, expected 1 or {SCHEMA_VERSION}"
             )?,
             Self::MissingProperty { property } => {
                 write!(formatter, "missing required property `{property}`")?;
@@ -842,7 +1073,123 @@ const fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// Parses and validates a schema-1 definition from `source` bytes.
+/// Rejects schema-incompatible or incomplete field-source declarations in the
+/// raw TOML before the model conversion.
+///
+/// This gives schema-1 rejection and missing schema-2 pointers precise field
+/// paths; the public [`FieldSource`] variants always carry their pointers, so
+/// a missing pointer cannot be represented after conversion.
+fn validate_raw_schema_sources(
+    file: &str,
+    name: &str,
+    value: &toml::Value,
+) -> Result<(), DefinitionError> {
+    let schema = value
+        .get("schema")
+        .and_then(toml::Value::as_integer)
+        .unwrap_or(i64::from(SCHEMA_VERSION));
+    let Some(steps) = value.get("steps").and_then(toml::Value::as_array) else {
+        return Ok(());
+    };
+
+    for (step_index, step) in steps.iter().enumerate() {
+        let Some(fields) = step.get("fields").and_then(toml::Value::as_array) else {
+            continue;
+        };
+        for (field_index, field) in fields.iter().enumerate() {
+            let Some(source) = field.get("source").and_then(toml::Value::as_str) else {
+                continue;
+            };
+            let path = format!("steps[{step_index}].fields[{field_index}]");
+            let field_id = field
+                .get("id")
+                .and_then(toml::Value::as_str)
+                .unwrap_or("<unknown>");
+
+            if schema == i64::from(SCHEMA_VERSION_1) && matches!(source, "pipeline" | "checker") {
+                return Err(fail(
+                    file,
+                    name,
+                    format!("{path}.source"),
+                    DefinitionErrorKind::InvalidValue {
+                        reason: format!(
+                            "field `{field_id}` uses source `{source}`, which requires schema 2"
+                        ),
+                    },
+                ));
+            }
+
+            if source != "pipeline" && field.get("pipeline_step").is_some() {
+                return Err(fail(
+                    file,
+                    name,
+                    format!("{path}.pipeline_step"),
+                    DefinitionErrorKind::InvalidValue {
+                        reason: format!(
+                            "field `{field_id}` may declare pipeline_step only with source = \"pipeline\""
+                        ),
+                    },
+                ));
+            }
+
+            if source == "pipeline" {
+                for property in ["pipeline_step", "value_pointer"] {
+                    match field.get(property) {
+                        None => {
+                            return Err(fail(
+                                file,
+                                name,
+                                format!("{path}.{property}"),
+                                DefinitionErrorKind::MissingProperty {
+                                    property: property.to_owned(),
+                                },
+                            ));
+                        }
+                        Some(value) if !value.is_str() => {
+                            return Err(fail(
+                                file,
+                                name,
+                                format!("{path}.{property}"),
+                                DefinitionErrorKind::InvalidValue {
+                                    reason: format!("`{property}` must be a string"),
+                                },
+                            ));
+                        }
+                        Some(_) => {}
+                    }
+                }
+            } else if source == "checker" {
+                match field.get("value_pointer") {
+                    None => {
+                        return Err(fail(
+                            file,
+                            name,
+                            format!("{path}.value_pointer"),
+                            DefinitionErrorKind::MissingProperty {
+                                property: "value_pointer".to_owned(),
+                            },
+                        ));
+                    }
+                    Some(value) if !value.is_str() => {
+                        return Err(fail(
+                            file,
+                            name,
+                            format!("{path}.value_pointer"),
+                            DefinitionErrorKind::InvalidValue {
+                                reason: "`value_pointer` must be a string".to_owned(),
+                            },
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Parses and validates a schema-1 or schema-2 definition from `source` bytes.
 ///
 /// `source` may be a `&str` or the exact file bytes. The bytes are only used
 /// for UTF-8 decoding here; pass the same bytes to [`DefinitionId`] for the
@@ -867,18 +1214,21 @@ pub fn parse_definition(
         .and_then(toml::Value::as_str)
         .unwrap_or("<unknown>");
 
-    if let Some(found) = value.get("schema").and_then(toml::Value::as_integer)
-        && found != i64::from(SCHEMA_VERSION)
-    {
-        return Err(DefinitionError::new(
-            file,
-            name,
-            "schema",
-            DefinitionErrorKind::UnsupportedSchema {
-                found: u32::try_from(found).unwrap_or(u32::MAX),
-            },
-        ));
+    if let Some(found) = value.get("schema").and_then(toml::Value::as_integer) {
+        let supported = u32::try_from(found).is_ok_and(is_supported_schema);
+        if !supported {
+            return Err(DefinitionError::new(
+                file,
+                name,
+                "schema",
+                DefinitionErrorKind::UnsupportedSchema {
+                    found: u32::try_from(found).unwrap_or(u32::MAX),
+                },
+            ));
+        }
     }
+
+    validate_raw_schema_sources(file, name, &value)?;
 
     let definition: ChecklistDefinition =
         toml::from_str(text).map_err(|error| toml_error(file, text, Some(name), &error))?;
@@ -903,7 +1253,7 @@ pub fn validate_definition(
     file: &str,
 ) -> Result<(), DefinitionError> {
     let name = definition.name.as_str();
-    if definition.schema != SCHEMA_VERSION {
+    if !is_supported_schema(definition.schema) {
         return Err(fail(
             file,
             name,
@@ -984,7 +1334,14 @@ pub fn validate_definition(
     let mut previous_order: Option<u32> = None;
     for (index, step) in definition.steps.iter().enumerate() {
         let path = format!("steps[{index}]");
-        validate_step(file, name, &path, step, &definition.selectors)?;
+        validate_step(
+            file,
+            name,
+            &path,
+            step,
+            &definition.selectors,
+            definition.schema,
+        )?;
 
         if !step_ids.insert(step.id.as_str()) {
             return Err(fail(
@@ -1025,7 +1382,7 @@ pub fn validate_definition(
     Ok(())
 }
 
-/// Serializes a definition in the schema-1 TOML shape.
+/// Serializes a definition in the schema-1 or schema-2 TOML shape.
 ///
 /// # Errors
 ///
@@ -1267,6 +1624,7 @@ fn validate_step(
     path: &str,
     step: &ChecklistStep,
     selectors: &BTreeMap<String, Selector>,
+    schema: u32,
 ) -> Result<(), DefinitionError> {
     if step.id.trim().is_empty() {
         return Err(fail(
@@ -1311,7 +1669,7 @@ fn validate_step(
     let mut field_ids = HashSet::new();
     for (index, field) in step.fields.iter().enumerate() {
         let field_path = format!("{path}.fields[{index}]");
-        validate_field(file, name, &field_path, field, selectors)?;
+        validate_field(file, name, &field_path, field, selectors, schema)?;
         if !field_ids.insert(field.id.as_str()) {
             return Err(fail(
                 file,
@@ -1411,6 +1769,7 @@ fn validate_field(
     path: &str,
     field: &StepField,
     selectors: &BTreeMap<String, Selector>,
+    schema: u32,
 ) -> Result<(), DefinitionError> {
     if field.id.trim().is_empty() {
         return Err(fail(
@@ -1428,7 +1787,21 @@ fn validate_field(
             DefinitionErrorKind::EmptyProperty,
         ));
     }
-    match field.source {
+    if schema == SCHEMA_VERSION_1 && field.source.requires_schema_2() {
+        return Err(fail(
+            file,
+            name,
+            format!("{path}.source"),
+            DefinitionErrorKind::InvalidValue {
+                reason: format!(
+                    "field `{}` uses source `{}`, which requires schema 2",
+                    field.id,
+                    field.source.as_str()
+                ),
+            },
+        ));
+    }
+    match &field.source {
         FieldSource::User => {
             if field.metadata_pointer.is_some()
                 || field.selector.is_some()
@@ -1508,6 +1881,51 @@ fn validate_field(
                     },
                 ));
             }
+        }
+        FieldSource::Pipeline {
+            pipeline_step,
+            value_pointer,
+        } => {
+            if field.metadata_pointer.is_some()
+                || field.selector.is_some()
+                || field.value_pointer.is_some()
+            {
+                return Err(fail(
+                    file,
+                    name,
+                    path,
+                    DefinitionErrorKind::InvalidValue {
+                        reason: "a pipeline field cannot declare metadata_pointer, selector, or a separate value_pointer"
+                            .to_owned(),
+                    },
+                ));
+            }
+            if pipeline_step.trim().is_empty() {
+                return Err(fail(
+                    file,
+                    name,
+                    format!("{path}.pipeline_step"),
+                    DefinitionErrorKind::EmptyProperty,
+                ));
+            }
+            validate_pointer(file, name, &format!("{path}.value_pointer"), value_pointer)?;
+        }
+        FieldSource::Checker { value_pointer } => {
+            if field.metadata_pointer.is_some()
+                || field.selector.is_some()
+                || field.value_pointer.is_some()
+            {
+                return Err(fail(
+                    file,
+                    name,
+                    path,
+                    DefinitionErrorKind::InvalidValue {
+                        reason: "a checker field cannot declare metadata_pointer, selector, or a separate value_pointer"
+                            .to_owned(),
+                    },
+                ));
+            }
+            validate_pointer(file, name, &format!("{path}.value_pointer"), value_pointer)?;
         }
     }
 
@@ -2021,14 +2439,177 @@ outcomes = ["match", "mismatch", "unresolved", "not-observed"]
 
     #[test]
     fn rejects_unsupported_schema() {
-        let text = EXAMPLE.replace("schema = 1", "schema = 2");
-        let error = parse(&text).expect_err("schema 2 must be rejected");
+        let text = EXAMPLE.replace("schema = 1", "schema = 3");
+        let error = parse(&text).expect_err("schema 3 must be rejected");
         assert_eq!(error.file, "test.toml");
         assert_eq!(error.name, "test_probe");
         assert_eq!(error.field, "schema");
         assert!(matches!(
             error.kind,
-            DefinitionErrorKind::UnsupportedSchema { found: 2 }
+            DefinitionErrorKind::UnsupportedSchema { found: 3 }
+        ));
+    }
+
+    #[test]
+    fn accepts_schema_2_derived_sources_and_round_trips_the_flat_toml_shape() {
+        let text = EXAMPLE.replace("schema = 1", "schema = 2");
+        let text = format!(
+            r#"{text}
+[[steps.fields]]
+id = "checks.dev-check"
+label = "./dev check result"
+type = "enum"
+required = true
+source = "pipeline"
+pipeline_step = "check"
+value_pointer = "/outcome"
+allowed = ["passed", "failed"]
+help = "Filled from the recorded ./dev check attempt; not user-entered."
+
+[[steps.fields]]
+id = "probe-check.valid"
+label = "probe-check valid"
+type = "boolean"
+required = true
+source = "checker"
+value_pointer = "/report/valid"
+help = "Filled from the recorded probe-check result; not user-entered."
+"#
+        );
+
+        let definition = parse_ok(&text);
+        assert_eq!(definition.schema, SCHEMA_VERSION_2);
+        let fields = &definition.steps[0].fields;
+        assert_eq!(fields.len(), 3);
+
+        let pipeline = &fields[1];
+        assert_eq!(
+            pipeline.source,
+            FieldSource::Pipeline {
+                pipeline_step: "check".to_owned(),
+                value_pointer: "/outcome".to_owned(),
+            }
+        );
+        assert!(pipeline.source.is_derived());
+        assert!(!pipeline.source.is_user_editable());
+        assert!(pipeline.source.requires_schema_2());
+        assert_eq!(pipeline.metadata_pointer, None);
+        assert_eq!(pipeline.selector, None);
+        assert_eq!(pipeline.value_pointer, None);
+
+        let checker = &fields[2];
+        assert_eq!(
+            checker.source,
+            FieldSource::Checker {
+                value_pointer: "/report/valid".to_owned(),
+            }
+        );
+        assert!(checker.source.is_derived());
+        assert!(!checker.source.is_user_editable());
+        assert_eq!(checker.value_pointer, None);
+
+        let rendered = to_toml_definition(&definition).expect("serialize schema 2");
+        assert!(rendered.contains("source = \"pipeline\""));
+        assert!(rendered.contains("pipeline_step = \"check\""));
+        assert!(rendered.contains("source = \"checker\""));
+        assert_eq!(parse_ok(&rendered), definition);
+    }
+
+    #[test]
+    fn rejects_pipeline_and_checker_sources_under_schema_1() {
+        let cases = [
+            (
+                "checks.dev-check",
+                r#"[[steps.fields]]
+id = "checks.dev-check"
+label = "./dev check result"
+type = "string"
+required = true
+source = "pipeline"
+pipeline_step = "check"
+value_pointer = "/outcome"
+help = "Derived."
+"#,
+            ),
+            (
+                "probe-check.valid",
+                r#"[[steps.fields]]
+id = "probe-check.valid"
+label = "probe-check valid"
+type = "boolean"
+required = true
+source = "checker"
+value_pointer = "/report/valid"
+help = "Derived."
+"#,
+            ),
+        ];
+
+        for (field_id, field) in cases {
+            let text = format!("{EXAMPLE}\n{field}");
+            let error = parse(&text).expect_err("schema 1 must reject derived sources");
+            assert_eq!(error.field, "steps[0].fields[1].source");
+            assert!(matches!(
+                error.kind,
+                DefinitionErrorKind::InvalidValue { .. }
+            ));
+            assert!(
+                error.to_string().contains(field_id),
+                "error must name the field: {error}"
+            );
+        }
+
+        // The source rejection wins over the pointer requirements so a
+        // schema-1 definition can never smuggle in a derived source.
+        let text = format!(
+            "{EXAMPLE}\n[[steps.fields]]\nid = \"derived\"\nlabel = \"Derived\"\ntype = \"string\"\nrequired = true\nsource = \"pipeline\"\nhelp = \"Derived.\"\n"
+        );
+        let error = parse(&text).expect_err("schema 1 must reject the source first");
+        assert_eq!(error.field, "steps[0].fields[1].source");
+    }
+
+    #[test]
+    fn rejects_schema_2_derived_sources_with_missing_or_invalid_pointers() {
+        let base = EXAMPLE.replace("schema = 1", "schema = 2");
+
+        let missing_pipeline = format!(
+            "{base}\n[[steps.fields]]\nid = \"pipeline.missing\"\nlabel = \"Pipeline\"\ntype = \"string\"\nrequired = true\nsource = \"pipeline\"\npipeline_step = \"check\"\nhelp = \"Derived.\"\n"
+        );
+        let error = parse(&missing_pipeline).expect_err("missing pipeline value_pointer");
+        assert_eq!(error.field, "steps[0].fields[1].value_pointer");
+        assert!(matches!(
+            error.kind,
+            DefinitionErrorKind::MissingProperty { .. }
+        ));
+
+        let missing_step = format!(
+            "{base}\n[[steps.fields]]\nid = \"pipeline.step\"\nlabel = \"Pipeline\"\ntype = \"string\"\nrequired = true\nsource = \"pipeline\"\nvalue_pointer = \"/outcome\"\nhelp = \"Derived.\"\n"
+        );
+        let error = parse(&missing_step).expect_err("missing pipeline_step");
+        assert_eq!(error.field, "steps[0].fields[1].pipeline_step");
+        assert!(matches!(
+            error.kind,
+            DefinitionErrorKind::MissingProperty { .. }
+        ));
+
+        let missing_checker = format!(
+            "{base}\n[[steps.fields]]\nid = \"checker.missing\"\nlabel = \"Checker\"\ntype = \"boolean\"\nrequired = true\nsource = \"checker\"\nhelp = \"Derived.\"\n"
+        );
+        let error = parse(&missing_checker).expect_err("missing checker value_pointer");
+        assert_eq!(error.field, "steps[0].fields[1].value_pointer");
+        assert!(matches!(
+            error.kind,
+            DefinitionErrorKind::MissingProperty { .. }
+        ));
+
+        let invalid_pointer = format!(
+            "{base}\n[[steps.fields]]\nid = \"checker.pointer\"\nlabel = \"Checker\"\ntype = \"boolean\"\nrequired = true\nsource = \"checker\"\nvalue_pointer = \"valid\"\nhelp = \"Derived.\"\n"
+        );
+        let error = parse(&invalid_pointer).expect_err("invalid checker pointer");
+        assert_eq!(error.field, "steps[0].fields[1].value_pointer");
+        assert!(matches!(
+            error.kind,
+            DefinitionErrorKind::InvalidPointer { .. }
         ));
     }
 
@@ -2292,7 +2873,7 @@ source = "docs/testing/probe-sessions.md#common-final-persistence"
     fn parses_the_design_example_toml_shape() {
         let definition = parse_ok(DESIGN_EXAMPLE);
 
-        assert_eq!(definition.schema, SCHEMA_VERSION);
+        assert_eq!(definition.schema, SCHEMA_VERSION_1);
         assert_eq!(definition.name, "inventory_layout");
         assert_eq!(definition.version, 1);
         assert_eq!(definition.title, "Inventory layout");
@@ -2464,7 +3045,10 @@ value_pointer = "/data/timestamp"
             ]
         );
         assert_eq!(
-            fields.iter().map(|field| field.source).collect::<Vec<_>>(),
+            fields
+                .iter()
+                .map(|field| field.source.clone())
+                .collect::<Vec<_>>(),
             [
                 FieldSource::User,
                 FieldSource::User,

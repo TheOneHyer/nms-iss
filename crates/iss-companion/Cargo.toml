@@ -16,6 +16,13 @@ path = "src/lib.rs"
 name = "iss-companion"
 path = "src/main.rs"
 
+# Test-only stand-in child used by the Process_Runner integration tests. It
+# runs no game, pyMHF, Steam, or probe code and is never launched by production
+# code. Cargo exposes it to tests as CARGO_BIN_EXE_iss-companion-stand-in.
+[[bin]]
+name = "iss-companion-stand-in"
+path = "src/bin/stand_in.rs"
+
 [dependencies]
 iss-logic = { path = "../iss-logic" }
 eframe.workspace = true
@@ -34,6 +41,14 @@ windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Storage_FileSystem",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_System_Registry",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [dev-dependencies]

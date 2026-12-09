@@ -11,6 +11,7 @@ use iss_logic::companion_run::{ObservationReference, ScreenshotFormat};
 use crate::app::CompanionApp;
 use crate::ui::accessibility;
 use crate::ui::editors::reference_summary;
+use crate::ui::theme;
 
 /// One selectable screenshot prompt.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,7 +95,7 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
     ui.label(format!("Run_Record status: {}", view.save_status));
     if let Some(error) = &view.error {
         ui.colored_label(
-            egui::Color32::LIGHT_RED,
+            theme::error_color(ui.ctx()),
             format!("Screenshot failure: {error}"),
         );
     }
@@ -211,7 +212,7 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
     });
     if view.references.is_empty() {
         ui.colored_label(
-            egui::Color32::YELLOW,
+            theme::warning_color(ui.ctx()),
             "No existing observation is available for this prompt; screenshot import is blocked.",
         );
     }
@@ -260,7 +261,7 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
     for failure in &view.failures {
         ui.group(|ui| {
             ui.colored_label(
-                egui::Color32::LIGHT_RED,
+                theme::error_color(ui.ctx()),
                 format!("FAILED screenshot `{}`: {}", failure.id, failure.reason),
             );
             ui.label(format!(
@@ -343,7 +344,7 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
                     }
                     Err(error) => {
                         ui.colored_label(
-                            egui::Color32::LIGHT_RED,
+                            theme::error_color(ui.ctx()),
                             format!("Preview unavailable: {error}"),
                         );
                     }

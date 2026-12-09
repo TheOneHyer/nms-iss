@@ -186,7 +186,7 @@ pub struct RelativeEvidencePath {
 
 impl RelativeEvidencePath {
     /// Validates a canonical relative path. Only [`PathPolicy`] calls this.
-    fn parse(relative: &str, rejected_path: &str) -> Result<Self, PathError> {
+    pub(crate) fn parse(relative: &str, rejected_path: &str) -> Result<Self, PathError> {
         let reject = |reason: &'static str| {
             Err(PathError::new(
                 rejected_path,
@@ -527,7 +527,7 @@ fn is_reserved_device_name(component: &str) -> bool {
 /// Surrounding quotes and Windows verbatim/device prefixes are removed, `\`
 /// becomes `/`, `.`/`..` segments are collapsed, and trailing separators are
 /// dropped. A leading `//` (UNC) or `/` (rooted) is preserved.
-fn normalize_path(value: &str) -> String {
+pub(crate) fn normalize_path(value: &str) -> String {
     let mut text = value;
     while has_matching_quotes(text) {
         text = &text[1..text.len() - 1];

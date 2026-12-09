@@ -22,7 +22,7 @@ pub const MAX_SCALE_FACTOR: f32 = MAX_SUPPORTED_SCALE;
 /// Alias for [`MIN_SUPPORTED_SCALE`].
 pub const MIN_SCALE_FACTOR: f32 = MIN_SUPPORTED_SCALE;
 /// Explicit high-contrast focus outline width in logical points.
-pub const FOCUS_STROKE_WIDTH: f32 = 3.0;
+pub const FOCUS_STROKE_WIDTH: f32 = 2.0;
 /// Required contrast ratio for the persistent focus indicator.
 pub const FOCUS_CONTRAST_RATIO: f32 = 4.5;
 /// Default restored window width in physical pixels.

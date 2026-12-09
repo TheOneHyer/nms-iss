@@ -287,7 +287,7 @@ fn expected_name(source_file_name: &str, counter: u64, format: ScreenshotFormat)
 
 fn expect_saved(outcome: ScreenshotImportOutcome) -> iss_companion::SavedScreenshot {
     match outcome {
-        ScreenshotImportOutcome::Saved(saved) => saved,
+        ScreenshotImportOutcome::Saved(saved) => *saved,
         ScreenshotImportOutcome::Failed(failed) => {
             panic!("screenshot import failed: {}", failed.error)
         }
@@ -296,7 +296,7 @@ fn expect_saved(outcome: ScreenshotImportOutcome) -> iss_companion::SavedScreens
 
 fn expect_failed(outcome: ScreenshotImportOutcome) -> iss_companion::FailedScreenshot {
     match outcome {
-        ScreenshotImportOutcome::Failed(failed) => failed,
+        ScreenshotImportOutcome::Failed(failed) => *failed,
         ScreenshotImportOutcome::Saved(saved) => {
             panic!(
                 "screenshot import unexpectedly succeeded: {}",

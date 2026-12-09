@@ -2381,7 +2381,7 @@ proptest! {
             .expect("references serialize");
         prop_assert!(!reference_json.contains(USER_FIELD_ID));
         prop_assert_eq!(&step, &step_before);
-        prop_assert_eq!(step.fields[0].source, FieldSource::User);
+        prop_assert_eq!(&step.fields[0].source, &FieldSource::User);
         prop_assert!(step.fields[0].selector.is_none());
         prop_assert!(step.fields[0].metadata_pointer.is_none());
     }

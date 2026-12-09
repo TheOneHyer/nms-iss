@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc bff27014e38d349f528f049ccf5a0827ad93db4c56b7a7962e0e8668a0388483 # shrinks to case = AuthorizationCase { label: "in-state file with unrelated reparse points", candidate: "C:\\Repos\\O'Brien ISS\\.iss\\workbench\\aux", reparse_points: ["C:\\Repos\\O'Brien ISS", "C:\\Repos\\O'Brien ISS\\other-link", "D:\\Other\\linked"], expectation: Authorized("aux") }

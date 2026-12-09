@@ -6,23 +6,22 @@
 //! user UI value.
 
 use eframe::egui;
-use iss_logic::companion_view::StatusText;
+use iss_logic::workbench_theme::{missing_evidence_label, status_label};
 
 use crate::app::CompanionApp;
 use crate::ui::accessibility;
-use crate::ui::model::{
-    CurrentStepView, LatestMarkerView, LatestSnapshotView, ObservationExpectationView,
-};
+use crate::ui::model::CurrentStepView;
+use crate::ui::theme;
 
 pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
     accessibility::use_wrapping_layout(ui);
     let Some(view) = app.current_step_view() else {
-        ui.heading("ISS Probe Session Companion");
+        ui.heading("ISS Probe Workbench");
         ui.label(
             "Select a session and compatible checklist, then explicitly open or resume a run.",
         );
         ui.label(
-            "The Companion is read-only toward session.json and session.jsonl; it writes only its own Run_Record and screenshot evidence.",
+            "The Workbench is read-only toward session.json and session.jsonl; it writes only its own run record and screenshot evidence.",
         );
         crate::ui::completion::show_review(app, ui);
         crate::ui::completion::show_recovery(app, ui);
@@ -33,6 +32,7 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             crate::ui::completion::show_access(app, ui);
             show_step(app, ui, &view);
+            accessibility::scroll_focused_into_view_in(ui);
         });
 }
 
@@ -40,12 +40,15 @@ fn show_step(app: &mut CompanionApp, ui: &mut egui::Ui, view: &CurrentStepView) 
     show_heading(ui, view);
     show_instruction(ui, view);
     show_expectations(ui, view);
+    crate::ui::observation_summary::show(app, ui);
     show_prompts(ui, view);
     crate::ui::screenshots::show(app, ui);
     crate::ui::editors::show(app, ui);
     crate::ui::completion::show(app, ui);
     ui.separator();
-    ui.label("Navigation and new Session_Log records never complete a step or select a Cross_Check outcome.");
+    ui.label("Navigation and new session log records never complete a step or select a Cross-check outcome.");
+    show_pending_observations(app, ui);
+    crate::ui::screenshot_tray::show(app, ui);
 }
 
 fn show_heading(ui: &mut egui::Ui, view: &CurrentStepView) {
@@ -54,17 +57,16 @@ fn show_heading(ui: &mut egui::Ui, view: &CurrentStepView) {
         view.number, view.total, view.title
     ));
     ui.horizontal_wrapped(|ui| {
-        ui.label(format!("phase: {}", view.phase.label));
-        let status = StatusText::from_completion(view.status);
-        ui.label(format!("user status: {}", status.display_text()));
         ui.label(format!(
-            "evidence gaps: {} (required {})",
-            view.readiness.gaps.len(),
-            view.readiness.required_gaps().len()
+            "phase: {} | step: {} of {}",
+            view.phase.label, view.number, view.total
         ));
+        theme::status_badge(ui, view.status);
+        ui.label(format!("user status: {}", status_label(view.status)));
+        ui.label(missing_evidence_label(view.readiness.required_gaps().len()));
     });
     if let Some(warning) = view.cleanup_warning {
-        ui.colored_label(egui::Color32::LIGHT_BLUE, warning);
+        ui.colored_label(theme::info_color(ui.ctx()), warning);
         ui.label(format!(
             "Persistence order: {}",
             view.phase.sequence_label()
@@ -83,34 +85,159 @@ fn show_instruction(ui: &mut egui::Ui, view: &CurrentStepView) {
 
 fn show_expectations(ui: &mut egui::Ui, view: &CurrentStepView) {
     ui.separator();
-    ui.strong("Expected observations");
+    ui.strong("Expected results");
     if view.expected.is_empty() {
         ui.label("No free-text expectations are declared for this step.");
     }
     for expected in &view.expected {
         ui.label(format!("- {expected}"));
     }
+}
 
-    ui.add_space(4.0);
-    ui.strong("Marker requirement and latest game-produced Marker");
-    ui.label(format!(
-        "Required Markers in step evidence: {}; observed: {}. Latest raw marker is independent of step evidence.",
-        view.required_markers, view.observed_markers
-    ));
-    show_marker(ui, &view.latest_marker);
+#[allow(clippy::too_many_lines)]
+fn show_pending_observations(app: &mut CompanionApp, ui: &mut egui::Ui) {
+    let pending = app.pending_observation_views();
+    let current_step = app
+        .active_run()
+        .map_or_else(String::new, |run| run.current_step.clone());
+    let step_ids = app.active_run().map_or_else(Vec::new, |run| {
+        run.definition
+            .steps
+            .iter()
+            .map(|step| step.id.clone())
+            .collect()
+    });
 
-    ui.add_space(4.0);
-    ui.strong("Probe_Snapshot expectations");
-    if view.observations.is_empty() {
-        ui.label("No Probe_Snapshot is required by this step.");
+    ui.separator();
+    ui.strong("Pending observations");
+    if pending.is_empty() {
+        ui.label("No pending observations.");
+    } else {
+        ui.label(format!(
+            "{} observation(s) await a step assignment.",
+            pending.len()
+        ));
     }
-    for observation in &view.observations {
-        show_observation(ui, observation);
+    for (index, observation) in pending.iter().enumerate() {
+        let key = format!(
+            "pending-{index}-{}-{}",
+            observation.reference.selector,
+            observation
+                .reference
+                .records
+                .iter()
+                .map(|record| record.seq)
+                .collect::<Vec<_>>()
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join("-")
+        );
+        ui.group(|ui| {
+            ui.label(format!(
+                "{} [{}] selector `{}`; source: {}",
+                crate::ui::observation_summary::reference_text(&observation.reference),
+                if observation.backlog {
+                    "Backlog"
+                } else {
+                    "Live"
+                },
+                observation.reference.selector,
+                observation.source_label
+            ));
+            ui.label(format!("Reason: {}", observation.reason));
+            if let Some(step) = &observation.suggested_step {
+                ui.label(format!("Suggested step: {step}"));
+            }
+            let selection_id = egui::Id::unique(("pending-assign", key.clone()));
+            let mut selected = ui.data(|data| {
+                data.get_temp::<String>(selection_id).unwrap_or_else(|| {
+                    observation
+                        .suggested_step
+                        .clone()
+                        .unwrap_or_else(|| current_step.clone())
+                })
+            });
+            let response = egui::ComboBox::from_id_salt(selection_id)
+                .selected_text(selected.clone())
+                .show_ui(ui, |ui| {
+                    for step_id in &step_ids {
+                        ui.selectable_value(&mut selected, step_id.clone(), step_id);
+                    }
+                });
+            let _ = accessibility::identify_enabled(
+                response.response,
+                ui,
+                egui::Role::ComboBox,
+                "Assign pending observation step",
+            );
+            ui.data_mut(|data| data.insert_temp(selection_id, selected.clone()));
+            if accessibility::button_enabled(ui, true, "Assign pending observation").clicked()
+                && let Err(error) =
+                    app.assign_pending_observation(&observation.reference, &selected)
+            {
+                app.set_status_message(error);
+            }
+        });
     }
-    if let Some(snapshot) = &view.supplemental_snapshot {
-        ui.add_space(4.0);
-        ui.strong("Latest checklist-level Probe_Snapshot");
-        show_snapshot(ui, snapshot);
+
+    let registrations = app
+        .registration_ledger()
+        .registrations()
+        .iter()
+        .filter(|registration| registration.step_id == current_step)
+        .cloned()
+        .collect::<Vec<_>>();
+    if !registrations.is_empty() {
+        ui.strong("Current registrations");
+    }
+    for registration in registrations {
+        ui.group(|ui| {
+            ui.label(format!(
+                "{} [{}] provenance: {}{}",
+                crate::ui::observation_summary::reference_text(&registration.reference),
+                registration.rule.map_or("user", |rule| rule.as_str()),
+                registration.provenance,
+                registration
+                    .rule
+                    .map_or_default(|rule| format!(", rule: {rule}"))
+            ));
+            let selection_id = egui::Id::unique(("reassign", registration.id.clone()));
+            let mut selected = ui.data(|data| {
+                data.get_temp::<String>(selection_id)
+                    .unwrap_or_else(|| registration.step_id.clone())
+            });
+            let response = egui::ComboBox::from_id_salt(selection_id)
+                .selected_text(selected.clone())
+                .show_ui(ui, |ui| {
+                    for step_id in &step_ids {
+                        ui.selectable_value(&mut selected, step_id.clone(), step_id);
+                    }
+                });
+            let _ = accessibility::identify_enabled(
+                response.response,
+                ui,
+                egui::Role::ComboBox,
+                "Reassign registration step",
+            );
+            ui.data_mut(|data| data.insert_temp(selection_id, selected.clone()));
+            ui.horizontal_wrapped(|ui| {
+                if accessibility::button_enabled(ui, true, "Undo registration").clicked()
+                    && let Err(error) = app.undo_registration(&registration.reference, None)
+                {
+                    app.set_status_message(error);
+                }
+                if accessibility::button_enabled(ui, true, "Reassign registration").clicked()
+                    && let Err(error) = app.reassign_registration(
+                        &registration.reference,
+                        &selected,
+                        Some("user reassignment".to_owned()),
+                    )
+                {
+                    app.set_status_message(error);
+                }
+            });
+        });
     }
 }
 
@@ -142,9 +269,9 @@ fn show_prompts(ui: &mut egui::Ui, view: &CurrentStepView) {
     }
 
     ui.separator();
-    ui.strong("Cross_Check prompts");
+    ui.strong("Cross-check prompts");
     if view.cross_checks.is_empty() {
-        ui.label("No Cross_Check prompt is declared for this step.");
+        ui.label("No cross-check prompt is declared for this step.");
     }
     for prompt in &view.cross_checks {
         ui.label(format!(
@@ -163,90 +290,6 @@ fn show_prompts(ui: &mut egui::Ui, view: &CurrentStepView) {
             prompt.selector_label,
             prompt.value_pointer,
             prompt.outcomes.join(", ")
-        ));
-    }
-}
-
-fn show_observation(ui: &mut egui::Ui, observation: &ObservationExpectationView) {
-    ui.add_space(4.0);
-    ui.strong(&observation.selector_label);
-    ui.label(format!(
-        "selector: {}; minimum records: {}; expected id: {}; latest: {}; expected-id check: {}",
-        observation.selector_id,
-        observation.min_count,
-        observation
-            .expected_id
-            .as_deref()
-            .unwrap_or("none declared"),
-        observation.count_status,
-        observation.expected_id_status
-    ));
-    show_snapshot(ui, &observation.latest);
-}
-
-fn show_marker(ui: &mut egui::Ui, marker: &LatestMarkerView) {
-    if !marker.observed {
-        ui.label("none observed");
-        return;
-    }
-    ui.label(format!(
-        "{} | kind: {} | Probe: {} | seq: {} | line: {} | time: {}",
-        marker.status_text,
-        marker.kind,
-        marker.probe,
-        marker
-            .seq
-            .map_or_else(|| "<none>".to_owned(), |seq| seq.to_string()),
-        marker
-            .line
-            .map_or_else(|| "<none>".to_owned(), |line| line.to_string()),
-        marker.timestamp
-    ));
-}
-
-fn show_snapshot(ui: &mut egui::Ui, snapshot: &LatestSnapshotView) {
-    if !snapshot.observed {
-        ui.label(format!(
-            "{} [{}]: none observed",
-            snapshot.selector_label, snapshot.selector_id
-        ));
-        return;
-    }
-    ui.label(format!(
-        "{} [{}]: {} | kind: {} | Probe: {}",
-        snapshot.selector_label,
-        snapshot.selector_id,
-        snapshot.status_text,
-        snapshot.kind,
-        snapshot.probe
-    ));
-    if let Some(group) = &snapshot.group_value {
-        ui.label(format!("Group/window: {group}"));
-    }
-    if let Some(marker) = &snapshot.marker {
-        ui.label(format!("Interval {marker}"));
-    }
-    if snapshot.layout_unverified {
-        ui.colored_label(
-            egui::Color32::YELLOW,
-            "layout_unverified: evidence limitation, not a verified layout",
-        );
-    }
-    for record in &snapshot.records {
-        let id = record.id.as_deref().unwrap_or("<no id>");
-        let context = if record.context.is_empty() {
-            "<no context>".to_owned()
-        } else {
-            record
-                .context
-                .iter()
-                .map(|(key, value)| format!("{key}={value}"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        ui.label(format!(
-            "seq {} line {} time {} id {} context {}",
-            record.seq, record.line, record.timestamp, id, context
         ));
     }
 }

@@ -13,6 +13,7 @@ use iss_logic::companion_view::StatusText;
 use crate::app::CompanionApp;
 use crate::ui::accessibility;
 use crate::ui::editors::reference_summary;
+use crate::ui::theme;
 
 /// Current step completion state and explicit gap-reason editor.
 #[allow(clippy::struct_excessive_bools)]
@@ -94,7 +95,7 @@ fn show_step(app: &mut CompanionApp, ui: &mut egui::Ui) {
     ui.strong("Step completion");
     ui.label(format!(
         "Explicit user status: {} | evidence ready: {} | required gaps: {}",
-        StatusText::from_completion(view.status).display_text(),
+        StatusText::from_completion(view.status).text,
         if view.ready { "yes" } else { "no" },
         view.required_gap_count
     ));
@@ -102,7 +103,7 @@ fn show_step(app: &mut CompanionApp, ui: &mut egui::Ui) {
         ui.label(format!("Recorded completion reason: {reason}"));
     }
     if let Some(error) = &view.error {
-        ui.colored_label(egui::Color32::LIGHT_RED, format!("Completion: {error}"));
+        ui.colored_label(theme::error_color(ui.ctx()), format!("Completion: {error}"));
     }
     if !view.gap_summary.is_empty() {
         egui::CollapsingHeader::new(format!(
@@ -167,7 +168,7 @@ fn show_run(app: &mut CompanionApp, ui: &mut egui::Ui) {
     ui.strong("Run completion");
     ui.label(format!(
         "Run status: {} | all steps terminal: {} | session complete: {} | persistence order: {}",
-        StatusText::from_completion(view.status).display_text(),
+        StatusText::from_completion(view.status).text,
         if view.readiness.all_steps_terminal {
             "yes"
         } else {
@@ -188,7 +189,7 @@ fn show_run(app: &mut CompanionApp, ui: &mut egui::Ui) {
     }
     for violation in &view.persistence_violations {
         ui.colored_label(
-            egui::Color32::LIGHT_RED,
+            theme::error_color(ui.ctx()),
             format!("Persistence order deviation: {violation}"),
         );
     }
@@ -196,7 +197,10 @@ fn show_run(app: &mut CompanionApp, ui: &mut egui::Ui) {
         ui.label(format!("Recorded run completion reason: {reason}"));
     }
     if let Some(error) = &view.error {
-        ui.colored_label(egui::Color32::LIGHT_RED, format!("Run completion: {error}"));
+        ui.colored_label(
+            theme::error_color(ui.ctx()),
+            format!("Run completion: {error}"),
+        );
     }
     egui::CollapsingHeader::new(format!(
         "Run gap summary ({} total, {} required)",
@@ -294,7 +298,7 @@ pub fn show_review(app: &mut CompanionApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.strong("Existing Run_Record needs review");
     ui.colored_label(
-        egui::Color32::YELLOW,
+        theme::warning_color(ui.ctx()),
         format!("run `{}`: {}", review.run_id, review.reason),
     );
     ui.label(format!(
@@ -339,7 +343,7 @@ pub fn show_recovery(app: &mut CompanionApp, ui: &mut egui::Ui) {
     };
     ui.separator();
     ui.strong("Run_Record recovery required");
-    ui.colored_label(egui::Color32::LIGHT_RED, &recovery.message);
+    ui.colored_label(theme::error_color(ui.ctx()), &recovery.message);
     if let Some(range) = &recovery.recoverable_range {
         ui.label(format!("Recoverable range: {range}"));
     }
@@ -371,7 +375,7 @@ pub fn show_access(app: &mut CompanionApp, ui: &mut egui::Ui) {
         return;
     }
     ui.colored_label(
-        egui::Color32::YELLOW,
+        theme::warning_color(ui.ctx()),
         format!(
             "{} MODE: {} (no Run_Record writes)",
             access.mode.to_ascii_uppercase(),

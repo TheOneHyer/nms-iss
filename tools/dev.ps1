@@ -22,10 +22,14 @@
       sigscan [args]  cargo run -q -p iss-tools -- sigscan [args...]
       probe-check [args]
                       cargo run -q -p iss-tools -- probe-check [args...]
-      companion [args]
-                      cargo run -q -p iss-companion -- [args...]
+      workbench [args]
+                      Staged build of iss-companion under .iss\workbench\build
+                      (outside target/, so the running exe is not locked),
+                      then runs the staged iss-companion.exe
                       -Session/-OutputRoot/-Checklists/-RepoRoot forward as
                       --session/--output-root/--checklists/--repo-root
+      companion [args]
+                      Alias of workbench
       probe-run [args]
                       tools/probe-run.ps1 in a child pwsh (prepares only; the user runs pyMHF)
       backup-saves    tools/backup-saves.ps1 [args...]
@@ -48,7 +52,7 @@ $ToolsDir = $PSScriptRoot
 
 function Write-Usage {
     [Console]::Error.WriteLine('usage: dev <task> [args...]')
-    [Console]::Error.WriteLine('tasks: check fmt build test deny doctor re-lint sigscan probe-check companion probe-run backup-saves restore-saves sync-reference probe-env test-probes test-scripts ci echo-args')
+    [Console]::Error.WriteLine('tasks: check fmt build test deny doctor re-lint sigscan probe-check workbench companion probe-run backup-saves restore-saves sync-reference probe-env test-probes test-scripts ci echo-args')
 }
 
 function Exit-Unavailable([string]$Task, [string]$Path) {
@@ -98,10 +102,14 @@ function Invoke-IssTool([string]$Command, [string[]]$ArgList) {
     Invoke-Cargo "iss-tools $Command" (@('run', '-q', '-p', 'iss-tools', '--', $Command) + $ArgList)
 }
 
-# Runs the developer-only Companion through cargo. The four PowerShell-style
-# launcher options map to the Companion's clap long options; every value stays
-# a separate argument so paths with spaces or apostrophes are passed intact.
-function Invoke-Companion([string[]]$ArgList) {
+# Builds the developer-only Workbench into a staged target directory outside
+# target/ and runs the staged exe. Keeping the running executable out of the
+# workspace target directory lets a `./dev check` started from inside the
+# Workbench rebuild and test without hitting the Windows lock on its own exe.
+# The four PowerShell-style launcher options map to the clap long options;
+# every value stays a separate argument so paths with spaces or apostrophes
+# are passed intact.
+function Invoke-Workbench([string[]]$ArgList) {
     $forwarded = [System.Collections.Generic.List[string]]::new()
     foreach ($arg in $ArgList) {
         if ($arg -ieq '-Session') { $forwarded.Add('--session') }
@@ -110,7 +118,26 @@ function Invoke-Companion([string[]]$ArgList) {
         elseif ($arg -ieq '-RepoRoot') { $forwarded.Add('--repo-root') }
         else { $forwarded.Add($arg) }
     }
-    Invoke-Cargo 'iss-companion' (@('run', '-q', '-p', 'iss-companion', '--') + $forwarded.ToArray())
+
+    $stagedTarget = Join-Path -Path $RepoRoot -ChildPath '.iss\workbench\build'
+    $stagedExe = Join-Path -Path $stagedTarget -ChildPath 'debug\iss-companion.exe'
+
+    $previousTarget = $env:CARGO_TARGET_DIR
+    try {
+        $env:CARGO_TARGET_DIR = $stagedTarget
+        Invoke-Cargo 'iss-companion staged build' @('build', '-p', 'iss-companion')
+    }
+    finally {
+        if ($null -eq $previousTarget) {
+            Remove-Item -LiteralPath 'Env:CARGO_TARGET_DIR' -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:CARGO_TARGET_DIR = $previousTarget
+        }
+    }
+
+    Assert-Path $script:Task $stagedExe
+    Invoke-Step 'iss-companion' $stagedExe $forwarded.ToArray()
 }
 
 # winhttp.dll artifact scan over target/ (iss-tools scan-artifacts). Runs from the
@@ -225,7 +252,8 @@ try {
         're-lint' { Invoke-IssTool 're-lint' $rest }
         'sigscan' { Invoke-IssTool 'sigscan' $rest }
         'probe-check' { Invoke-IssTool 'probe-check' $rest }
-        'companion' { Invoke-Companion $rest }
+        'workbench' { Invoke-Workbench $rest }
+        'companion' { Invoke-Workbench $rest }
         'probe-run' { Invoke-ToolScript 'probe-run' 'probe-run.ps1' $rest }
         'backup-saves' { Invoke-ToolScript 'backup-saves' 'backup-saves.ps1' $rest }
         'restore-saves' { Invoke-ToolScript 'restore-saves' 'restore-saves.ps1' $rest }

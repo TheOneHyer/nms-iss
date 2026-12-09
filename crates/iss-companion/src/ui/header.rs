@@ -7,27 +7,21 @@ use eframe::egui;
 use iss_logic::companion_view::StatusText;
 
 use crate::app::CompanionApp;
+use crate::ui::theme;
 
 pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.horizontal_wrapped(|ui| {
-        ui.strong("Session_Log integrity (Companion assessment; not probe-check)");
+        ui.strong("Session log integrity (Workbench assessment; not probe-check)");
         if let Some(report) = app.tail_status() {
             let status = StatusText::from_tail_status(report.status);
-            ui.label(format!(
-                "status: {} ({})",
-                status.display_text(),
-                report.text
-            ));
+            ui.label(format!("state: {}", status.text));
             ui.label(format!(
                 "last update: {}",
                 report.last_update.as_deref().unwrap_or("none")
             ));
         } else {
-            ui.label(format!(
-                "status: {}",
-                StatusText::info("not attached").display_text()
-            ));
+            ui.label(format!("state: {}", StatusText::info("not attached").text));
         }
     });
 
@@ -36,7 +30,7 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
         return;
     };
     ui.label(format!(
-        "Run `{}` | checklist `{}` version {} (schema {}) | Probe `{}`",
+        "Run record `{}` | checklist `{}` version {} (schema {}) | Probe `{}`",
         run.record.run_id,
         run.record.checklist.name,
         run.record.checklist.version,
@@ -66,7 +60,7 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
             ));
         } else if tail.truncation().is_some() {
             ui.colored_label(
-                egui::Color32::LIGHT_RED,
+                theme::error_color(ui.ctx()),
                 "continuous tailing stopped after truncation or replacement",
             );
         } else {
@@ -74,14 +68,12 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
         }
     });
     if let Some(message) = app.save_status_text() {
-        let status = if message.contains("UNSAVED") {
-            StatusText::from_save_status(iss_logic::companion_run::SaveStatus::Unsaved)
-        } else if message.starts_with("Run_Record saved") {
-            StatusText::from_save_status(iss_logic::companion_run::SaveStatus::Saved)
+        let color = if message.contains("UNSAVED") {
+            theme::error_color(ui.ctx())
         } else {
-            StatusText::info("save status")
+            ui.visuals().text_color()
         };
-        ui.label(format!("{} {message}", status.symbol));
+        ui.colored_label(color, message);
     }
     if let Some(notice) = app.active_notice() {
         ui.label(notice);

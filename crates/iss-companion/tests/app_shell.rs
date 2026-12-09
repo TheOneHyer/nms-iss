@@ -417,8 +417,19 @@ fn log_activity_updates_observations_without_completing_a_step() {
     app.poll_tail_now();
 
     let after = &app.active_run().expect("active run").record;
-    assert_eq!(after.steps, before.steps, "log polling must not edit steps");
     assert_eq!(after.current_step, before.current_step);
+    for (before_step, after_step) in before.steps.iter().zip(&after.steps) {
+        assert_eq!(after_step.status, before_step.status);
+        assert_eq!(after_step.fields, before_step.fields);
+        assert_eq!(after_step.notes, before_step.notes);
+        assert_eq!(after_step.cross_checks, before_step.cross_checks);
+    }
+    let registered = &after.step("observe").expect("observe").annotations;
+    assert!(
+        registered.iter().any(|annotation| annotation.provenance
+            == iss_logic::companion_run::RegistrationProvenance::AutoRegistered),
+        "live game-produced records should auto-register without completing the step"
+    );
     for step in &after.steps {
         assert_eq!(step.status, CompletionStatus::NotStarted);
     }

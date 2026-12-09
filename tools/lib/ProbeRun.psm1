@@ -29,6 +29,8 @@
       ConvertTo-ProbeRunPythonLiteral  quote a path for a generated stub
       ConvertTo-ProbeRunTomlString     quote a path as a TOML string
       New-ProbeRunPymhfConfig          build mods/pymhf.toml content
+      Get-ProbeRunPymhfCommand         build the USER STEP command
+      New-ProbeRunGameLaunchSpec       build the machine-readable launch spec
 #>
 
 Set-StrictMode -Version Latest
@@ -53,6 +55,15 @@ function Write-ProbeRunMessage([AllowEmptyString()][string]$Message) {
 
 function Write-ProbeRunError([string]$Message) {
     [Console]::Error.WriteLine($Message)
+}
+
+function Write-ProbeRunJsonLine {
+    <# Writes one compact machine-readable runner line to stdout. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][object]$Payload)
+
+    $json = $Payload | ConvertTo-Json -Depth 20 -Compress
+    [Console]::Out.WriteLine('ISS-PROBE-RUN-JSON ' + $json)
 }
 
 function Get-ProbeRunProperty {
@@ -898,7 +909,9 @@ function New-ProbeRunPymhfConfig {
         focus-stealing windows: log output goes to the session directory, the
         log console is disabled, and the pyMHF GUI is disabled. pyMHF only
         processes hotkeys while NMS is foreground, so a GUI window holding
-        focus would suppress them.
+        focus would suppress them. The interactive console is disabled too:
+        its stdin EOF would end pyMHF and then NMS, and its prompt is
+        write-capable.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$SessionDirectory)
@@ -907,6 +920,7 @@ function New-ProbeRunPymhfConfig {
     return (
         "[pymhf]`n" +
         "mod_dir = `"{CURR_DIR}`"`n" +
+        "interactive_console = false`n" +
         "`n" +
         "[pymhf.logging]`n" +
         "shown = false`n" +
@@ -1087,6 +1101,43 @@ function Get-ProbeRunPymhfCommand {
     return "pymhf run $modsQuoted"
 }
 
+function New-ProbeRunGameLaunchSpec {
+    <#
+    .SYNOPSIS
+        Builds the machine-readable Game_Launch specification.
+    .DESCRIPTION
+        The executable, mods directory, and PATH prefix are absolute. The
+        human-readable USER STEP command comes from Get-ProbeRunPymhfCommand.
+        A missing probes\.venv\Scripts\pymhf.exe is reported as unavailable
+        with a reason; it does not make the runner fail.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$SessionDirectory,
+        [Parameter(Mandatory)][string]$ProbesRoot
+    )
+
+    $mods = [IO.Path]::GetFullPath((Join-Path -Path $SessionDirectory -ChildPath 'mods'))
+    $venvScripts = [IO.Path]::GetFullPath((Join-Path -Path $ProbesRoot -ChildPath '.venv\Scripts'))
+    $venvPymhf = [IO.Path]::GetFullPath((Join-Path -Path $venvScripts -ChildPath 'pymhf.exe'))
+    $userStep = Get-ProbeRunPymhfCommand -SessionDirectory $SessionDirectory -ProbesRoot $ProbesRoot
+    $available = Test-Path -LiteralPath $venvPymhf -PathType Leaf
+
+    return [pscustomobject][ordered]@{
+        available   = [bool]$available
+        pymhf_exe   = $venvPymhf
+        args        = @('run', $mods)
+        path_prefix = $venvScripts
+        user_step   = $userStep
+        reason      = if ($available) {
+            $null
+        }
+        else {
+            "pyMHF executable not found: '$venvPymhf'"
+        }
+    }
+}
+
 function Format-ProbeRunCommandArgument([string]$Value) {
     return "'" + $Value.Replace("'", "''") + "'"
 }
@@ -1114,7 +1165,8 @@ function New-ProbeRunFailure {
     param(
         [Parameter(Mandatory)][string]$Reason,
         [int]$ExitCode = 1,
-        [AllowNull()][object]$State
+        [AllowNull()][object]$State,
+        [string]$FailureCode = ''
     )
 
     Write-ProbeRunError "probe-run: $Reason"
@@ -1123,9 +1175,13 @@ function New-ProbeRunFailure {
         ExitCode = $ExitCode
         Reason   = $Reason
     }
+    if (-not [string]::IsNullOrWhiteSpace($FailureCode)) {
+        $result.FailureCode = $FailureCode
+    }
     if ($null -ne $State) {
-        $result.GameBuild = $State.GameBuild
-        $result.BuildMismatch = $State.BuildMismatch
+        $result.GameBuild = Get-ProbeRunProperty -InputObject $State -Name @('GameBuild')
+        $result.NmspyVersion = Get-ProbeRunProperty -InputObject $State -Name @('NmspyVersion', 'Nmspy')
+        $result.BuildMismatch = Get-ProbeRunProperty -InputObject $State -Name @('BuildMismatch')
     }
     return [pscustomobject]$result
 }
@@ -1147,12 +1203,16 @@ function Invoke-ProbeRun {
         Only then are the session directory, session.json, and mods stubs
         created. The runner never starts NMS. The game invocation is returned
         and printed as a USER STEP.
+
+        -ResultJson writes one ISS-PROBE-RUN-JSON line when each gate stage
+        begins and one final Runner_Result line, while keeping the human text.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, Position = 0)][string[]]$Probes,
         [switch]$AllowBuildMismatch,
         [switch]$DryRun,
+        [switch]$ResultJson,
 
         [string]$RepoRoot = '',
         [string]$ProbesRoot = '',
@@ -1182,6 +1242,114 @@ function Invoke-ProbeRun {
         [scriptblock]$Clock = { [DateTimeOffset]::UtcNow },
         [string]$SessionId = ''
     )
+
+    # Mutable run facts used to build the final Runner_Result on every return
+    # path. Stage events are written as each gate begins.
+    $runState = [ordered]@{
+        Stage            = 'doctor'
+        FailureCode      = 'doctor'
+        Probes           = @($Probes)
+        GameBuild        = $null
+        Nmspy            = $null
+        BuildMismatch    = $false
+        SessionId        = $null
+        SessionDirectory = $null
+        BackupDirectory  = $null
+        ModsDirectory    = $null
+        GameLaunch       = $null
+    }
+
+    function Write-LocalStage {
+        param([Parameter(Mandatory)][string]$Stage)
+
+        $runState.Stage = $Stage
+        $runState.FailureCode = switch ($Stage) {
+            'doctor'         { 'doctor' }
+            'loader'         { 'loader' }
+            'build-mismatch' { 'build-mismatch' }
+            'signature'      { 'signature' }
+            'running-game'   { 'running-game' }
+            'probe-names'    { 'probe-name' }
+            'backup'         { 'backup' }
+            'session-files'  { 'session-write' }
+            default          { 'session-write' }
+        }
+
+        if ($ResultJson) {
+            Write-ProbeRunJsonLine ([ordered]@{
+                schema       = 1
+                stage        = $Stage
+                success      = $true
+                failure_code = $null
+            })
+        }
+    }
+
+    function Complete-LocalProbeRun {
+        param([Parameter(Mandatory)][object]$Result)
+
+        if ($ResultJson) {
+            $success = (Get-ProbeRunProperty -InputObject $Result -Name @('Success', 'success')) -eq $true
+
+            $exitCode = Get-ProbeRunProperty -InputObject $Result -Name @('ExitCode', 'exit_code')
+            if ($null -eq $exitCode) { $exitCode = if ($success) { 0 } else { 1 } }
+
+            $failureCode = Get-ProbeRunProperty -InputObject $Result -Name @('FailureCode', 'failure_code')
+            $failureReason = Get-ProbeRunProperty -InputObject $Result -Name @('Reason', 'failure_reason')
+            if ($success) {
+                $failureCode = $null
+                $failureReason = $null
+            }
+            elseif ($null -eq $failureCode -or [string]::IsNullOrWhiteSpace([string]$failureCode)) {
+                $failureCode = $runState.FailureCode
+            }
+
+            $gameBuild = Get-ProbeRunProperty -InputObject $Result -Name @('GameBuild', 'game_build')
+            if ($null -eq $gameBuild) { $gameBuild = $runState.GameBuild }
+            $nmspy = Get-ProbeRunProperty -InputObject $Result -Name @('NmspyVersion', 'nmspy')
+            if ($null -eq $nmspy) { $nmspy = $runState.Nmspy }
+            $buildMismatch = Get-ProbeRunProperty -InputObject $Result -Name @('BuildMismatch', 'build_mismatch')
+            if ($null -eq $buildMismatch) { $buildMismatch = $runState.BuildMismatch }
+            $allowMismatch = Get-ProbeRunProperty -InputObject $Result -Name @('AllowBuildMismatch', 'allow_build_mismatch')
+            if ($null -eq $allowMismatch) { $allowMismatch = [bool]$AllowBuildMismatch }
+
+            $probes = Get-ProbeRunProperty -InputObject $Result -Name @('Probes', 'probes')
+            if ($null -eq $probes) { $probes = @($runState.Probes) }
+
+            $sessionId = Get-ProbeRunProperty -InputObject $Result -Name @('SessionId', 'session_id')
+            if ($null -eq $sessionId) { $sessionId = $runState.SessionId }
+            $sessionDirectory = Get-ProbeRunProperty -InputObject $Result -Name @('SessionDirectory', 'session_dir')
+            if ($null -eq $sessionDirectory) { $sessionDirectory = $runState.SessionDirectory }
+            $backupDirectory = Get-ProbeRunProperty -InputObject $Result -Name @('BackupDirectory', 'backup_dir')
+            if ($null -eq $backupDirectory) { $backupDirectory = $runState.BackupDirectory }
+            $modsDirectory = Get-ProbeRunProperty -InputObject $Result -Name @('ModsDirectory', 'mods_dir')
+            if ($null -eq $modsDirectory) { $modsDirectory = $runState.ModsDirectory }
+            $gameLaunch = Get-ProbeRunProperty -InputObject $Result -Name @('GameLaunch', 'game_launch')
+            if ($null -eq $gameLaunch) { $gameLaunch = $runState.GameLaunch }
+
+            Write-ProbeRunJsonLine ([ordered]@{
+                schema               = 1
+                stage                = [string]$runState.Stage
+                success              = [bool]$success
+                exit_code            = [int]$exitCode
+                dry_run              = [bool]$DryRun
+                failure_code         = if ($null -eq $failureCode) { $null } else { [string]$failureCode }
+                failure_reason       = if ($null -eq $failureReason) { $null } else { [string]$failureReason }
+                game_build           = if ($null -eq $gameBuild) { $null } else { [string]$gameBuild }
+                nmspy                = if ($null -eq $nmspy) { $null } else { [string]$nmspy }
+                build_mismatch       = [bool]$buildMismatch
+                allow_build_mismatch = [bool]$allowMismatch
+                probes               = @($probes)
+                session_id           = if ($null -eq $sessionId) { $null } else { [string]$sessionId }
+                session_dir          = if ($null -eq $sessionDirectory) { $null } else { [string]$sessionDirectory }
+                backup_dir           = if ($null -eq $backupDirectory) { $null } else { [string]$backupDirectory }
+                mods_dir             = if ($null -eq $modsDirectory) { $null } else { [string]$modsDirectory }
+                game_launch          = $gameLaunch
+            })
+        }
+
+        return $Result
+    }
 
     try {
         if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
@@ -1256,16 +1424,22 @@ function Invoke-ProbeRun {
         # Do not replace $BackupScript here: it must not be called under -DryRun.
 
         # 1-2. Doctor, local build, loaders, Build_Mismatch.
+        Write-LocalStage 'doctor'
         Write-ProbeRunMessage 'Running Doctor precondition checks.'
         $doctor = Get-ProbeRunDoctorState -DoctorScript $DoctorScript -RepoRoot $RepoRoot `
             -LocalConfigPath $LocalConfigPath -DoctorReportPath $DoctorReportPath `
             -ProbesRoot $ProbesRoot -ProbeOutputRoot $ProbeOutputRoot
+        $runState.GameBuild = Get-ProbeRunProperty -InputObject $doctor -Name @('GameBuild')
+        $runState.Nmspy = Get-ProbeRunProperty -InputObject $doctor -Name @('NmspyVersion')
+        $runState.BuildMismatch = (Get-ProbeRunProperty -InputObject $doctor -Name @('BuildMismatch')) -eq $true
         if (-not $doctor.Success) {
-            return New-ProbeRunFailure -Reason ([string]$doctor.Reason)
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason ([string]$doctor.Reason) -FailureCode 'doctor')
         }
+
+        Write-LocalStage 'loader'
         if ($doctor.NmsrsInstalled -or -not [string]::IsNullOrWhiteSpace([string]$doctor.LoaderFile)) {
             $name = if ([string]::IsNullOrWhiteSpace([string]$doctor.LoaderFile)) { 'NMS.rs loader' } else { [string]$doctor.LoaderFile }
-            return New-ProbeRunFailure -Reason "NMS.rs loader detected: '$name'. Remove it before a Probe_Session so two hooking frameworks never share NMS.exe." -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "NMS.rs loader detected: '$name'. Remove it before a Probe_Session so two hooking frameworks never share NMS.exe." -State $doctor -FailureCode 'loader')
         }
         if ($doctor.AsiLoader) {
             $name = Get-ProbeRunAsiLoaderName -GameDirectory ([string]$doctor.GameDirectory)
@@ -1275,23 +1449,26 @@ function Invoke-ProbeRun {
             else {
                 "ASI loader detected: '$name'. Remove it before a Probe_Session."
             }
-            return New-ProbeRunFailure -Reason $reason -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason $reason -State $doctor -FailureCode 'loader')
         }
         if ($doctor.WinhttpDll) {
-            return New-ProbeRunFailure -Reason "loader conflict detected: 'winhttp.dll'. Remove it before a Probe_Session." -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "loader conflict detected: 'winhttp.dll'. Remove it before a Probe_Session." -State $doctor -FailureCode 'loader')
         }
+
+        Write-LocalStage 'build-mismatch'
         if ($doctor.BuildMismatch -and -not $AllowBuildMismatch) {
-            return New-ProbeRunFailure -Reason ("Build_Mismatch: Game_Build {0} has nmspy {1}. Re-run with -AllowBuildMismatch only for a per-hook-checked session." -f
-                $doctor.GameBuild, $doctor.NmspyVersion) -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason ("Build_Mismatch: Game_Build {0} has nmspy {1}. Re-run with -AllowBuildMismatch only for a per-hook-checked session." -f
+                $doctor.GameBuild, $doctor.NmspyVersion) -State $doctor -FailureCode 'build-mismatch')
         }
 
         $pathProblem = Test-ProbeRunProtectedWritePath -Path $ProbeOutputRoot -BasePath $RepoRoot `
             -GameDirectory ([string]$doctor.GameDirectory) -SavesDirectory ([string]$doctor.SavesDirectory)
         if ($null -ne $pathProblem) {
-            return New-ProbeRunFailure -Reason "refusing probe output: $pathProblem" -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "refusing probe output: $pathProblem" -State $doctor -FailureCode 'session-write')
         }
 
         # 3. Static signature scan and nmspy internal hook gate.
+        Write-LocalStage 'signature'
         Write-ProbeRunMessage 'Running Signature_Scanner precondition checks.'
         $sigscanContext = [pscustomobject]@{
             RepoRoot              = $RepoRoot
@@ -1314,7 +1491,7 @@ function Invoke-ProbeRun {
             Write-ProbeRunMessage ([string]$scanOutput)
         }
         if ($scanExit -ne 0) {
-            return New-ProbeRunFailure -Reason "Signature_Scanner failed with exit code $scanExit" -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "Signature_Scanner failed with exit code $scanExit" -State $doctor -FailureCode 'signature')
         }
         $scanPath = [string](Get-ProbeRunProperty -InputObject $scanResult -Name @('ScanReportPath', 'ReportPath', 'JsonPath'))
         if ([string]::IsNullOrWhiteSpace($scanPath)) { $scanPath = $ScanReportPath }
@@ -1329,32 +1506,34 @@ function Invoke-ProbeRun {
             $catalog = Read-ProbeRunSignatureCatalog -Path $SignatureCatalogPath
         }
         catch {
-            return New-ProbeRunFailure -Reason $_.Exception.Message -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason $_.Exception.Message -State $doctor -FailureCode 'signature')
         }
 
         $eligibility = Get-ProbeRunSessionEligibility -ScanReport $scanReport -Catalog $catalog
         $internalIds = @($eligibility.Keys | Where-Object { $eligibility[$_].nmspy_internal -eq $true })
         if ($internalIds.Count -eq 0) {
-            return New-ProbeRunFailure -Reason "signature scan/catalog contains no nmspy_internal entries; refusing to start without the internal-hook safety checks" -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "signature scan/catalog contains no nmspy_internal entries; refusing to start without the internal-hook safety checks" -State $doctor -FailureCode 'signature')
         }
         foreach ($id in $internalIds) {
             $entry = $eligibility[$id]
             if ($entry.status -ne 'unique') {
-                return New-ProbeRunFailure -Reason "nmspy internal hook '$id' is $($entry.status), not unique; refusing to start." -State $doctor
+                return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "nmspy internal hook '$id' is $($entry.status), not unique; refusing to start." -State $doctor -FailureCode 'signature')
             }
             if ($entry.target_valid -ne $true) {
-                return New-ProbeRunFailure -Reason "nmspy internal hook '$id' is unique but has no valid target; refusing to start." -State $doctor
+                return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "nmspy internal hook '$id' is unique but has no valid target; refusing to start." -State $doctor -FailureCode 'signature')
             }
         }
 
         # 4. Running game.
+        Write-LocalStage 'running-game'
         $processContext = [pscustomobject]@{ RepoRoot = $RepoRoot; Name = 'NMS.exe' }
         $processes = @(& $ProcessListScript $processContext)
         if (Test-ProbeRunNmsProcess -Processes $processes) {
-            return New-ProbeRunFailure -Reason "NMS.exe is running. Close No Man's Sky before preparing a Probe_Session." -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "NMS.exe is running. Close No Man's Sky before preparing a Probe_Session." -State $doctor -FailureCode 'running-game')
         }
 
         # 5. Probe names.
+        Write-LocalStage 'probe-names'
         $probeList = [Collections.Generic.List[string]]::new()
         foreach ($candidate in @($Probes)) {
             if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
@@ -1365,27 +1544,29 @@ function Invoke-ProbeRun {
                     $name = $name.Substring(0, $name.Length - 3)
                 }
                 if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
-                    return New-ProbeRunFailure -Reason "invalid probe name '$name'" -State $doctor
+                    return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "invalid probe name '$name'" -State $doctor -FailureCode 'probe-name')
                 }
                 if (-not $probeList.Contains($name)) { $probeList.Add($name) }
             }
         }
         if ($probeList.Count -eq 0) {
-            return New-ProbeRunFailure -Reason 'no probe was named; pass -Probes <name[, name ...]>' -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason 'no probe was named; pass -Probes <name[, name ...]>' -State $doctor -FailureCode 'probe-name')
         }
         foreach ($name in $probeList) {
             $topicPath = Join-Path -Path $TopicsRoot -ChildPath ($name + '.py')
             if (-not (Test-Path -LiteralPath $topicPath -PathType Leaf)) {
-                return New-ProbeRunFailure -Reason "probe '$name' does not exist: '$topicPath'" -State $doctor
+                return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "probe '$name' does not exist: '$topicPath'" -State $doctor -FailureCode 'probe-name')
             }
         }
+        $runState.Probes = @($probeList)
 
         # 6. Backup gate. A dry run must not call the callback at all.
+        Write-LocalStage 'backup'
         $now = $Clock.Invoke()
         if ($now -is [System.Array]) { $now = $now[-1] }
         if ($now -isnot [DateTimeOffset]) {
             try { $now = [DateTimeOffset]::Parse([string]$now, [Globalization.CultureInfo]::InvariantCulture) }
-            catch { return New-ProbeRunFailure -Reason "clock returned an invalid time: $now" -State $doctor }
+            catch { return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "clock returned an invalid time: $now" -State $doctor -FailureCode 'backup') }
         }
         $startedAt = $now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
 
@@ -1405,25 +1586,28 @@ function Invoke-ProbeRun {
             $backupResult = Get-ProbeRunLastOutput -ScriptBlock $BackupScript -Context $backupContext
             $backupExit = Get-ProbeRunExitCode -Result $backupResult
             if ($backupExit -ne 0) {
-                return New-ProbeRunFailure -Reason "backup-saves failed with exit code $backupExit; no Probe_Session was created." -State $doctor
+                return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "backup-saves failed with exit code $backupExit; no Probe_Session was created." -State $doctor -FailureCode 'backup')
             }
             $backupDirectory = [string](Get-ProbeRunProperty -InputObject $backupResult -Name @('BackupDirectory', 'BackupDir', 'Directory', 'Path'))
             if ([string]::IsNullOrWhiteSpace($backupDirectory) -and $backupResult -is [string]) {
                 $backupDirectory = [string]$backupResult
             }
             if ([string]::IsNullOrWhiteSpace($backupDirectory)) {
-                return New-ProbeRunFailure -Reason 'backup-saves exited 0 but did not report a backup directory' -State $doctor
+                return Complete-LocalProbeRun (New-ProbeRunFailure -Reason 'backup-saves exited 0 but did not report a backup directory' -State $doctor -FailureCode 'backup')
             }
+            $runState.BackupDirectory = $backupDirectory
         }
 
+        # 7. Session artifacts. DryRun only builds the in-memory plan.
+        Write-LocalStage 'session-files'
         $session = $null
         if (-not [string]::IsNullOrWhiteSpace($SessionId)) {
             if ($SessionId -notmatch '^\d{8}T\d{6}Z-[0-9a-f]{4}$') {
-                return New-ProbeRunFailure -Reason "invalid session id '$SessionId'; expected <yyyyMMddTHHmmssZ>-<4 hex>" -State $doctor
+                return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "invalid session id '$SessionId'; expected <yyyyMMddTHHmmssZ>-<4 hex>" -State $doctor -FailureCode 'session-write')
             }
             $sessionDirectory = Join-Path -Path $ProbeOutputRoot -ChildPath $SessionId
             if (-not $DryRun -and (Test-Path -LiteralPath $sessionDirectory)) {
-                return New-ProbeRunFailure -Reason "session directory already exists: '$sessionDirectory'" -State $doctor
+                return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "session directory already exists: '$sessionDirectory'" -State $doctor -FailureCode 'session-write')
             }
             $session = [pscustomobject]@{ SessionId = $SessionId; SessionDirectory = $sessionDirectory }
         }
@@ -1434,11 +1618,14 @@ function Invoke-ProbeRun {
                 $session = New-ProbeRunSessionId -OutputRoot $ProbeOutputRoot -Now $now -DryRun:$DryRun
             }
             catch {
-                return New-ProbeRunFailure -Reason $_.Exception.Message -State $doctor
+                return Complete-LocalProbeRun (New-ProbeRunFailure -Reason $_.Exception.Message -State $doctor -FailureCode 'session-write')
             }
         }
+        $runState.SessionId = $session.SessionId
+        $runState.SessionDirectory = $session.SessionDirectory
+        $runState.ModsDirectory = Join-Path -Path $session.SessionDirectory -ChildPath 'mods'
+        $runState.GameLaunch = New-ProbeRunGameLaunchSpec -SessionDirectory $session.SessionDirectory -ProbesRoot $ProbesRoot
 
-        # 7. Session artifacts. DryRun only builds the in-memory plan.
         $sessionResult = $null
         try {
             $sessionResult = New-ProbeRunSession -SessionDirectory $session.SessionDirectory `
@@ -1449,10 +1636,11 @@ function Invoke-ProbeRun {
                 -Eligibility $eligibility -ScanReport $scanReport -DryRun:$DryRun
         }
         catch {
-            return New-ProbeRunFailure -Reason "could not write Probe_Session files: $($_.Exception.Message)" -State $doctor
+            return Complete-LocalProbeRun (New-ProbeRunFailure -Reason "could not write Probe_Session files: $($_.Exception.Message)" -State $doctor -FailureCode 'session-write')
         }
 
         # 8. User-facing plan and USER STEP.
+        Write-LocalStage 'ready'
         if ($DryRun) {
             Write-ProbeRunMessage 'DRY RUN: no backup, session directory, or game launch was performed.'
             Write-ProbeRunMessage "Backup directory: skipped (-DryRun)"
@@ -1485,24 +1673,27 @@ function Invoke-ProbeRun {
             $userStep = $pymhfCommand
         }
 
-        return [pscustomobject]@{
-            Success          = $true
-            ExitCode         = 0
-            DryRun           = [bool]$DryRun
-            GameBuild        = $doctor.GameBuild
-            NmspyVersion     = $doctor.NmspyVersion
-            BuildMismatch    = [bool]$doctor.BuildMismatch
-            BackupDirectory  = $backupDirectory
-            SessionId        = $session.SessionId
-            SessionDirectory = $session.SessionDirectory
-            Session          = $sessionResult
-            Eligibility      = $eligibility
-            Probes           = @($probeList)
-            UserStep         = $userStep
-        }
+        return Complete-LocalProbeRun ([pscustomobject]@{
+            Success            = $true
+            ExitCode           = 0
+            DryRun             = [bool]$DryRun
+            GameBuild          = $doctor.GameBuild
+            NmspyVersion       = $doctor.NmspyVersion
+            BuildMismatch      = [bool]$doctor.BuildMismatch
+            AllowBuildMismatch = [bool]$AllowBuildMismatch
+            BackupDirectory    = $backupDirectory
+            SessionId          = $session.SessionId
+            SessionDirectory   = $session.SessionDirectory
+            ModsDirectory      = $sessionResult.ModsDirectory
+            GameLaunch         = $runState.GameLaunch
+            Session            = $sessionResult
+            Eligibility        = $eligibility
+            Probes             = @($probeList)
+            UserStep           = $userStep
+        })
     }
     catch {
-        return New-ProbeRunFailure -Reason $_.Exception.Message
+        return Complete-LocalProbeRun (New-ProbeRunFailure -Reason $_.Exception.Message -FailureCode ([string]$runState.FailureCode))
     }
 }
 
@@ -1511,4 +1702,4 @@ Export-ModuleMember -Function Invoke-ProbeRun, New-ProbeRunSession,
     Get-ProbeTopicClassName, New-ProbeRunSessionId,
     ConvertTo-ProbeRunPythonLiteral, ConvertTo-ProbeRunTomlString,
     New-ProbeRunPymhfConfig, Get-ProbeRunPymhfCommand,
-    Get-ProbeRunNonDryUserStep
+    New-ProbeRunGameLaunchSpec, Get-ProbeRunNonDryUserStep

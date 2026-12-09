@@ -8,10 +8,12 @@
 //! saves, or backup path.
 //!
 //! The record distinguishes source provenance for every `Step_Field` value:
-//! `user`, `metadata`, or `log`. `probe_check` is only the user's mark for the
-//! separate `probe-check` command. There is no field for a `Confidence_Tag`, a
-//! `Fact_Entry`, or an automatic checker result, and `RunRecord::parse` rejects
-//! documents that try to add one.
+//! `user`, `metadata`, or `log`. Schema 2 replaces the user-marked
+//! `probe_check` status with recorded [`CheckerResult`] values; the old status
+//! and its revisions are retained only as [`LegacyProbeCheck`] data after a
+//! confirmed schema-1 migration. There is still no field for a
+//! `Confidence_Tag` or a `Fact_Entry`, and `RunRecord::parse` rejects documents
+//! that try to add one.
 //!
 //! Atomic persistence is modelled by [`WriteTransaction`]. A failed stage
 //! leaves the complete previous record current (or absence when there was no
@@ -34,14 +36,23 @@ use crate::companion_session::{SessionHeader, SessionMetadata};
 pub use crate::companion_tail::{AffectedLineRange, IntegrityCounters};
 use crate::companion_tail::{EvidenceKey, IntegrityState, TailStatus};
 
-/// The only `Run_Record` schema version this module reads and writes.
-pub const RUN_RECORD_SCHEMA: u32 = 1;
+/// The `Run_Record` schema version this module writes.
+///
+/// Schema 1 remains readable so an existing record can be migrated only after
+/// explicit user confirmation; schema 2 is the only version written.
+pub const RUN_RECORD_SCHEMA: u32 = 2;
+
+/// The schema versions [`RunRecord::parse`] accepts.
+pub const READABLE_RUN_RECORD_SCHEMAS: [u32; 2] = [1, RUN_RECORD_SCHEMA];
 
 /// Alias that makes the versioned-schema role explicit at call sites.
 pub const RUN_RECORD_SCHEMA_VERSION: u32 = RUN_RECORD_SCHEMA;
 
 /// Current `Run_Record` file name inside a run directory.
 pub const RUN_RECORD_FILE: &str = "run-record.json";
+
+/// Byte-identical schema-1 copy written beside the record during migration.
+pub const RUN_RECORD_SCHEMA_1_FILE: &str = "run-record.schema-1.json";
 
 /// Atomic temporary file name used while replacing [`RUN_RECORD_FILE`].
 pub const RUN_RECORD_TEMP_FILE: &str = "run-record.json.tmp";
@@ -60,8 +71,9 @@ pub const GAP_ID_PREFIX: &str = "g";
 /// Prefix for stable `Cross_Check` ids.
 pub const CROSS_CHECK_ID_PREFIX: &str = "cc";
 
-/// Keys that would represent a `Confidence_Tag`, `Fact_Entry`, or automatic
-/// checker result. None of these belongs in a `Run_Record`.
+/// Keys that would represent a `Confidence_Tag`, `Fact_Entry`, or a singular
+/// automatic checker claim. Schema-2 `checker_results` are recorded command
+/// evidence and are allowed; the legacy singular claim keys remain forbidden.
 pub const FORBIDDEN_CLAIM_KEYS: [&str; 15] = [
     "confidence",
     "confidence_tag",
@@ -217,6 +229,48 @@ fn canonical_claim_key(key: &str) -> Option<&'static str> {
     })
 }
 
+/// Who created a Marker/`Probe_Snapshot` registration.
+///
+/// `auto-registered` values are produced only by the live `Auto_Registration`
+/// rules; `user` values come from an explicit app-local action or an assignment
+/// of a `Pending_Observation`. Both remain user-reversible evidence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RegistrationProvenance {
+    /// Created by the user through an explicit action.
+    #[default]
+    User,
+    /// Created by an `Auto_Registration` rule.
+    AutoRegistered,
+}
+
+impl RegistrationProvenance {
+    /// The design's provenance label.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::AutoRegistered => "auto-registered",
+        }
+    }
+
+    /// Parses a provenance label.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "user" => Some(Self::User),
+            "auto-registered" => Some(Self::AutoRegistered),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for RegistrationProvenance {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
 /// One committed change. `previous` and `new` are JSON values so the same
 /// revision shape works for strings, numbers, statuses, and associations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -231,6 +285,9 @@ pub struct Revision {
     /// Optional user-entered correction reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Provenance of the change when it belongs to a registration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<RegistrationProvenance>,
 }
 
 impl Revision {
@@ -242,6 +299,7 @@ impl Revision {
             previous: previous.into(),
             new: new.into(),
             reason: None,
+            provenance: None,
         }
     }
 
@@ -258,6 +316,13 @@ impl Revision {
         self.reason = reason.map(Into::into);
         self
     }
+
+    /// Records who made the change.
+    #[must_use]
+    pub const fn with_provenance(mut self, provenance: RegistrationProvenance) -> Self {
+        self.provenance = Some(provenance);
+        self
+    }
 }
 
 /// Where a `Step_Field` value came from.
@@ -271,6 +336,10 @@ pub enum Provenance {
     Metadata,
     /// Derived from a `Session_Log` observation.
     Log,
+    /// Derived from recorded `Pipeline_Evidence`.
+    Pipeline,
+    /// Derived from the latest current `Checker_Result`.
+    Checker,
 }
 
 impl Provenance {
@@ -281,6 +350,8 @@ impl Provenance {
             Self::User => "user",
             Self::Metadata => "metadata",
             Self::Log => "log",
+            Self::Pipeline => "pipeline",
+            Self::Checker => "checker",
         }
     }
 
@@ -291,6 +362,8 @@ impl Provenance {
             "user" => Some(Self::User),
             "metadata" => Some(Self::Metadata),
             "log" => Some(Self::Log),
+            "pipeline" => Some(Self::Pipeline),
+            "checker" => Some(Self::Checker),
             _ => None,
         }
     }
@@ -529,6 +602,12 @@ pub struct Annotation {
     /// Complete change history.
     #[serde(default)]
     pub revisions: Vec<Revision>,
+    /// Whether this registration was created by the user or `Auto_Registration`.
+    #[serde(default)]
+    pub provenance: RegistrationProvenance,
+    /// `Auto_Registration` rule that created the current registration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
 }
 
 impl Annotation {
@@ -541,7 +620,23 @@ impl Annotation {
             reference,
             superseded: Vec::new(),
             revisions: Vec::new(),
+            provenance: RegistrationProvenance::User,
+            rule: None,
         }
+    }
+
+    /// Marks the registration provenance.
+    #[must_use]
+    pub const fn with_provenance(mut self, provenance: RegistrationProvenance) -> Self {
+        self.provenance = provenance;
+        self
+    }
+
+    /// Records the `Auto_Registration` rule that created this registration.
+    #[must_use]
+    pub fn with_rule(mut self, rule: impl Into<String>) -> Self {
+        self.rule = Some(rule.into());
+        self
     }
 
     /// Replaces the current label and/or reference while retaining both old
@@ -637,6 +732,10 @@ pub enum ValueOrigin {
     MetadataPointer,
     /// Read through the field's declared selector and `value_pointer`.
     LogObservation,
+    /// Read from the recorded `Pipeline_Evidence` named by the field.
+    PipelineEvidence,
+    /// Read from the latest current `Checker_Result`.
+    CheckerResult,
     /// Copied from a previous step; never a valid source for a new UI value.
     PreviousStep,
     /// Read or inferred from a screenshot; never a valid field source.
@@ -1040,6 +1139,18 @@ pub struct FieldValidation {
     pub errors: Vec<FieldValidationError>,
 }
 
+/// The provenance a declared field source requires.
+#[must_use]
+fn provenance_for_source(source: &FieldSource) -> Provenance {
+    match source {
+        FieldSource::User => Provenance::User,
+        FieldSource::Metadata => Provenance::Metadata,
+        FieldSource::Log => Provenance::Log,
+        FieldSource::Pipeline { .. } => Provenance::Pipeline,
+        FieldSource::Checker { .. } => Provenance::Checker,
+    }
+}
+
 impl FieldValidation {
     /// True when the value satisfies the declaration and source rules.
     #[must_use]
@@ -1093,11 +1204,7 @@ impl FieldValidation {
     #[must_use]
     pub fn into_field_value(self) -> FieldValue {
         let coherent = self.source_is_coherent();
-        let fallback_provenance = match self.declared_source {
-            FieldSource::User => Provenance::User,
-            FieldSource::Metadata => Provenance::Metadata,
-            FieldSource::Log => Provenance::Log,
-        };
+        let fallback_provenance = provenance_for_source(&self.declared_source);
         FieldValue {
             value: self.stored_value(),
             provenance: if coherent {
@@ -1122,15 +1229,11 @@ impl FieldValidation {
     /// the field's source value.
     #[must_use]
     pub fn source_is_coherent(&self) -> bool {
-        let expected = match self.declared_source {
-            FieldSource::User => Provenance::User,
-            FieldSource::Metadata => Provenance::Metadata,
-            FieldSource::Log => Provenance::Log,
-        };
+        let expected = provenance_for_source(&self.declared_source);
         if self.provenance != expected {
             return false;
         }
-        match self.declared_source {
+        match &self.declared_source {
             FieldSource::User => {
                 self.origin.is_user_action() && self.user_confirmed && self.source_value.is_none()
             }
@@ -1143,6 +1246,16 @@ impl FieldValidation {
                         self.declared_selector.as_deref() == Some(reference.selector.as_str())
                             && !reference.records.is_empty()
                     })
+            }
+            FieldSource::Pipeline { .. } => {
+                self.origin == ValueOrigin::PipelineEvidence
+                    && !self.user_confirmed
+                    && self.reference.is_none()
+            }
+            FieldSource::Checker { .. } => {
+                self.origin == ValueOrigin::CheckerResult
+                    && !self.user_confirmed
+                    && self.reference.is_none()
             }
         }
     }
@@ -1180,7 +1293,7 @@ pub fn validate_field_input(field: &StepField, input: &FieldInput) -> FieldValid
         value: None,
         provenance: input.provenance,
         origin: input.origin,
-        declared_source: field.source,
+        declared_source: field.source.clone(),
         declared_selector: field.selector.clone(),
         user_confirmed: input.user_confirmed,
         reference: input.reference.clone(),
@@ -1238,6 +1351,7 @@ fn push_error(validation: &mut FieldValidation, field: &StepField, kind: FieldVa
         .push(FieldValidationError::new(&field.id, kind));
 }
 
+#[allow(clippy::too_many_lines)]
 fn validate_declaration(field: &StepField, validation: &mut FieldValidation) {
     let invalid = |reason: String, validation: &mut FieldValidation| {
         push_error(
@@ -1246,7 +1360,7 @@ fn validate_declaration(field: &StepField, validation: &mut FieldValidation) {
             FieldValidationErrorKind::InvalidDeclaration { reason },
         );
     };
-    match field.source {
+    match &field.source {
         FieldSource::User => {
             if field.metadata_pointer.is_some()
                 || field.selector.is_some()
@@ -1287,6 +1401,36 @@ fn validate_declaration(field: &StepField, validation: &mut FieldValidation) {
                 );
             }
         }
+        FieldSource::Pipeline { pipeline_step, .. } => {
+            if field.metadata_pointer.is_some()
+                || field.selector.is_some()
+                || field.value_pointer.is_some()
+            {
+                invalid(
+                    "a pipeline field cannot declare metadata_pointer, selector, or value_pointer"
+                        .to_owned(),
+                    validation,
+                );
+            }
+            if pipeline_step.trim().is_empty() {
+                invalid(
+                    "a pipeline field requires pipeline_step".to_owned(),
+                    validation,
+                );
+            }
+        }
+        FieldSource::Checker { .. } => {
+            if field.metadata_pointer.is_some()
+                || field.selector.is_some()
+                || field.value_pointer.is_some()
+            {
+                invalid(
+                    "a checker field cannot declare metadata_pointer, selector, or value_pointer"
+                        .to_owned(),
+                    validation,
+                );
+            }
+        }
     }
 
     if field.field_type == FieldType::Enum && field.allowed.is_empty() {
@@ -1315,11 +1459,7 @@ fn validate_declaration(field: &StepField, validation: &mut FieldValidation) {
 }
 
 fn validate_provenance(field: &StepField, input: &FieldInput, validation: &mut FieldValidation) {
-    let expected_provenance = match field.source {
-        FieldSource::User => Provenance::User,
-        FieldSource::Metadata => Provenance::Metadata,
-        FieldSource::Log => Provenance::Log,
-    };
+    let expected_provenance = provenance_for_source(&field.source);
     if input.provenance != expected_provenance {
         push_error(
             validation,
@@ -1331,10 +1471,13 @@ fn validate_provenance(field: &StepField, input: &FieldInput, validation: &mut F
         );
     }
 
-    match field.source {
+    match &field.source {
         FieldSource::User => validate_user_provenance(field, input, validation),
         FieldSource::Metadata => validate_metadata_provenance(field, input, validation),
         FieldSource::Log => validate_log_provenance(field, input, validation),
+        FieldSource::Pipeline { .. } | FieldSource::Checker { .. } => {
+            validate_derived_provenance(field, input, validation);
+        }
     }
 }
 
@@ -1348,7 +1491,7 @@ fn validate_user_provenance(
             validation,
             field,
             FieldValidationErrorKind::WrongOrigin {
-                expected: field.source,
+                expected: field.source.clone(),
                 origin: input.origin,
             },
         );
@@ -1382,7 +1525,7 @@ fn validate_metadata_provenance(
             validation,
             field,
             FieldValidationErrorKind::WrongOrigin {
-                expected: field.source,
+                expected: field.source.clone(),
                 origin: input.origin,
             },
         );
@@ -1408,7 +1551,7 @@ fn validate_log_provenance(
             validation,
             field,
             FieldValidationErrorKind::WrongOrigin {
-                expected: field.source,
+                expected: field.source.clone(),
                 origin: input.origin,
             },
         );
@@ -1437,6 +1580,52 @@ fn validate_log_provenance(
             },
         ),
         _ => {}
+    }
+}
+
+/// Validates a schema-2 derived field (`pipeline` or `checker`).
+///
+/// These fields are filled only by the Workbench from the named recorded
+/// evidence. A user origin, a user confirmation, or a log observation
+/// reference is never a valid source for them.
+fn validate_derived_provenance(
+    field: &StepField,
+    input: &FieldInput,
+    validation: &mut FieldValidation,
+) {
+    let expected_origin = match &field.source {
+        FieldSource::Pipeline { .. } => ValueOrigin::PipelineEvidence,
+        FieldSource::Checker { .. } => ValueOrigin::CheckerResult,
+        FieldSource::User | FieldSource::Metadata | FieldSource::Log => {
+            return;
+        }
+    };
+    if input.origin != expected_origin {
+        push_error(
+            validation,
+            field,
+            FieldValidationErrorKind::WrongOrigin {
+                expected: field.source.clone(),
+                origin: input.origin,
+            },
+        );
+    }
+    if input.user_confirmed || input.origin.is_user_action() {
+        push_error(
+            validation,
+            field,
+            FieldValidationErrorKind::UserConfirmationRequired,
+        );
+    }
+    if input.reference.is_some() {
+        push_error(
+            validation,
+            field,
+            FieldValidationErrorKind::InvalidDeclaration {
+                reason: "derived pipeline/checker values cannot carry a log Observation_Reference"
+                    .to_owned(),
+            },
+        );
     }
 }
 
@@ -1780,7 +1969,7 @@ fn base_resolution(field: &StepField, input: &FieldInput) -> FieldValidation {
         value: None,
         provenance: input.provenance,
         origin: input.origin,
-        declared_source: field.source,
+        declared_source: field.source.clone(),
         declared_selector: field.selector.clone(),
         user_confirmed: input.user_confirmed,
         reference: input.reference.clone(),
@@ -1933,6 +2122,97 @@ impl ScreenshotFormat {
     }
 }
 
+/// The kind of folder a watched screenshot came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ScreenshotSourceKind {
+    /// Steam's per-account `760/remote/275850/screenshots` folder.
+    Steam,
+    /// The Windows Screenshots known folder.
+    WindowsScreenshots,
+    /// The Xbox Game Bar Captures known folder (or `Videos\Captures`).
+    Captures,
+    /// A folder the user added explicitly.
+    #[default]
+    UserFolder,
+}
+
+impl ScreenshotSourceKind {
+    /// Stable source label.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Steam => "steam",
+            Self::WindowsScreenshots => "windows-screenshots",
+            Self::Captures => "captures",
+            Self::UserFolder => "user-folder",
+        }
+    }
+
+    /// Parses a source label.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "steam" => Some(Self::Steam),
+            "windows-screenshots" => Some(Self::WindowsScreenshots),
+            "captures" => Some(Self::Captures),
+            "user-folder" => Some(Self::UserFolder),
+            _ => None,
+        }
+    }
+}
+
+/// Source metadata for a screenshot imported from a watched folder.
+///
+/// The original file is never modified or removed; this records where the
+/// copied evidence came from and what the tray suggested.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenshotSourceMeta {
+    /// Which kind of source folder supplied the image.
+    pub kind: ScreenshotSourceKind,
+    /// Stable identity of the source folder (its configured path).
+    pub folder: String,
+    /// Original file name before the evidence copy was named.
+    pub original_file_name: String,
+    /// RFC 3339 capture time used by the correlation rules.
+    pub captured_at: String,
+    /// Step suggested from the `Navigation_History`, when one was available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_step: Option<String>,
+    /// Screenshot prompt suggested for that step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_prompt_id: Option<String>,
+    /// Observation suggested by the capture-time window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_reference: Option<ObservationReference>,
+    /// True when the user changed the suggested step, prompt, or observation.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub user_changed_suggestion: bool,
+}
+
+impl ScreenshotSourceMeta {
+    /// Creates source metadata for a watched-folder import.
+    #[must_use]
+    pub fn new(
+        kind: ScreenshotSourceKind,
+        folder: impl Into<String>,
+        original_file_name: impl Into<String>,
+        captured_at: impl Into<String>,
+    ) -> Self {
+        Self {
+            kind,
+            folder: folder.into(),
+            original_file_name: original_file_name.into(),
+            captured_at: captured_at.into(),
+            suggested_step: None,
+            suggested_prompt_id: None,
+            suggested_reference: None,
+            user_changed_suggestion: false,
+        }
+    }
+}
+
 /// A screenshot evidence reference. The image itself remains a file beneath
 /// the `Session_Directory`; the record only stores its relative path and metadata.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1966,6 +2246,13 @@ pub struct ScreenshotEvidence {
     /// Association and caption revisions. The image is never deleted.
     #[serde(default)]
     pub revisions: Vec<Revision>,
+    /// Watched-folder source metadata. Absent for clipboard and file-picker imports.
+    #[serde(
+        default,
+        alias = "source_meta",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub screenshot_source: Option<ScreenshotSourceMeta>,
 }
 
 impl ScreenshotEvidence {
@@ -1990,6 +2277,7 @@ impl ScreenshotEvidence {
             byte_length,
             format,
             revisions: Vec::new(),
+            screenshot_source: None,
         }
     }
 
@@ -3567,6 +3855,433 @@ impl UiPlacement {
 /// Alias matching the design's `ui_placement` field name.
 pub type WindowPlacement = UiPlacement;
 
+/// The latest outcome of one `Pipeline_Step` in a `Run_Record` summary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineStepSummary {
+    /// Stable `Pipeline_Step` name.
+    pub step: String,
+    /// Latest Attempt outcome label.
+    pub outcome: String,
+}
+
+/// One user confirmation captured by the guided Pipeline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineConfirmation {
+    /// Confirmation kind, such as `preflight` or `build-mismatch`.
+    pub kind: String,
+    /// RFC 3339 confirmation time.
+    pub at: String,
+    /// Exact text shown to the user.
+    #[serde(alias = "confirmation_text")]
+    pub text: String,
+    /// `Game_Build` shown for a `Build_Mismatch` confirmation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_build: Option<String>,
+    /// nmspy version shown for a `Build_Mismatch` confirmation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nmspy: Option<String>,
+    /// True when the confirmation authorized `-AllowBuildMismatch`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub allow_build_mismatch: bool,
+}
+
+/// Reference to the `Pipeline_Record` copied into the `Run_Directory`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineRecordReference {
+    /// `Run_Directory`-relative path of the copied record.
+    pub path: String,
+    /// Lowercase hex SHA-256 of the copied bytes.
+    pub sha256: String,
+}
+
+/// Compact Pipeline evidence stored in a schema-2 `Run_Record`.
+///
+/// The complete `Pipeline_Record` and Attempt output live in the
+/// `Run_Directory` `pipeline/` folder; this summary keeps the `Run_Record`
+/// readable without duplicating that evidence.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PipelineSummary {
+    /// The single Probe associated with the Pipeline.
+    pub probe: String,
+    /// Latest outcome for each attempted `Pipeline_Step`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<PipelineStepSummary>,
+    /// Recorded pre-flight and `Build_Mismatch` confirmations.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub confirmations: Vec<PipelineConfirmation>,
+    /// Copied `Pipeline_Record` path and hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<PipelineRecordReference>,
+}
+
+/// One pyMHF log file observed at `Session_End`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PymhfLogFile {
+    /// File name inside the `Session_Directory`.
+    pub name: String,
+    /// Observed byte length.
+    pub size: u64,
+    /// RFC 3339 modification time.
+    pub modified: String,
+}
+
+/// The `Game_Launch` record. The Workbench records but never controls the
+/// pyMHF process after it starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameLaunchRecord {
+    /// Argument list passed to `pymhf.exe`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// Directory prepended to `PATH` for the launch.
+    pub path_prefix: String,
+    /// Working directory for the launch.
+    pub working_dir: String,
+    /// Operating-system process id.
+    pub process_id: u32,
+    /// RFC 3339 start time.
+    pub started_at: String,
+    /// RFC 3339 end time observed by the Workbench, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<String>,
+    /// Exit code observed by the Workbench, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    /// pyMHF log files observed at `Session_End`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pymhf_logs: Vec<PymhfLogFile>,
+}
+
+/// Why the Workbench treated a `Probe_Session` as ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SessionEndCause {
+    /// A valid close record was read from the `Session_Log`.
+    CloseRecord,
+    /// The `Game_Launch` exited and the `Session_Log` stayed idle for 5 seconds.
+    #[serde(alias = "process-exit", alias = "idle")]
+    ProcessExitIdle,
+}
+
+impl SessionEndCause {
+    /// Stable cause label.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::CloseRecord => "close-record",
+            Self::ProcessExitIdle => "process-exit-idle",
+        }
+    }
+}
+
+/// The recorded `Session_End` time and cause.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionEnd {
+    /// RFC 3339 time at which `Session_End` was detected.
+    #[serde(alias = "ended_at")]
+    pub at: String,
+    /// Detection cause.
+    pub cause: SessionEndCause,
+}
+
+/// What caused a `Probe_Output_Checker` run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CheckerTrigger {
+    /// Automatic run after `Session_End`.
+    SessionEnd,
+    /// Explicit user action.
+    OnDemand,
+    /// Automatic run when attaching to an already-closed session.
+    Attach,
+}
+
+impl CheckerTrigger {
+    /// Stable trigger label.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SessionEnd => "session-end",
+            Self::OnDemand => "on-demand",
+            Self::Attach => "attach",
+        }
+    }
+}
+
+/// Parsed `probe-check --format json` report.
+///
+/// Unknown future report fields are preserved in `unknown` so a checker
+/// upgrade does not make the `Run_Record` unreadable.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckerReport {
+    /// True when the `Session_Log` is structurally valid.
+    pub valid: bool,
+    /// Total parsed records.
+    #[serde(default)]
+    pub records: u64,
+    /// Record counts keyed by Probe.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub by_probe: BTreeMap<String, u64>,
+    /// Record counts keyed by record kind.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub by_kind: BTreeMap<String, u64>,
+    /// Records whose kind is `error`.
+    #[serde(default)]
+    pub errors: u64,
+    /// Records whose kind is `anomaly`.
+    #[serde(default)]
+    pub anomalies: u64,
+    /// Records whose layout was unverified.
+    #[serde(default)]
+    pub layout_unverified: u64,
+    /// Records whose kind is `skipped-hook`.
+    #[serde(default)]
+    pub skipped_hooks: u64,
+    /// Dropped-record count.
+    #[serde(default)]
+    pub dropped_records: u64,
+    /// Structural validation issues.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub validation_errors: Vec<Value>,
+    /// True when no valid close record was found.
+    #[serde(default)]
+    pub truncated: bool,
+    /// Last valid sequence when truncated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seq: Option<u64>,
+    /// Future report fields preserved verbatim.
+    #[serde(flatten)]
+    pub unknown: Map<String, Value>,
+}
+
+/// One `Probe_Output_Checker` run stored in a schema-2 `Run_Record`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckerResult {
+    /// What triggered the run.
+    pub trigger: CheckerTrigger,
+    /// Argument list passed to the checker.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// RFC 3339 start time.
+    pub started_at: String,
+    /// RFC 3339 end time.
+    pub ended_at: String,
+    /// Checker process exit code.
+    pub exit_code: i32,
+    /// `Session_Log` byte length when the run started.
+    pub log_length: u64,
+    /// Lowercase hex SHA-256 of the `Session_Log` when the run started.
+    pub log_sha256: String,
+    /// Parsed report, or `None` when stdout was not probe-check JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<CheckerReport>,
+    /// Run-relative reference to the complete stdout.
+    #[serde(default)]
+    pub raw_stdout_ref: String,
+    /// Run-relative reference to the complete stderr.
+    #[serde(default)]
+    pub raw_stderr_ref: String,
+}
+
+/// A registrable observation that could not be assigned automatically.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PendingObservation {
+    /// The unassigned game-produced observation.
+    pub reference: ObservationReference,
+    /// Why no unique registration target was available.
+    pub reason: String,
+    /// First later step that declares the selector with a free slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_step: Option<String>,
+    /// True when the record was read during catch-up, not live.
+    #[serde(default)]
+    pub backlog: bool,
+}
+
+impl PendingObservation {
+    /// Creates a `Pending_Observation`.
+    #[must_use]
+    pub fn new(
+        reference: ObservationReference,
+        reason: impl Into<String>,
+        suggested_step: Option<String>,
+        backlog: bool,
+    ) -> Self {
+        Self {
+            reference,
+            reason: reason.into(),
+            suggested_step,
+            backlog,
+        }
+    }
+}
+
+/// One explicit `Current_Step` navigation entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NavigationEntry {
+    /// RFC 3339 time of the user's navigation.
+    pub at: String,
+    /// Step that became current.
+    pub step_id: String,
+}
+
+impl NavigationEntry {
+    /// Creates a navigation entry.
+    #[must_use]
+    pub fn new(at: impl Into<String>, step_id: impl Into<String>) -> Self {
+        Self {
+            at: at.into(),
+            step_id: step_id.into(),
+        }
+    }
+}
+
+/// The user-marked probe-check status preserved from a schema-1 record.
+///
+/// This is legacy evidence only. It is never converted into a
+/// [`CheckerResult`], because the status was not produced by the checker.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LegacyProbeCheck {
+    /// The user's mark from the schema-1 record.
+    pub status: ProbeCheckStatus,
+    /// The user's schema-1 status history.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub revisions: Vec<Revision>,
+}
+
+/// Provenance of a schema-1 to schema-2 migration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunRecordMigration {
+    /// Source schema version (always 1).
+    pub from_schema: u32,
+    /// Destination schema version (always [`RUN_RECORD_SCHEMA`]).
+    pub to_schema: u32,
+    /// RFC 3339 time of the migration, taken from the record's `updated_at`
+    /// because this module reads no clock.
+    pub migrated_at: String,
+    /// Name of the byte-identical schema-1 copy.
+    pub copy_file: String,
+    /// Lowercase hex SHA-256 of the preserved schema-1 bytes.
+    pub copy_sha256: String,
+    /// Human-readable migration note.
+    pub note: String,
+}
+
+/// Result of [`migrate_from_schema_1`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Schema1Migration {
+    /// The new schema-2 record.
+    pub record: RunRecord,
+    /// File name for the preserved copy: [`RUN_RECORD_SCHEMA_1_FILE`].
+    pub copy_file_name: String,
+    /// Byte-identical original schema-1 bytes.
+    pub copy_bytes: Vec<u8>,
+    /// Lowercase hex SHA-256 of `copy_bytes`.
+    pub copy_sha256: String,
+}
+
+/// A record whose declared schema this build does not understand.
+///
+/// It is retained read-only so the caller can show the schema and preserve the
+/// original bytes without interpreting unknown fields as a `Run_Record`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnknownSchemaRunRecord {
+    /// Declared schema value.
+    pub schema: u32,
+    /// Complete original JSON text, preserved byte-for-byte as text.
+    pub raw_json: String,
+    /// Parsed JSON value for read-only display.
+    pub value: Value,
+}
+
+impl UnknownSchemaRunRecord {
+    /// Recorded run id, when the unknown document carries one.
+    #[must_use]
+    pub fn run_id(&self) -> Option<&str> {
+        self.value.get("run_id").and_then(Value::as_str)
+    }
+
+    /// Recorded session id, when the unknown document carries one.
+    #[must_use]
+    pub fn session_id(&self) -> Option<&str> {
+        self.value.get("session_id").and_then(Value::as_str)
+    }
+}
+
+/// How a stored `Run_Record` may be opened.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RunRecordOpen {
+    /// Schema 2: normal read-write resume.
+    ReadWrite(RunRecord),
+    /// Schema 1: read-write only after the user confirms migration.
+    MigrationRequired(RunRecord),
+    /// Unknown schema: read-only, with the declared schema value.
+    ReadOnly(UnknownSchemaRunRecord),
+}
+
+impl RunRecordOpen {
+    /// Declared schema of the opened record.
+    #[must_use]
+    pub const fn schema(&self) -> u32 {
+        match self {
+            Self::ReadWrite(record) | Self::MigrationRequired(record) => record.schema,
+            Self::ReadOnly(record) => record.schema,
+        }
+    }
+
+    /// True when the record must not be written.
+    #[must_use]
+    pub const fn is_read_only(&self) -> bool {
+        matches!(self, Self::ReadOnly(_))
+    }
+
+    /// True when the user must confirm a schema-1 migration before writing.
+    #[must_use]
+    pub const fn requires_migration(&self) -> bool {
+        matches!(self, Self::MigrationRequired(_))
+    }
+}
+
+/// Opens `Run_Record` JSON with the required schema policy.
+///
+/// Schema 2 opens read-write, schema 1 opens as migration-required, and any
+/// other declared schema opens read-only. Malformed JSON and documents without
+/// a declared schema remain errors.
+pub fn open_run_record(text: &str) -> Result<RunRecordOpen, RunRecordError> {
+    let value: Value = serde_json::from_str(text)
+        .map_err(|error| RunRecordError::InvalidJson(error.to_string()))?;
+    let schema = value
+        .get("schema")
+        .and_then(Value::as_u64)
+        .and_then(|schema| u32::try_from(schema).ok());
+    let Some(schema) = schema else {
+        return Err(RunRecordError::UnsupportedSchema {
+            found: 0,
+            expected: RUN_RECORD_SCHEMA,
+        });
+    };
+    match schema {
+        RUN_RECORD_SCHEMA => RunRecord::from_json_value(value).map(RunRecordOpen::ReadWrite),
+        1 => RunRecord::from_json_value(value).map(RunRecordOpen::MigrationRequired),
+        other => Ok(RunRecordOpen::ReadOnly(UnknownSchemaRunRecord {
+            schema: other,
+            raw_json: text.to_owned(),
+            value,
+        })),
+    }
+}
+
 /// The Companion's only durable state.
 ///
 /// Serializing and parsing this value is the complete round trip used by the
@@ -3596,7 +4311,12 @@ pub struct RunRecord {
     pub updated_at: String,
     /// Last explicitly selected step id.
     pub current_step: String,
-    /// User-marked status of the separate `probe-check` command.
+    /// Legacy user-marked status of the separate `probe-check` command.
+    ///
+    /// Schema 2 keeps the field for backwards-compatible reading; the
+    /// authoritative checker evidence is [`Self::checker_results`]. New records
+    /// leave this at `not-run`.
+    #[serde(default)]
     pub probe_check: ProbeCheckStatus,
     /// User-selected run `Completion_Status`.
     pub completion: CompletionStatus,
@@ -3617,6 +4337,34 @@ pub struct RunRecord {
     /// History of user-marked `probe-check` status changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub probe_check_revisions: Vec<Revision>,
+    /// Guided Pipeline summary and copied `Pipeline_Record` reference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pipeline: Option<PipelineSummary>,
+    /// The single pyMHF `Game_Launch`, when one was started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_launch: Option<GameLaunchRecord>,
+    /// `Session_End` time and cause.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_end: Option<SessionEnd>,
+    /// Recorded `Probe_Output_Checker` results.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checker_results: Vec<CheckerResult>,
+    /// Registrable observations awaiting a user assignment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_observations: Vec<PendingObservation>,
+    /// Registration revisions removed by undo or a Marker cascade, retained
+    /// so a resumed run keeps the complete registration history.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub superseded_registrations: Vec<crate::workbench_registration::SupersededRegistration>,
+    /// Explicit `Current_Step` navigation history.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub navigation_history: Vec<NavigationEntry>,
+    /// User-marked probe-check status preserved from a schema-1 record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_probe_check: Option<LegacyProbeCheck>,
+    /// Schema-1 migration provenance, when this record was migrated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration: Option<RunRecordMigration>,
 }
 
 impl RunRecord {
@@ -3651,7 +4399,30 @@ impl RunRecord {
             ui_placement: None,
             completion_revisions: Vec::new(),
             probe_check_revisions: Vec::new(),
+            pipeline: None,
+            game_launch: None,
+            session_end: None,
+            checker_results: Vec::new(),
+            pending_observations: Vec::new(),
+            superseded_registrations: Vec::new(),
+            navigation_history: Vec::new(),
+            legacy_probe_check: None,
+            migration: None,
         }
+    }
+
+    /// Parses `Run_Record` JSON with the schema policy in [`open_run_record`].
+    pub fn open(text: &str) -> Result<RunRecordOpen, RunRecordError> {
+        open_run_record(text)
+    }
+
+    /// Migrates a schema-1 record, preserving the original bytes for the
+    /// required `run-record.schema-1.json` copy.
+    pub fn migrate_from_schema_1(
+        self,
+        original_bytes: &[u8],
+    ) -> Result<Schema1Migration, RunRecordError> {
+        migrate_from_schema_1(self, original_bytes)
     }
 
     /// Parses `Run_Record` JSON and rejects unsupported schemas or forbidden
@@ -3674,12 +4445,17 @@ impl RunRecord {
                 key: key.to_owned(),
             });
         }
-        let found = value
+        let Some(found) = value
             .get("schema")
             .and_then(Value::as_u64)
             .and_then(|schema| u32::try_from(schema).ok())
-            .unwrap_or(0);
-        if found != RUN_RECORD_SCHEMA {
+        else {
+            return Err(RunRecordError::UnsupportedSchema {
+                found: 0,
+                expected: RUN_RECORD_SCHEMA,
+            });
+        };
+        if !READABLE_RUN_RECORD_SCHEMAS.contains(&found) {
             return Err(RunRecordError::UnsupportedSchema {
                 found,
                 expected: RUN_RECORD_SCHEMA,
@@ -3835,6 +4611,55 @@ impl RunRecord {
                 .all(|screenshot| is_session_relative_reference(&screenshot.relative_path))
         })
     }
+}
+
+/// Migrates a schema-1 record to schema 2 without discarding its legacy
+/// user-marked probe-check status.
+///
+/// The returned [`Schema1Migration`] carries the original bytes so the caller
+/// can write them to [`RUN_RECORD_SCHEMA_1_FILE`] before replacing the current
+/// record. The status becomes [`LegacyProbeCheck`] data and is never converted
+/// into a [`CheckerResult`].
+pub fn migrate_from_schema_1(
+    record: RunRecord,
+    original_bytes: &[u8],
+) -> Result<Schema1Migration, RunRecordError> {
+    if record.schema != 1 {
+        return Err(RunRecordError::UnsupportedSchema {
+            found: record.schema,
+            expected: 1,
+        });
+    }
+    let copy_sha256 = crate::companion_checklist::sha256_hex(original_bytes);
+    let migrated_at = if record.updated_at.is_empty() {
+        record.created_at.clone()
+    } else {
+        record.updated_at.clone()
+    };
+    let mut migrated = record;
+    migrated.schema = RUN_RECORD_SCHEMA;
+    migrated.legacy_probe_check = Some(LegacyProbeCheck {
+        status: migrated.probe_check,
+        revisions: std::mem::take(&mut migrated.probe_check_revisions),
+    });
+    migrated.probe_check = ProbeCheckStatus::NotRun;
+    migrated.checker_results.clear();
+    migrated.migration = Some(RunRecordMigration {
+        from_schema: 1,
+        to_schema: RUN_RECORD_SCHEMA,
+        migrated_at,
+        copy_file: RUN_RECORD_SCHEMA_1_FILE.to_owned(),
+        copy_sha256: copy_sha256.clone(),
+        note: format!(
+            "migrated from Run_Record schema 1; the original bytes are preserved in {RUN_RECORD_SCHEMA_1_FILE} (SHA-256 {copy_sha256})"
+        ),
+    });
+    Ok(Schema1Migration {
+        record: migrated,
+        copy_file_name: RUN_RECORD_SCHEMA_1_FILE.to_owned(),
+        copy_bytes: original_bytes.to_vec(),
+        copy_sha256,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -4404,12 +5229,8 @@ fn field_value_present(value: &Value) -> bool {
     }
 }
 
-fn expected_provenance(source: FieldSource) -> Provenance {
-    match source {
-        FieldSource::User => Provenance::User,
-        FieldSource::Metadata => Provenance::Metadata,
-        FieldSource::Log => Provenance::Log,
-    }
+fn expected_provenance(source: &FieldSource) -> Provenance {
+    provenance_for_source(source)
 }
 
 fn required_field_gap(
@@ -4432,7 +5253,7 @@ fn required_field_gap(
             expected,
         ));
     };
-    let expected_provenance = expected_provenance(field.source);
+    let expected_provenance = expected_provenance(&field.source);
     if stored.provenance != expected_provenance {
         return Some(
             EvidenceGap::for_step(&step.id, GapKind::MissingField, expected).with_observed(
@@ -4451,7 +5272,7 @@ fn required_field_gap(
     }
 
     let text = value_text(&stored.value);
-    let mut input = match field.source {
+    let mut input = match &field.source {
         FieldSource::User => FieldInput::user(text),
         FieldSource::Metadata => {
             let mut input = FieldInput::metadata(text, stored.value.clone());
@@ -4467,6 +5288,26 @@ fn required_field_gap(
             user_confirmed: false,
             reference: stored.reference.clone(),
             layout_unverified: stored.layout_unverified,
+        },
+        FieldSource::Pipeline { .. } => FieldInput {
+            text,
+            value: Some(stored.value.clone()),
+            unit: None,
+            provenance: stored.provenance,
+            origin: ValueOrigin::PipelineEvidence,
+            user_confirmed: false,
+            reference: None,
+            layout_unverified: false,
+        },
+        FieldSource::Checker { .. } => FieldInput {
+            text,
+            value: Some(stored.value.clone()),
+            unit: None,
+            provenance: stored.provenance,
+            origin: ValueOrigin::CheckerResult,
+            user_confirmed: false,
+            reference: None,
+            layout_unverified: false,
         },
     };
     // The durable value does not store the display unit. The declared unit is
@@ -6473,6 +7314,123 @@ mod tests {
         record
     }
 
+    #[allow(clippy::too_many_lines)]
+    fn schema_2_record() -> RunRecord {
+        let mut record = sample_record();
+        record.pipeline = Some(PipelineSummary {
+            probe: "inventory_layout".to_owned(),
+            steps: vec![
+                PipelineStepSummary {
+                    step: "check".to_owned(),
+                    outcome: "passed".to_owned(),
+                },
+                PipelineStepSummary {
+                    step: "real-run".to_owned(),
+                    outcome: "passed".to_owned(),
+                },
+            ],
+            confirmations: vec![
+                PipelineConfirmation {
+                    kind: "preflight".to_owned(),
+                    at: "2026-12-06T15:05:00Z".to_owned(),
+                    text: "NMS is closed and the Test_Save is identified.".to_owned(),
+                    game_build: None,
+                    nmspy: None,
+                    allow_build_mismatch: false,
+                },
+                PipelineConfirmation {
+                    kind: "build-mismatch".to_owned(),
+                    at: "2026-12-06T15:06:00Z".to_owned(),
+                    text: "Continue with layout_unverified records.".to_owned(),
+                    game_build: Some("187408".to_owned()),
+                    nmspy: Some("187080.0".to_owned()),
+                    allow_build_mismatch: true,
+                },
+            ],
+            record: Some(PipelineRecordReference {
+                path: "pipeline/pipeline-record.json".to_owned(),
+                sha256: "a".repeat(64),
+            }),
+        });
+        record.game_launch = Some(GameLaunchRecord {
+            args: vec![
+                "run".to_owned(),
+                "C:\\Repos\\ISS\\probes\\output\\session\\mods".to_owned(),
+            ],
+            path_prefix: "C:\\Repos\\ISS\\probes\\.venv\\Scripts".to_owned(),
+            working_dir: "C:\\Repos\\ISS".to_owned(),
+            process_id: 12345,
+            started_at: "2026-12-06T15:11:00.000Z".to_owned(),
+            ended_at: Some("2026-12-06T15:40:12.000Z".to_owned()),
+            exit_code: Some(0),
+            pymhf_logs: vec![PymhfLogFile {
+                name: "pymhf.log".to_owned(),
+                size: 10240,
+                modified: "2026-12-06T15:40:11Z".to_owned(),
+            }],
+        });
+        record.session_end = Some(SessionEnd {
+            at: "2026-12-06T15:40:17Z".to_owned(),
+            cause: SessionEndCause::ProcessExitIdle,
+        });
+        record.checker_results.push(CheckerResult {
+            trigger: CheckerTrigger::SessionEnd,
+            args: vec![
+                "probe-check".to_owned(),
+                "probes/output/20261206T150000Z-3fa2/session.jsonl".to_owned(),
+                "--format".to_owned(),
+                "json".to_owned(),
+            ],
+            started_at: "2026-12-06T15:40:20Z".to_owned(),
+            ended_at: "2026-12-06T15:40:21Z".to_owned(),
+            exit_code: 0,
+            log_length: 83213,
+            log_sha256: "b".repeat(64),
+            report: Some(CheckerReport {
+                valid: true,
+                records: 412,
+                errors: 0,
+                anomalies: 0,
+                layout_unverified: 3,
+                skipped_hooks: 0,
+                ..CheckerReport::default()
+            }),
+            raw_stdout_ref: "pipeline/checker-1.stdout.txt".to_owned(),
+            raw_stderr_ref: "pipeline/checker-1.stderr.txt".to_owned(),
+        });
+        record.steps[0].annotations[0].provenance = RegistrationProvenance::AutoRegistered;
+        record.steps[0].annotations[0].rule = Some("marker-slot".to_owned());
+        record.pending_observations.push(PendingObservation::new(
+            reference(),
+            "no unique registration target",
+            Some("capture-baseline".to_owned()),
+            false,
+        ));
+        record.navigation_history.push(NavigationEntry::new(
+            "2026-12-06T15:12:00Z",
+            "stable-world-baseline",
+        ));
+        let mut screenshot = ScreenshotEvidence::new(
+            "s-1".to_owned(),
+            "companion/20261206T151000.123Z-1234-0/screenshots/s-1.png".to_owned(),
+            "2026-12-06T15:13:00Z".to_owned(),
+            2048,
+            ScreenshotFormat::Png,
+        );
+        screenshot.screenshot_source = Some(ScreenshotSourceMeta {
+            kind: ScreenshotSourceKind::Steam,
+            folder: "C:\\Steam\\userdata\\1\\760\\remote\\275850\\screenshots".to_owned(),
+            original_file_name: "screenshot.png".to_owned(),
+            captured_at: "2026-12-06T15:12:58Z".to_owned(),
+            suggested_step: Some("stable-world-baseline".to_owned()),
+            suggested_prompt_id: Some("baseline-grid".to_owned()),
+            suggested_reference: Some(reference()),
+            user_changed_suggestion: false,
+        });
+        record.steps[0].screenshots.push(screenshot);
+        record
+    }
+
     #[test]
     fn run_record_round_trip_preserves_evidence_and_has_no_claims() {
         let record = sample_record();
@@ -6498,15 +7456,142 @@ mod tests {
     }
 
     #[test]
+    fn schema_2_record_round_trips_all_workbench_evidence() {
+        let record = schema_2_record();
+        assert_eq!(record.schema, RUN_RECORD_SCHEMA);
+        let json = record.to_json().expect("schema-2 record serializes");
+        let value: Value = serde_json::from_str(&json).expect("valid JSON");
+        assert_eq!(value["schema"], json!(RUN_RECORD_SCHEMA));
+        assert_eq!(
+            value["pipeline"]["record"]["path"],
+            "pipeline/pipeline-record.json"
+        );
+        assert_eq!(value["game_launch"]["process_id"], json!(12345));
+        assert_eq!(value["session_end"]["cause"], "process-exit-idle");
+        assert_eq!(value["checker_results"][0]["report"]["valid"], true);
+        assert_eq!(
+            value["steps"][0]["annotations"][0]["provenance"],
+            "auto-registered"
+        );
+        assert_eq!(value["steps"][0]["annotations"][0]["rule"], "marker-slot");
+        assert_eq!(
+            value["steps"][0]["screenshots"][0]["screenshot_source"]["kind"],
+            "steam"
+        );
+        assert_eq!(value["probe_check"], "not-run");
+        assert!(find_forbidden_claim_key(&value).is_none());
+
+        let parsed = RunRecord::parse(&json).expect("schema-2 record parses");
+        assert_eq!(parsed, record);
+        assert_eq!(
+            open_run_record(&json).expect("opens"),
+            RunRecordOpen::ReadWrite(record)
+        );
+    }
+
+    #[test]
+    fn schema_1_record_is_readable_and_requires_migration() {
+        let mut record = sample_record();
+        record.schema = 1;
+        record.probe_check = ProbeCheckStatus::Failed;
+        record.probe_check_revisions.push(Revision::new(
+            "2026-12-06T15:20:00Z",
+            "not-run",
+            "failed",
+        ));
+        let json = record.to_json().expect("schema-1 record serializes");
+        let parsed = RunRecord::parse(&json).expect("schema 1 remains readable");
+        assert_eq!(parsed.schema, 1);
+        assert_eq!(parsed.probe_check, ProbeCheckStatus::Failed);
+        let opened = open_run_record(&json).expect("schema 1 opens");
+        assert!(opened.requires_migration());
+        assert!(!opened.is_read_only());
+        assert!(matches!(opened, RunRecordOpen::MigrationRequired(_)));
+    }
+
+    #[test]
+    fn schema_1_migration_preserves_bytes_and_legacy_probe_check() {
+        let mut record = sample_record();
+        record.schema = 1;
+        record.probe_check = ProbeCheckStatus::Failed;
+        record.probe_check_revisions.push(Revision::new(
+            "2026-12-06T15:20:00Z",
+            "not-run",
+            "failed",
+        ));
+        let original = serde_json::to_vec(&record).expect("schema-1 bytes");
+        let migration = migrate_from_schema_1(record, &original).expect("schema-1 record migrates");
+        assert_eq!(migration.copy_file_name, RUN_RECORD_SCHEMA_1_FILE);
+        assert_eq!(migration.copy_bytes, original);
+        assert_eq!(
+            migration.copy_sha256,
+            crate::companion_checklist::sha256_hex(&original)
+        );
+        let migrated = migration.record;
+        assert_eq!(migrated.schema, RUN_RECORD_SCHEMA);
+        let legacy = migrated
+            .legacy_probe_check
+            .as_ref()
+            .expect("legacy status is retained");
+        assert_eq!(legacy.status, ProbeCheckStatus::Failed);
+        assert_eq!(legacy.revisions.len(), 1);
+        assert_eq!(migrated.checker_results, Vec::new());
+        assert_eq!(migrated.probe_check, ProbeCheckStatus::NotRun);
+        let note = migrated.migration.as_ref().expect("migration note");
+        assert_eq!(note.from_schema, 1);
+        assert_eq!(note.to_schema, RUN_RECORD_SCHEMA);
+        assert_eq!(note.copy_file, RUN_RECORD_SCHEMA_1_FILE);
+        assert_eq!(note.copy_sha256, migration.copy_sha256);
+        let json = migrated.to_json().expect("migrated record serializes");
+        assert_eq!(
+            RunRecord::parse(&json).expect("migrated record parses"),
+            migrated
+        );
+
+        let error = migrate_from_schema_1(migrated, b"{}").expect_err("schema 2 is not schema 1");
+        assert_eq!(
+            error,
+            RunRecordError::UnsupportedSchema {
+                found: RUN_RECORD_SCHEMA,
+                expected: 1
+            }
+        );
+    }
+
+    #[test]
+    fn unknown_schema_opens_read_only_and_preserves_the_json() {
+        let json = r#"{"schema":3,"run_id":"run-1","session_id":"session-1","future":{"x":1}}"#;
+        let opened = open_run_record(json).expect("unknown schema opens read-only");
+        assert!(opened.is_read_only());
+        assert_eq!(opened.schema(), 3);
+        match &opened {
+            RunRecordOpen::ReadOnly(record) => {
+                assert_eq!(record.schema, 3);
+                assert_eq!(record.raw_json, json);
+                assert_eq!(record.run_id(), Some("run-1"));
+                assert_eq!(record.session_id(), Some("session-1"));
+            }
+            other => panic!("expected read-only unknown schema, got {other:?}"),
+        }
+        assert_eq!(
+            RunRecord::parse(json).expect_err("unknown schema is not writable"),
+            RunRecordError::UnsupportedSchema {
+                found: 3,
+                expected: RUN_RECORD_SCHEMA
+            }
+        );
+    }
+
+    #[test]
     fn run_record_rejects_unsupported_schema_and_forbidden_claims() {
         let mut value = serde_json::to_value(sample_record()).expect("serializes");
-        value["schema"] = json!(2);
+        value["schema"] = json!(3);
         let error = RunRecord::from_json_value(value).expect_err("schema must fail");
         assert_eq!(
             error,
             RunRecordError::UnsupportedSchema {
-                found: 2,
-                expected: 1
+                found: 3,
+                expected: RUN_RECORD_SCHEMA
             }
         );
 

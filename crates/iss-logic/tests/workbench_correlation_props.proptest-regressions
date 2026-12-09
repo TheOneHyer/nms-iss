@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fd75eab3ea7187476d633e2d471355e316e52df3ed84f8574f2da1065f3e5daa # shrinks to entries = [], capture_offset = -600000, associations = ["other"], observations = [GeneratedObservation { selector: "other", times: [Valid(-120000)] }]

@@ -1,6 +1,7 @@
 #Requires -Version 7
 # Pester 5 tests for argument passing through the Windows tool bridge
-# (`./dev` shim -> tools/dev.ps1). Requirement 3.3.
+# (`./dev` shim -> tools/dev.ps1). Requirement 3.3; probe-workbench
+# Requirements 3.1, 3.2, and 24.7.
 
 BeforeAll {
     $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -34,6 +35,11 @@ BeforeAll {
         }
         foreach ($key in $Environment.Keys) {
             $psi.Environment[[string]$key] = [string]$Environment[$key]
+        }
+        # Deterministic staged-build tests: the child sees no inherited
+        # CARGO_TARGET_DIR unless the test supplies one explicitly.
+        if (-not $Environment.ContainsKey('CARGO_TARGET_DIR')) {
+            [void]$psi.Environment.Remove('CARGO_TARGET_DIR')
         }
         $p = [System.Diagnostics.Process]::Start($psi)
         $out = $p.StandardOutput.ReadToEndAsync()
@@ -121,11 +127,14 @@ BeforeAll {
         $bin = Join-Path -Path $Sandbox.Root -ChildPath 'fake-bin'
         [void][IO.Directory]::CreateDirectory($bin)
         $log = Join-Path -Path $Sandbox.Root -ChildPath 'cargo-args.log'
+        $envLog = Join-Path -Path $Sandbox.Root -ChildPath 'cargo-env.log'
         $script = @(
             '@echo off'
             'setlocal DisableDelayedExpansion'
             ('set "log={0}"' -f $log)
+            ('set "envlog={0}"' -f $envLog)
             '> "%log%" type nul'
+            '> "%envlog%" echo CARGO_TARGET_DIR=%CARGO_TARGET_DIR%'
             ':next'
             'if "%~1"=="" goto done'
             'set "arg=%~1"'
@@ -138,7 +147,71 @@ BeforeAll {
             ('exit /b {0}' -f $ExitCode)
         ) -join "`r`n"
         Set-Content -LiteralPath (Join-Path -Path $bin -ChildPath 'cargo.cmd') -Value $script -Encoding ascii
-        return [pscustomobject]@{ Bin = $bin; Log = $log }
+        return [pscustomobject]@{ Bin = $bin; Log = $log; EnvLog = $envLog }
+    }
+
+    # Compiles a tiny stand-in for iss-companion.exe with the .NET Framework
+    # C# compiler that ships in Windows. The stand-in writes its argument list
+    # and CARGO_TARGET_DIR beside itself, then exits with the optional code in
+    # iss-companion-exit.txt. It runs no game, pyMHF, or probe code.
+    function New-FakeCompanionBinary {
+        $directory = Join-Path -Path $TestDrive -ChildPath 'fake-companion-src'
+        [void][IO.Directory]::CreateDirectory($directory)
+        $exe = Join-Path -Path $directory -ChildPath 'iss-companion.exe'
+        if (Test-Path -LiteralPath $exe -PathType Leaf) { return $exe }
+
+        $csc = Join-Path -Path $env:WINDIR -ChildPath 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+        if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) {
+            throw "C# compiler not found at '$csc'"
+        }
+        $source = Join-Path -Path $directory -ChildPath 'FakeCompanion.cs'
+        Set-Content -LiteralPath $source -Encoding ascii -Value @'
+using System;
+using System.IO;
+using System.Text;
+
+internal static class FakeCompanion
+{
+    private static int Main(string[] args)
+    {
+        string dir = AppDomain.CurrentDomain.BaseDirectory;
+        File.WriteAllLines(
+            Path.Combine(dir, "iss-companion-args.log"), args, Encoding.UTF8);
+        string target = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
+        File.WriteAllText(
+            Path.Combine(dir, "iss-companion-env.log"),
+            "CARGO_TARGET_DIR=" + (target ?? "<null>"),
+            Encoding.UTF8);
+        string exitFile = Path.Combine(dir, "iss-companion-exit.txt");
+        if (File.Exists(exitFile))
+        {
+            int code;
+            if (int.TryParse(File.ReadAllText(exitFile).Trim(), out code))
+            {
+                return code;
+            }
+        }
+        return 0;
+    }
+}
+'@
+        & $csc /nologo /target:exe /out:$exe $source
+        if ($LASTEXITCODE -ne 0) { throw "fake companion compile failed (exit $LASTEXITCODE)" }
+        return $exe
+    }
+
+    # Places the stand-in where the staged build is expected to put it.
+    function Add-StagedCompanion([pscustomobject]$Sandbox) {
+        $debug = Join-Path -Path $Sandbox.Root -ChildPath '.iss\workbench\build\debug'
+        [void][IO.Directory]::CreateDirectory($debug)
+        $exe = Join-Path -Path $debug -ChildPath 'iss-companion.exe'
+        Copy-Item -LiteralPath $script:FakeCompanionExe -Destination $exe -Force
+        return [pscustomobject]@{
+            Debug   = $debug
+            Exe     = $exe
+            ArgsLog = Join-Path -Path $debug -ChildPath 'iss-companion-args.log'
+            EnvLog  = Join-Path -Path $debug -ChildPath 'iss-companion-env.log'
+        }
     }
 
     function New-TestScriptsFixture([pscustomobject]$Sandbox) {
@@ -183,6 +256,8 @@ exit 0
                 -Because "'$($Markers[$i])' must follow '$($Markers[$i - 1])'"
         }
     }
+
+    $script:FakeCompanionExe = New-FakeCompanionBinary
 }
 
 Describe 'tools/dev.ps1 echo-args' {
@@ -317,44 +392,142 @@ Describe 'tools/dev.ps1 iss-tools dispatch' {
     }
 }
 
-Describe 'tools/dev.ps1 companion dispatch' {
-    It 'dispatches companion to cargo run -q -p iss-companion --' {
-        $sandbox = New-DevSandbox 'companion-dispatch'
+Describe 'tools/dev.ps1 workbench dispatch' {
+    It 'dispatches <Task> to the staged build and runs the staged executable' -ForEach @(
+        @{ Task = 'workbench' }
+        @{ Task = 'companion' }
+    ) {
+        $case = $_
+        $sandbox = New-DevSandbox ("{0}-staged-dispatch" -f $case.Task)
         $cargo = Add-FakeCargoArgs $sandbox
+        $staged = Add-StagedCompanion $sandbox
+
+        $r = Invoke-DevTask $sandbox $case.Task $cargo.Bin
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $r.Stdout | Should -Match '==> iss-companion staged build'
+        $r.Stdout | Should -Match '==> iss-companion'
+        $lines = @(Get-Content -LiteralPath $cargo.Log)
+        $lines | Should -Be @('build', '-p', 'iss-companion')
+        $expectedTarget = Join-Path -Path $sandbox.Root -ChildPath '.iss\workbench\build'
+        (Get-Content -LiteralPath $cargo.EnvLog -Raw).Trim() |
+            Should -BeExactly "CARGO_TARGET_DIR=$expectedTarget"
+        Test-Path -LiteralPath $staged.Exe | Should -BeTrue
+        (Get-Content -LiteralPath $staged.EnvLog -Raw).Trim() |
+            Should -BeExactly 'CARGO_TARGET_DIR=<null>' `
+                -Because 'the staged executable must not inherit the build target override'
+    }
+
+    It 'fails when the staged executable is missing after the build' {
+        $sandbox = New-DevSandbox 'workbench-missing-staged-exe'
+        $cargo = Add-FakeCargoArgs $sandbox
+
+        $r = Invoke-DevTask $sandbox 'workbench' $cargo.Bin
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 3 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $missing = Join-Path -Path $sandbox.Root -ChildPath '.iss\workbench\build\debug\iss-companion.exe'
+        $r.Stderr | Should -Match "task 'workbench' not available yet"
+        $r.Stderr | Should -Match ([regex]::Escape($missing))
+    }
+
+    It 'returns the non-zero staged build exit code' {
+        $sandbox = New-DevSandbox 'workbench-build-failure'
+        $cargo = Add-FakeCargoArgs $sandbox 37
+
+        $r = Invoke-DevTask $sandbox 'workbench' $cargo.Bin
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 37 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $r.Stderr | Should -Match "step 'iss-companion staged build' failed \(exit 37\)"
+        Test-Path -LiteralPath $cargo.Log | Should -BeTrue -Because 'cargo must have been invoked'
+    }
+
+    It 'returns the non-zero staged executable exit code' {
+        $sandbox = New-DevSandbox 'companion-exe-failure'
+        $cargo = Add-FakeCargoArgs $sandbox
+        $staged = Add-StagedCompanion $sandbox
+        Set-Content -LiteralPath (Join-Path -Path $staged.Debug -ChildPath 'iss-companion-exit.txt') `
+            -Value '23' -Encoding ascii
 
         $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin
 
         $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
-        $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
-        $lines = @(Get-Content -LiteralPath $cargo.Log)
-        $lines | Should -Be @('run', '-q', '-p', 'iss-companion', '--')
+        $r.ExitCode | Should -Be 23 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $r.Stderr | Should -Match "step 'iss-companion' failed \(exit 23\)"
     }
 
-    It 'forwards <Option> as <Cli> with a path containing spaces and an apostrophe as one argument' -ForEach @(
+    It 'returns the dispatcher unavailable exit code for <Task> when Cargo.toml is missing' -ForEach @(
+        @{ Task = 'workbench' }
+        @{ Task = 'companion' }
+    ) {
+        $case = $_
+        $sandbox = New-DevSandbox ("{0}-no-manifest" -f $case.Task)
+        $cargo = Add-FakeCargoArgs $sandbox
+        Remove-Item -LiteralPath (Join-Path -Path $sandbox.Root -ChildPath 'Cargo.toml') -Force
+
+        $r = Invoke-DevTask $sandbox $case.Task $cargo.Bin
+
+        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
+        $r.ExitCode | Should -Be 3 -Because ($r.Stdout + "`n" + $r.Stderr)
+        $r.Stderr | Should -Match "task '$($case.Task)' not available yet"
+    }
+
+    It 'forwards <Option> as <Cli> through <Task> with a path containing spaces and an apostrophe as one argument' -ForEach @(
         @{
+            Task   = 'workbench'
             Option = '-Session'
             Cli    = '--session'
             Value  = '20261206T150000Z-3fa2'
         }
         @{
+            Task   = 'workbench'
             Option = '-OutputRoot'
             Cli    = '--output-root'
             Value  = "O'Brien Output"
         }
         @{
+            Task   = 'workbench'
             Option = '-Checklists'
             Cli    = '--checklists'
             Value  = "O'Brien Checklists"
         }
         @{
+            Task   = 'workbench'
+            Option = '-RepoRoot'
+            Cli    = '--repo-root'
+            Value  = "O'Brien Repo"
+        }
+        @{
+            Task   = 'companion'
+            Option = '-Session'
+            Cli    = '--session'
+            Value  = '20261206T150000Z-3fa2'
+        }
+        @{
+            Task   = 'companion'
+            Option = '-OutputRoot'
+            Cli    = '--output-root'
+            Value  = "O'Brien Output"
+        }
+        @{
+            Task   = 'companion'
+            Option = '-Checklists'
+            Cli    = '--checklists'
+            Value  = "O'Brien Checklists"
+        }
+        @{
+            Task   = 'companion'
             Option = '-RepoRoot'
             Cli    = '--repo-root'
             Value  = "O'Brien Repo"
         }
     ) {
         $case = $_
-        $sandbox = New-DevSandbox ('companion-forward-' + $case.Cli.TrimStart('-'))
+        $sandbox = New-DevSandbox ("{0}-forward-{1}" -f $case.Task, $case.Cli.TrimStart('-'))
         $cargo = Add-FakeCargoArgs $sandbox
+        $staged = Add-StagedCompanion $sandbox
         # Path options resolve beneath TestDrive; the session option is an id.
         $value = if ($case.Option -eq '-Session') {
             $case.Value
@@ -363,70 +536,55 @@ Describe 'tools/dev.ps1 companion dispatch' {
             Join-Path -Path $TestDrive -ChildPath $case.Value
         }
 
-        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin 120000 @($case.Option, $value)
+        $r = Invoke-DevTask $sandbox $case.Task $cargo.Bin 120000 @($case.Option, $value)
 
         $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
         $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
-        $lines = @(Get-Content -LiteralPath $cargo.Log)
-        $lines | Should -Be @('run', '-q', '-p', 'iss-companion', '--', $case.Cli, $value)
+        $lines = @(Get-Content -LiteralPath $staged.ArgsLog)
+        $lines | Should -Be @($case.Cli, $value)
     }
 
-    It 'forwards all four launcher options in order before pass-through arguments' {
-        $sandbox = New-DevSandbox 'companion-forward-all'
+    It 'forwards all four launcher options in order before pass-through arguments through <Task>' -ForEach @(
+        @{ Task = 'workbench' }
+        @{ Task = 'companion' }
+    ) {
+        $case = $_
+        $sandbox = New-DevSandbox ("{0}-forward-all" -f $case.Task)
         $cargo = Add-FakeCargoArgs $sandbox
+        $staged = Add-StagedCompanion $sandbox
         $session = '20261206T150000Z-3fa2'
         $outputRoot = Join-Path -Path $TestDrive -ChildPath "O'Brien Output"
         $checklists = Join-Path -Path $TestDrive -ChildPath "O'Brien Checklists"
         $repoRoot = Join-Path -Path $TestDrive -ChildPath "O'Brien Repo"
+        $extra = 'C:\Fixtures\O''Brien\session file.json'
         $taskArgs = @(
             '-Session', $session,
             '-OutputRoot', $outputRoot,
             '-Checklists', $checklists,
             '-RepoRoot', $repoRoot,
             '--headless',
-            'C:\Fixtures\O''Brien\session file.json',
-            '$env:USERNAME'
+            $extra,
+            '$env:USERNAME',
+            'say "hi"',
+            ''
         )
 
-        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin 120000 $taskArgs
+        $r = Invoke-DevTask $sandbox $case.Task $cargo.Bin 120000 $taskArgs
 
         $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
         $r.ExitCode | Should -Be 0 -Because ($r.Stdout + "`n" + $r.Stderr)
-        $lines = @(Get-Content -LiteralPath $cargo.Log)
+        $lines = @(Get-Content -LiteralPath $staged.ArgsLog)
         $lines | Should -Be @(
-            'run', '-q', '-p', 'iss-companion', '--',
             '--session', $session,
             '--output-root', $outputRoot,
             '--checklists', $checklists,
             '--repo-root', $repoRoot,
             '--headless',
-            'C:\Fixtures\O''Brien\session file.json',
-            '$env:USERNAME'
+            $extra,
+            '$env:USERNAME',
+            'say "hi"',
+            ''
         )
-    }
-
-    It 'returns the non-zero cargo exit code' {
-        $sandbox = New-DevSandbox 'companion-cargo-failure'
-        $cargo = Add-FakeCargoArgs $sandbox 37
-
-        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin
-
-        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
-        $r.ExitCode | Should -Be 37 -Because ($r.Stdout + "`n" + $r.Stderr)
-        $r.Stderr | Should -Match "step 'iss-companion' failed \(exit 37\)"
-        Test-Path -LiteralPath $cargo.Log | Should -BeTrue -Because 'cargo must have been invoked'
-    }
-
-    It 'returns the dispatcher unavailable exit code when Cargo.toml is missing' {
-        $sandbox = New-DevSandbox 'companion-no-manifest'
-        $cargo = Add-FakeCargoArgs $sandbox
-        Remove-Item -LiteralPath (Join-Path -Path $sandbox.Root -ChildPath 'Cargo.toml') -Force
-
-        $r = Invoke-DevTask $sandbox 'companion' $cargo.Bin
-
-        $r.TimedOut | Should -BeFalse -Because 'the dispatch must finish within 120 s'
-        $r.ExitCode | Should -Be 3 -Because ($r.Stdout + "`n" + $r.Stderr)
-        $r.Stderr | Should -Match "task 'companion' not available yet"
     }
 }
 

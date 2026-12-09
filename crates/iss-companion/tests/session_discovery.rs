@@ -21,6 +21,10 @@ use iss_logic::companion_session::{
 use iss_logic::session_log::{Record, RecordBody};
 use serde_json::{Value, json};
 
+mod reparse_fixture;
+
+use reparse_fixture::create_directory_link;
+
 const SESSION_ID: &str = "20261206T150000Z-3fa2";
 const STARTED_AT: &str = "2026-12-06T15:00:00Z";
 
@@ -175,28 +179,6 @@ fn snapshot(root: &Path) -> Vec<(String, &'static str, Vec<u8>)> {
         walk(root, root, &mut entries);
     }
     entries
-}
-
-#[cfg(windows)]
-fn create_directory_link(link: &Path, target: &Path) -> bool {
-    if std::os::windows::fs::symlink_dir(target, link).is_ok() {
-        return true;
-    }
-    // A junction needs no symlink privilege and is the reparse-point escape
-    // fixture on ordinary Windows developer machines.
-    let status = std::process::Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
-        .stdout(std::process::Stdio::null())
-        .status();
-    matches!(status, Ok(status) if status.success())
-        && fs::symlink_metadata(link).is_ok_and(|metadata| metadata.file_type().is_symlink())
-}
-
-#[cfg(unix)]
-fn create_directory_link(link: &Path, target: &Path) -> bool {
-    std::os::unix::fs::symlink(target, link).is_ok()
 }
 
 #[test]

@@ -20,6 +20,7 @@ use serde_json::Value;
 use crate::app::CompanionApp;
 use crate::ui::accessibility;
 use crate::ui::model::value_text;
+use crate::ui::theme;
 
 /// `(step id, field/prompt id)` key for an in-progress editor buffer.
 pub type EditorItemKey = (String, String);
@@ -289,10 +290,14 @@ pub struct FieldEditorView {
 impl FieldEditorView {
     #[must_use]
     pub fn source_label(&self) -> String {
-        match self.source {
+        match &self.source {
             FieldSource::User => "user-observed (entered or explicitly confirmed)".to_owned(),
             FieldSource::Metadata => "Session_Metadata-derived".to_owned(),
             FieldSource::Log => "Session_Log-derived".to_owned(),
+            FieldSource::Pipeline { pipeline_step, .. } => {
+                format!("Pipeline_Evidence-derived ({pipeline_step})")
+            }
+            FieldSource::Checker { .. } => "Probe_Output_Checker-derived".to_owned(),
         }
     }
 }
@@ -353,6 +358,7 @@ fn show_annotation_actions(app: &mut CompanionApp, ui: &mut egui::Ui, step: &Che
     ui.strong("Marker / Probe_Snapshot annotation");
     ui.label(ANNOTATIONS_ONLY_NOTICE);
     ui.label(FOCUS_SCOPE_NOTICE);
+    ui.label(crate::ui::pipeline::APP_LOCAL_REGISTRATION_NOTICE);
 
     let Some(run) = app.active_run() else {
         return;
@@ -425,6 +431,7 @@ fn show_notes(app: &mut CompanionApp, ui: &mut egui::Ui, step_id: &str) {
     let mut text = app.notes_editor_text(step_id);
     let response = ui.add(
         egui::TextEdit::multiline(&mut text)
+            .id_salt(("step-notes", step_id))
             .desired_rows(4)
             .desired_width(f32::INFINITY)
             .hint_text("Notes for this checklist step"),
@@ -520,7 +527,7 @@ fn show_fields(app: &mut CompanionApp, ui: &mut egui::Ui, step: &ChecklistStep) 
                 });
                 if view.layout_unverified {
                     ui.colored_label(
-                        egui::Color32::YELLOW,
+                        theme::warning_color(ui.ctx()),
                         "layout_unverified: evidence limitation, not a verified layout",
                     );
                 }
@@ -537,7 +544,7 @@ fn show_fields(app: &mut CompanionApp, ui: &mut egui::Ui, step: &ChecklistStep) 
                 });
             });
             for error in &view.errors {
-                ui.colored_label(egui::Color32::LIGHT_RED, format!("Validation: {error}"));
+                ui.colored_label(theme::error_color(ui.ctx()), format!("Validation: {error}"));
             }
             if let Some(reference) = &view.reference {
                 ui.small(format!(
@@ -585,7 +592,7 @@ fn show_not_covered(app: &mut CompanionApp, ui: &mut egui::Ui, step: &ChecklistS
     });
     if app.not_covered_editor_text(&step.id).trim().is_empty() {
         ui.colored_label(
-            egui::Color32::LIGHT_RED,
+            theme::error_color(ui.ctx()),
             "Validation: a not-covered reason is required.",
         );
     }
@@ -609,12 +616,15 @@ fn show_cross_checks(app: &mut CompanionApp, ui: &mut egui::Ui, step: &Checklist
             ui.label(format!("Observation state: {}", view.observation_state));
             if view.layout_unverified {
                 ui.colored_label(
-                    egui::Color32::YELLOW,
+                    theme::warning_color(ui.ctx()),
                     "layout_unverified: evidence limitation, not a verified layout",
                 );
             }
             if let Some(error) = &view.probe_error {
-                ui.colored_label(egui::Color32::LIGHT_RED, format!("Probe value: {error}"));
+                ui.colored_label(
+                    theme::error_color(ui.ctx()),
+                    format!("Probe value: {error}"),
+                );
             }
             ui.label(format!(
                 "Probe value: {}",
@@ -664,7 +674,7 @@ fn show_cross_checks(app: &mut CompanionApp, ui: &mut egui::Ui, step: &Checklist
                         continue;
                     };
                     let selected = view.outcome == Some(outcome);
-                    let marker = if selected { "●" } else { "○" };
+                    let marker = if selected { "[x]" } else { "[ ]" };
                     let response = ui
                         .selectable_label(selected, format!("{marker} {}", outcome.as_str()))
                         .on_hover_text("Select this user-observed outcome; it is never inferred");
@@ -706,12 +716,15 @@ fn show_cross_checks(app: &mut CompanionApp, ui: &mut egui::Ui, step: &Checklist
 
             if view.assessment.values_differ == Some(true) {
                 ui.colored_label(
-                    egui::Color32::YELLOW,
+                    theme::warning_color(ui.ctx()),
                     "The two values differ; the discrepancy remains visible regardless of outcome.",
                 );
             }
             for gap in &view.assessment.gaps {
-                ui.colored_label(egui::Color32::YELLOW, format!("Evidence gap: {gap}"));
+                ui.colored_label(
+                    theme::warning_color(ui.ctx()),
+                    format!("Evidence gap: {gap}"),
+                );
             }
         });
     }
@@ -871,7 +884,7 @@ fn show_anomalies(app: &mut CompanionApp, ui: &mut egui::Ui, step: &ChecklistSte
             }
         }
         if let Some(error) = &view.draft.error {
-            ui.colored_label(egui::Color32::LIGHT_RED, format!("Validation: {error}"));
+            ui.colored_label(theme::error_color(ui.ctx()), format!("Validation: {error}"));
         }
         ui.horizontal_wrapped(|ui| {
             if accessibility::button(ui, "Save anomaly").clicked() {
@@ -977,7 +990,7 @@ fn show_annotation_dialog(app: &mut CompanionApp, ui: &mut egui::Ui) {
         ui.label(format!("Action: {}", dialog.action.label));
         if let Some(previous) = &dialog.previous {
             ui.colored_label(
-                egui::Color32::YELLOW,
+                theme::warning_color(ui.ctx()),
                 format!("Target changed: previously {}", previous.reference_text()),
             );
         }
@@ -988,7 +1001,7 @@ fn show_annotation_dialog(app: &mut CompanionApp, ui: &mut egui::Ui) {
                     && reference.layout_unverified
                 {
                     ui.colored_label(
-                        egui::Color32::YELLOW,
+                        theme::warning_color(ui.ctx()),
                         "layout_unverified: evidence limitation, not a verified layout",
                     );
                 }
@@ -998,7 +1011,7 @@ fn show_annotation_dialog(app: &mut CompanionApp, ui: &mut egui::Ui) {
             }
         }
         if let Some(message) = &dialog.message {
-            ui.colored_label(egui::Color32::YELLOW, message);
+            ui.colored_label(theme::warning_color(ui.ctx()), message);
         }
 
         ui.label("Label (user-entered; retained if the target is rejected)");

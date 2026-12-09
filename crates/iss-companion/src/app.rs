@@ -1,3 +1,5 @@
+#![allow(clippy::doc_markdown)]
+
 //! eframe application shell for the external Probe session Companion.
 //!
 //! `CompanionApp` owns the session catalog, loaded checklist definitions, the
@@ -8,29 +10,62 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::pipeline::{PipelineClock, PipelineController, RealRunPass};
+use crate::platform::{
+    AppLocalKeys, ArboardClipboardImages, ClipboardImages, DirectoryLister, FilePicker,
+    FilesystemDirectoryLister, FontSet, GameLaunchHandle, GameLaunchRequest, KnownFolderResolver,
+    MonitorGeometry, MonitorWorkArea, ProcessRunner, RfdFilePicker, ScreenshotAssociation,
+    ScreenshotFolderSource, ScreenshotSource, ThemeSource,
+};
+use crate::run_store::{
+    LoadOutcome, RunClock, RunIdGenerator, RunStore, RunStoreError, RunTimestamp, SaveOutcome,
+    ScreenshotImportOutcome, ScreenshotPreviewPixels, SystemRunClock,
+};
+use crate::safety::{SafetyRoots, SessionPaths};
+use crate::screenshots::watch::{
+    ScreenshotDirectoryLister, ScreenshotWatch, SourceStatus, TrayContext, WatchSource,
+    discover_screenshot_sources_with, read_steam_dir_from_local_config, source_key,
+    unix_ms_from_rfc3339,
+};
+use crate::session_io::{
+    AttachmentMode, ChecklistSelection, SessionAttachment, SessionCatalog, TAIL_POLL_INTERVAL_MS,
+    TailPoller,
+};
+use crate::state_store::WorkbenchStateStore;
+use crate::ui::editors::{
+    AnnotationDialog, AnnotationDialogMode, AnomalyDraft, AnomalyEditorView, CrossCheckDraft,
+    CrossCheckEditorView, EditorState, FieldDraft, FieldEditorView,
+};
+use crate::ui::log_view::{LiveLogView, LogBrowserState, LogViewState, probe_check_command};
+use crate::ui::model::{CurrentStepView, StepRow, step_rows};
+use crate::ui::observation_summary::{self, ObservationSummaryView};
+use crate::ui::status_bar::{self, StatusBarView};
 use eframe::egui;
 use iss_logic::companion_annotation::{
     AnnotationActionKind, AnnotationBinding, AnnotationDecision, AnnotationIgnoreReason,
     AnnotationProposal, AnnotationStep, AnnotationTarget, GateContext, NO_OBSERVATION_MESSAGE,
 };
+use iss_logic::companion_checklist::SelectorGroup;
 use iss_logic::companion_checklist::{
     ChecklistDefinition, ChecklistStep, CrossCheckPrompt, DefinitionId, FieldSource, Phase,
     ScreenshotPrompt, StepField,
 };
 use iss_logic::companion_run::{
     self, Anomaly, CompletionOffer, CompletionStatus, CrossCheckOutcome, CrossCheckRecord,
-    FieldInput, FieldValidation, GapSummary, ObservationRecordRef, ObservationReference,
-    Provenance, Revision, RunRecord, SaveStatus, SessionEvidence, SessionHeaderEvidence,
-    SessionIntegrityState, SessionMetadataEvidence, ValueOrigin, is_rfc3339_timestamp,
-    next_evidence_id, resolve_log_field, resolve_metadata_field, validate_field,
-    validate_field_input,
+    FieldInput, FieldValidation, GapSummary, NavigationEntry, ObservationRecordRef,
+    ObservationReference, Provenance, Revision, RunRecord, SaveStatus, ScreenshotSourceKind,
+    ScreenshotSourceMeta, SessionEvidence, SessionHeaderEvidence, SessionIntegrityState,
+    SessionMetadataEvidence, ValueOrigin, is_rfc3339_timestamp, next_evidence_id,
+    resolve_log_field, resolve_metadata_field, validate_field, validate_field_input,
 };
+use iss_logic::companion_run::{CheckerResult, CheckerTrigger, SessionEnd, SessionEndCause};
 use iss_logic::companion_selector::{
     self, MarkerReference, MarkerSelection, latest, latest_marker, latest_reference,
-    plausible_candidates,
+    matching_records, plausible_candidates, resolve_references, resolve_references_with_marker,
 };
 use iss_logic::companion_session::SessionEntry;
 use iss_logic::companion_tail::TailStatusReport;
@@ -38,29 +73,20 @@ use iss_logic::companion_view::{
     self, AccessibleAction, AccessibleControl, AccessibleDialog, AccessibleField, AccessibleView,
     AccessibleViewState, FocusOrder, PlacementDecision, RequiredElement, StatusText,
 };
+use iss_logic::session_log::Record;
 use iss_logic::session_log::RecordBody;
+use iss_logic::workbench_checker;
+use iss_logic::workbench_registration::{
+    self, AutoDecision, CurrentStep, ObservationKey, RecordSource, Registrable, Registration,
+    RegistrationLedger, RegistrationRevision, RegistrationRule, StepState,
+};
+use iss_logic::workbench_state::{
+    LogPlacement, LogViewerSettings, ScreenshotSourceSetting, Spacing, WorkbenchSettings,
+};
+use iss_logic::workbench_theme::Theme;
 use serde_json::{Value, json};
 
 use crate::checklists::{ChecklistLibrary, LoadedChecklist};
-use crate::platform::{
-    AppLocalKeys, ArboardClipboardImages, ClipboardImages, FilePicker, MonitorGeometry,
-    MonitorWorkArea, RfdFilePicker, ScreenshotAssociation, ScreenshotSource,
-};
-use crate::run_store::{
-    LoadOutcome, RunClock, RunIdGenerator, RunStore, RunStoreError, SaveOutcome,
-    ScreenshotImportOutcome, ScreenshotPreviewPixels, SystemRunClock,
-};
-use crate::safety::{SafetyRoots, SessionPaths};
-use crate::session_io::{
-    AttachmentMode, ChecklistSelection, SessionAttachment, SessionCatalog, TAIL_POLL_INTERVAL_MS,
-    TailPoller,
-};
-use crate::ui::editors::{
-    AnnotationDialog, AnnotationDialogMode, AnomalyDraft, AnomalyEditorView, CrossCheckDraft,
-    CrossCheckEditorView, EditorState, FieldDraft, FieldEditorView,
-};
-use crate::ui::log_view::{LiveLogView, LogViewState, probe_check_command};
-use crate::ui::model::{CurrentStepView, StepRow, step_rows};
 
 /// Startup configuration. Paths may be relative to the caller's working
 /// directory; the app never creates the output root or checklist directory.
@@ -231,27 +257,27 @@ impl ActiveRun {
     pub fn save_status_text(&self) -> String {
         if self.is_read_only() {
             return format!(
-                "Run_Record read-only ({}): {}",
+                "Run record read-only ({}): {}",
                 self.access.mode.as_str(),
                 self.access.reason
             );
         }
         match &self.last_save {
             Some(receipt) if receipt.status == SaveStatus::Saved => format!(
-                "Run_Record saved{}",
+                "Run record saved{}",
                 receipt
                     .saved_at
                     .as_deref()
                     .map_or_else(String::new, |saved_at| format!(" at {saved_at}"))
             ),
             Some(receipt) => format!(
-                "Run_Record UNSAVED: {}",
+                "Run record UNSAVED: {}",
                 receipt
                     .error
                     .as_deref()
                     .unwrap_or("the latest change is not durable")
             ),
-            None => "Run_Record save status: not yet saved".to_owned(),
+            None => "Run record save status: not yet saved".to_owned(),
         }
     }
 }
@@ -285,6 +311,54 @@ pub struct RecoveryReview {
     pub message: String,
 }
 
+/// The three explicit pre-flight checks the user must make before a dry run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PreflightDraft {
+    pub nms_closed: bool,
+    pub test_save_identified: bool,
+    pub only_test_slot: bool,
+}
+
+impl PreflightDraft {
+    #[must_use]
+    pub const fn is_complete(self) -> bool {
+        self.nms_closed && self.test_save_identified && self.only_test_slot
+    }
+}
+
+/// One in-flight `probe-check` child. The child is started only after an
+/// explicit user action or the automatic Session_End/attach triggers.
+#[derive(Debug)]
+struct CheckerRun {
+    handle: crate::platform::CheckHandle,
+    trigger: CheckerTrigger,
+    started_at: String,
+    args: Vec<String>,
+    log_length: u64,
+    log_sha256: String,
+    stdout: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    stderr: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    raw_stdout_ref: String,
+    raw_stderr_ref: String,
+}
+
+/// A failed Game_Launch with the manual fallback command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameLaunchFallback {
+    pub reason: String,
+    pub user_step: String,
+}
+
+/// A Pending_Observation shown in the current-step view.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PendingObservationView {
+    pub reference: ObservationReference,
+    pub reason: String,
+    pub suggested_step: Option<String>,
+    pub backlog: bool,
+    pub source_label: String,
+}
+
 /// The eframe `App`. Construction only reads the checklist directory and
 /// session catalog; no `Session_Directory` or `Run_Record` is created until the
 /// user explicitly opens a run.
@@ -299,6 +373,12 @@ pub struct CompanionApp {
     status_message: Option<String>,
     tail_status: Option<TailStatusReport>,
     next_tail_poll: Option<Instant>,
+    /// UI-local collapse state for the current step's Observation_Summary.
+    observation_summary_expanded: bool,
+    /// UI-local expansion state for the status bar's inline session details.
+    status_details_expanded: bool,
+    /// Selected tab in the below-720-point single-column layout.
+    narrow_tab: crate::ui::WorkbenchTab,
     /// In-progress editor buffers. Kept outside `ActiveRun` so log polling and
     /// step navigation never rewrite them.
     editors: EditorState,
@@ -338,6 +418,73 @@ pub struct CompanionApp {
     run_review: Option<RunReview>,
     /// A damaged existing run awaiting recovery confirmation.
     recovery_review: Option<RecoveryReview>,
+    /// Guided Pipeline controller, absent when state authorization failed.
+    pipeline: Option<PipelineController>,
+    /// Why the Pipeline could not be initialized.
+    pipeline_error: Option<String>,
+    /// A real run that passed validation and is waiting for its Run_Record.
+    pending_pipeline_attach: Option<RealRunPass>,
+    /// Injected process launcher used by the Pipeline.
+    process_runner: Arc<dyn ProcessRunner>,
+    /// Injected clock shared by Pipeline ids and run ids.
+    pipeline_clock: PipelineClock,
+    /// Read-only screenshot source watcher and its tray state.
+    screenshot_watch: ScreenshotWatch,
+    /// Injected direct-file lister used by the watcher.
+    screenshot_lister: Arc<dyn ScreenshotDirectoryLister>,
+    /// Injected known-folder resolver used only by explicit discovery.
+    screenshot_known_folders: Arc<dyn KnownFolderResolver>,
+    /// Injected account-directory lister used only by explicit discovery.
+    screenshot_directory_lister: Arc<dyn DirectoryLister>,
+    /// Explicit Steam directory override for tests or a caller that already
+    /// read the doctor configuration. `None` reads `.iss/local.toml` on demand.
+    screenshot_steam_dir: Option<PathBuf>,
+    /// Last discovery result, shown by the settings view.
+    screenshot_discovered_sources: Vec<ScreenshotFolderSource>,
+    /// Persisted settings used for screenshot sources.
+    screenshot_settings: WorkbenchSettings,
+    /// Non-fatal settings/discovery diagnostic.
+    screenshot_settings_error: Option<String>,
+    /// Log_Viewer filter/source/selection state. This is UI-local and is not
+    /// written to a Run_Record.
+    log_browser: LogBrowserState,
+    /// Pause/follow state used while viewing Pipeline Attempt output before a
+    /// run is attached.
+    attempt_log_view: LogViewState,
+    /// Preview cache for tray candidates, keyed by candidate id.
+    screenshot_candidate_previews: BTreeMap<String, Result<egui::TextureHandle, String>>,
+    /// Next allowed automatic watch poll.
+    next_screenshot_poll: Option<Instant>,
+    /// Injected Windows theme source for Light/Dark/System and high contrast.
+    theme_source: Arc<dyn ThemeSource>,
+    /// Discovered UI and monospace fonts. Injected by tests when needed.
+    font_set: FontSet,
+    /// Revision of the font set, used to avoid reinstalling fonts each frame.
+    font_revision: u64,
+    /// Theme last applied to the egui context.
+    applied_theme: Option<crate::ui::theme::AppliedTheme>,
+    /// Live/backlog classification for records read this session.
+    record_sources: BTreeMap<u64, RecordSource>,
+    /// Cached registration ledger; invalidated after manual/auto edits.
+    registration_cache: std::cell::RefCell<Option<RegistrationLedger>>,
+    /// Unix-ms time of the last poll that read new Session_Log bytes.
+    last_log_bytes_unix_ms: Option<u64>,
+    /// True after Session_End was recorded and its automatic checker started.
+    session_end_handled: bool,
+    /// True after an attach-time checker run was started for this run.
+    attach_checker_started: bool,
+    /// True when the session was already closed at attach/resume.
+    attach_closed: bool,
+    /// In-flight probe-check child.
+    checker_run: Option<CheckerRun>,
+    /// Last human-readable checker/session-end status.
+    checker_notice: Option<String>,
+    /// Active Game_Launch observation handle.
+    game_launch_handle: Option<GameLaunchHandle>,
+    /// Failed Game_Launch with the manual USER STEP fallback.
+    game_launch_error: Option<GameLaunchFallback>,
+    /// UI-local pre-flight checkboxes.
+    preflight_draft: PreflightDraft,
 }
 
 impl CompanionApp {
@@ -365,6 +512,9 @@ impl CompanionApp {
             status_message: None,
             tail_status: None,
             next_tail_poll: None,
+            observation_summary_expanded: false,
+            status_details_expanded: false,
+            narrow_tab: crate::ui::WorkbenchTab::default(),
             editors: EditorState::default(),
             editor_run_id: None,
             companion_focused: false,
@@ -386,7 +536,43 @@ impl CompanionApp {
             annotation_dialog_focus_pending: false,
             run_review: None,
             recovery_review: None,
+            pipeline: None,
+            pipeline_error: None,
+            pending_pipeline_attach: None,
+            process_runner: default_process_runner(),
+            pipeline_clock: PipelineClock::default(),
+            screenshot_watch: ScreenshotWatch::new(Arc::new(
+                crate::screenshots::watch::FilesystemScreenshotLister,
+            )),
+            screenshot_lister: Arc::new(crate::screenshots::watch::FilesystemScreenshotLister),
+            screenshot_known_folders: default_known_folder_resolver(),
+            screenshot_directory_lister: Arc::new(FilesystemDirectoryLister),
+            screenshot_steam_dir: None,
+            screenshot_discovered_sources: Vec::new(),
+            screenshot_settings: WorkbenchSettings::default(),
+            screenshot_settings_error: None,
+            log_browser: LogBrowserState::default(),
+            attempt_log_view: LogViewState::new(),
+            screenshot_candidate_previews: BTreeMap::new(),
+            next_screenshot_poll: None,
+            theme_source: default_theme_source(),
+            font_set: default_font_set(),
+            font_revision: 0,
+            applied_theme: None,
+            record_sources: BTreeMap::new(),
+            registration_cache: std::cell::RefCell::new(None),
+            last_log_bytes_unix_ms: None,
+            session_end_handled: false,
+            attach_checker_started: false,
+            attach_closed: false,
+            checker_run: None,
+            checker_notice: None,
+            game_launch_handle: None,
+            game_launch_error: None,
+            preflight_draft: PreflightDraft::default(),
         };
+        app.initialize_pipeline();
+        app.initialize_screenshot_settings();
         if !app.library.errors().is_empty() {
             app.status_message = Some(format!(
                 "{} Checklist_Definition file(s) could not be loaded; see the checklist directory.",
@@ -399,6 +585,51 @@ impl CompanionApp {
             app.status_message = Some(error);
         }
         app
+    }
+
+    /// Opens the Pipeline state store and restores the latest unfinished
+    /// Pipeline. A failure leaves the rest of the Companion usable and is
+    /// reported through [`Self::pipeline_error`].
+    fn initialize_pipeline(&mut self) {
+        let safety_roots = match SafetyRoots::load(&self.config.repo_root, None) {
+            Ok(roots) => roots,
+            Err(error) => {
+                self.pipeline = None;
+                self.pipeline_error = Some(format!(
+                    "write-safety checks could not be established for the Workbench Pipeline: {error}"
+                ));
+                return;
+            }
+        };
+        let state = match WorkbenchStateStore::open_with_safety_roots(
+            &self.config.repo_root,
+            &safety_roots,
+        ) {
+            Ok(state) => state,
+            Err(error) => {
+                self.pipeline = None;
+                self.pipeline_error = Some(format!(
+                    "the Workbench state directory is unavailable: {error}"
+                ));
+                return;
+            }
+        };
+        match PipelineController::new(
+            &self.config.repo_root,
+            &self.config.output_root,
+            state,
+            Arc::clone(&self.process_runner),
+            self.pipeline_clock.clone(),
+        ) {
+            Ok(controller) => {
+                self.pipeline = Some(controller);
+                self.pipeline_error = None;
+            }
+            Err(error) => {
+                self.pipeline = None;
+                self.pipeline_error = Some(format!("the Pipeline could not be restored: {error}"));
+            }
+        }
     }
 
     #[must_use]
@@ -414,6 +645,361 @@ impl CompanionApp {
     #[must_use]
     pub fn catalog(&self) -> &SessionCatalog {
         &self.catalog
+    }
+
+    /// The guided Pipeline controller, when its state directory is usable.
+    #[must_use]
+    pub fn pipeline(&self) -> Option<&PipelineController> {
+        self.pipeline.as_ref()
+    }
+
+    /// Mutable Pipeline access for the Pipeline view and tests.
+    pub fn pipeline_mut(&mut self) -> Option<&mut PipelineController> {
+        self.pipeline.as_mut()
+    }
+
+    /// Why the Pipeline is unavailable, if initialization failed.
+    #[must_use]
+    pub fn pipeline_error(&self) -> Option<&str> {
+        self.pipeline_error.as_deref()
+    }
+
+    /// Replaces the Process_Runner used by future Pipeline children.
+    pub fn set_process_runner(
+        &mut self,
+        runner: impl ProcessRunner + 'static,
+    ) -> Result<(), String> {
+        self.set_shared_process_runner(Arc::new(runner))
+    }
+
+    /// Replaces the Process_Runner with an already shared implementation.
+    pub fn set_shared_process_runner(
+        &mut self,
+        runner: Arc<dyn ProcessRunner>,
+    ) -> Result<(), String> {
+        if let Some(pipeline) = self.pipeline.as_mut() {
+            pipeline
+                .set_runner(Arc::clone(&runner))
+                .map_err(|error| error.to_string())?;
+        }
+        self.process_runner = runner;
+        Ok(())
+    }
+
+    /// Replaces the clock used by future Pipeline and run ids.
+    pub fn set_pipeline_clock(&mut self, clock: impl RunClock + 'static) -> Result<(), String> {
+        let clock = PipelineClock::new(clock);
+        if let Some(pipeline) = self.pipeline.as_mut() {
+            pipeline
+                .set_clock(clock.clone())
+                .map_err(|error| error.to_string())?;
+        }
+        self.pipeline_clock = clock;
+        Ok(())
+    }
+
+    /// Selects the Pipeline Probe. A change preserves the old Pipeline.
+    pub fn select_pipeline_probe(&mut self, probe: &str) -> Result<(), String> {
+        self.pipeline_mut_required()?
+            .select_probe(probe)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Acknowledges the Pipeline pre-flight checks.
+    pub fn acknowledge_pipeline_preflight(&mut self, text: &str) -> Result<(), String> {
+        self.pipeline_mut_required()?
+            .acknowledge_preflight(text)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Starts the `./dev check` Pipeline step.
+    pub fn run_pipeline_check(&mut self) -> Result<(), String> {
+        if self.checker_running() {
+            return Err("a probe-check Check_Child is already running".to_owned());
+        }
+        self.pipeline_mut_required()?
+            .run_check()
+            .map_err(|error| error.to_string())?;
+        self.poll_pipeline()
+    }
+
+    /// Starts the `./dev test-probes` Pipeline step.
+    pub fn run_pipeline_test_probes(&mut self) -> Result<(), String> {
+        if self.checker_running() {
+            return Err("a probe-check Check_Child is already running".to_owned());
+        }
+        self.pipeline_mut_required()?
+            .run_test_probes()
+            .map_err(|error| error.to_string())?;
+        self.poll_pipeline()
+    }
+
+    /// Starts the dry-run `probe-run` Pipeline step.
+    pub fn run_pipeline_dry_run(&mut self) -> Result<(), String> {
+        if self.checker_running() {
+            return Err("a probe-check Check_Child is already running".to_owned());
+        }
+        self.pipeline_mut_required()?
+            .run_dry_run()
+            .map_err(|error| error.to_string())?;
+        self.poll_pipeline()
+    }
+
+    /// Records the Build_Mismatch confirmation from the latest dry-run result.
+    pub fn confirm_pipeline_build_mismatch(&mut self, text: &str) -> Result<(), String> {
+        self.pipeline_mut_required()?
+            .confirm_build_mismatch(text)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Records the explicit real-run confirmation.
+    pub fn confirm_pipeline_real_run(&mut self) -> Result<(), String> {
+        self.pipeline_mut_required()?
+            .confirm_real_run()
+            .map_err(|error| error.to_string())
+    }
+
+    /// Starts the real `probe-run` after its explicit confirmation.
+    pub fn run_pipeline_real(&mut self) -> Result<(), String> {
+        if self.checker_running() {
+            return Err("a probe-check Check_Child is already running".to_owned());
+        }
+        self.pipeline_mut_required()?
+            .run_real()
+            .map_err(|error| error.to_string())?;
+        self.pending_pipeline_attach = None;
+        self.poll_pipeline()
+    }
+
+    /// Requests cancellation of the current Check_Child.
+    pub fn cancel_pipeline_attempt(&mut self) -> Result<(), String> {
+        self.pipeline_mut_required()?
+            .cancel()
+            .map_err(|error| error.to_string())
+    }
+
+    /// Drains streamed Pipeline output for the UI.
+    pub fn drain_pipeline_output(&mut self) -> Vec<crate::platform::OutputLine> {
+        self.pipeline
+            .as_mut()
+            .map_or_else(Vec::new, PipelineController::drain_output)
+    }
+
+    /// Polls the Pipeline and, when a real run has passed, performs the
+    /// metadata identity check, creates the Run_Record, and copies the
+    /// Pipeline evidence into it.
+    pub fn poll_pipeline(&mut self) -> Result<(), String> {
+        let poll = {
+            let pipeline = self.pipeline_mut_required()?;
+            pipeline.poll().map_err(|error| error.to_string())?
+        };
+        if let Some(notice) = poll.notice {
+            self.status_message = Some(notice);
+        }
+        if let Some(pass) = poll.real_run {
+            self.pending_pipeline_attach = Some(pass.clone());
+            if let Err(error) = self.attach_pipeline_run(&pass) {
+                self.status_message = Some(error.clone());
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    /// Retries a real-run attach that previously failed after validation.
+    pub fn retry_pipeline_attach(&mut self) -> Result<(), String> {
+        if self.pending_pipeline_attach.is_none() {
+            self.pending_pipeline_attach = self
+                .pipeline
+                .as_ref()
+                .and_then(PipelineController::pending_real_run_from_record);
+        }
+        let pass = self
+            .pending_pipeline_attach
+            .clone()
+            .ok_or_else(|| "no validated real run is waiting to attach".to_owned())?;
+        self.attach_pipeline_run(&pass)
+    }
+
+    fn pipeline_mut_required(&mut self) -> Result<&mut PipelineController, String> {
+        self.pipeline.as_mut().ok_or_else(|| {
+            self.pipeline_error
+                .clone()
+                .unwrap_or_else(|| "the Workbench Pipeline is unavailable".to_owned())
+        })
+    }
+
+    fn attach_pipeline_run(&mut self, pass: &RealRunPass) -> Result<(), String> {
+        let result = self.attach_pipeline_run_inner(pass);
+        if let Err(reason) = &result
+            && let Some(pipeline) = self.pipeline.as_mut()
+        {
+            let _ = pipeline.mark_run_record_failed(reason.clone());
+        }
+        result
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn attach_pipeline_run_inner(&mut self, pass: &RealRunPass) -> Result<(), String> {
+        self.catalog
+            .refresh()
+            .map_err(|error| format!("the new Session_Directory could not be read: {error}"))?;
+        let entry = self
+            .catalog
+            .entries()
+            .iter()
+            .find(|entry| entry.directory_name == pass.plan.session_id)
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "Session_Directory {} from the Runner_Result was not found under {}",
+                    pass.plan.session_id,
+                    self.catalog.output_root().display()
+                )
+            })?;
+        let metadata_id = entry.session_id().ok_or_else(|| {
+            format!(
+                "session.json in {} has no valid session id; expected {}",
+                pass.plan.session_dir, pass.plan.session_id
+            )
+        })?;
+        if metadata_id != pass.plan.session_id || !entry.identity.metadata_matches_directory() {
+            let reason = format!(
+                "session identity mismatch: Runner_Result session id {}, Session_Directory {}, session.json session id {}",
+                pass.plan.session_id, entry.directory_name, metadata_id
+            );
+            return Err(reason);
+        }
+
+        let probe = pass
+            .result
+            .probes
+            .first()
+            .cloned()
+            .ok_or_else(|| "the Runner_Result has no Probe".to_owned())?;
+        let mut checklist_names: Vec<String> = entry
+            .compatible_checklists
+            .iter()
+            .filter(|checklist| checklist.probes.iter().any(|candidate| candidate == &probe))
+            .map(|checklist| checklist.name.clone())
+            .collect();
+        checklist_names.sort();
+        checklist_names.dedup();
+        let checklist_name = match checklist_names.as_slice() {
+            [only] => only.clone(),
+            [] => {
+                return Err(format!(
+                    "no compatible Checklist_Definition covers Probe `{probe}`"
+                ));
+            }
+            _ => {
+                return Err(format!(
+                    "more than one Checklist_Definition covers Probe `{probe}`; choose one explicitly"
+                ));
+            }
+        };
+        let loaded = self
+            .library
+            .find_for_probe(&checklist_name, &probe)
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "Checklist_Definition `{checklist_name}` for Probe `{probe}` is missing or ambiguous"
+                )
+            })?;
+        let attachment = self
+            .catalog
+            .attach(
+                &entry,
+                Some(&ChecklistSelection::for_probe(
+                    checklist_name.clone(),
+                    probe.clone(),
+                )),
+            )
+            .map_err(|error| error.to_string())?;
+        let safety_roots = {
+            let base =
+                SafetyRoots::load(&self.config.repo_root, entry.backup_dir()).map_err(|error| {
+                    format!("write-safety checks could not be established: {error}")
+                })?;
+            if let Some(result_backup) = pass.plan.backup_dir.as_deref() {
+                let mut roots = base.roots().to_vec();
+                roots.push(result_backup.to_owned());
+                let root_refs: Vec<&str> = roots.iter().map(String::as_str).collect();
+                SafetyRoots::from_roots(&root_refs, None)
+            } else {
+                base
+            }
+        };
+        let paths = SessionPaths::new(
+            self.catalog.output_root(),
+            &entry.directory_name,
+            &safety_roots,
+        )
+        .map_err(|error| format!("Session_Directory was rejected: {error}"))?;
+
+        let mut active = build_new_run(&paths, &entry, &loaded, attachment)?;
+        let transfer = {
+            let pipeline = self.pipeline.as_mut().ok_or_else(|| {
+                self.pipeline_error
+                    .clone()
+                    .unwrap_or_else(|| "the Workbench Pipeline is unavailable".to_owned())
+            })?;
+            pipeline
+                .complete_run_record(&paths, &mut active.record)
+                .map_err(|error| error.to_string())?
+        };
+        let receipt = save_run(&mut active);
+        if receipt.status != SaveStatus::Saved {
+            let reason = receipt
+                .error
+                .clone()
+                .unwrap_or_else(|| "the Run_Record could not be saved".to_owned());
+            let _ = self
+                .pipeline
+                .as_mut()
+                .map(|pipeline| pipeline.mark_run_record_failed(reason.clone()));
+            return Err(reason);
+        }
+        active.last_save = Some(receipt);
+        active.notice = Some(format!(
+            "Attached to {} and copied the Pipeline record to {}.",
+            pass.plan.session_id,
+            transfer.copy_path.display()
+        ));
+
+        let mut tail = new_tail(&paths, &entry);
+        let outcome = tail.poll_once();
+        let catch_up = outcome.catch_up;
+        self.tail_status = Some(outcome.status);
+        active.tail = tail;
+        self.selected_directory = Some(entry.directory_name.clone());
+        self.draft = ChecklistDraft {
+            checklist_name: Some(checklist_name),
+            probe: Some(probe),
+        };
+        self.active_run = Some(active);
+        self.run_review = None;
+        self.recovery_review = None;
+        self.pending_pipeline_attach = None;
+        self.status_message = None;
+        self.next_tail_poll = Some(Instant::now() + Duration::from_millis(TAIL_POLL_INTERVAL_MS));
+        let run_id = self
+            .active_run
+            .as_ref()
+            .map_or_else(String::new, |run| run.record.run_id.clone());
+        if self.editor_run_id.as_deref() != Some(run_id.as_str()) {
+            self.editors = EditorState::default();
+            self.editor_run_id = Some(run_id);
+        }
+        self.screenshot_step = self.active_run.as_ref().map(|run| run.current_step.clone());
+        self.screenshot_prompt = None;
+        self.screenshot_reference = None;
+        self.unsaved_screenshots.clear();
+        self.reset_session_tracking();
+        self.process_catch_up_records(catch_up);
+        self.maybe_start_attach_checker();
+        Ok(())
     }
 
     #[must_use]
@@ -446,6 +1032,161 @@ impl CompanionApp {
     #[must_use]
     pub fn active_run(&self) -> Option<&ActiveRun> {
         self.active_run.as_ref()
+    }
+
+    /// The current step's Observation_Summary, or `None` without an open run.
+    #[must_use]
+    pub fn observation_summary(&self) -> Option<ObservationSummaryView> {
+        let run = self.active_run.as_ref()?;
+        observation_summary::observation_summary_for_definition(
+            &run.definition,
+            &run.record,
+            &run.current_step,
+            !self.observation_summary_expanded,
+        )
+    }
+
+    /// The Registration_Ledger rebuilt from the durable run annotations.
+    ///
+    /// The cached copy also retains in-session undo/reassign supersession
+    /// history, which has no separate Run_Record field. Resume rebuilds current
+    /// registrations and pending observations from the durable annotations.
+    #[must_use]
+    pub fn registration_ledger(&self) -> RegistrationLedger {
+        if let Some(cached) = self.registration_cache.borrow().as_ref() {
+            return cached.clone();
+        }
+        let ledger = self.build_registration_ledger();
+        *self.registration_cache.borrow_mut() = Some(ledger.clone());
+        ledger
+    }
+
+    /// Drops the cached ledger after an annotation change.
+    pub fn invalidate_registration_cache(&self) {
+        *self.registration_cache.borrow_mut() = None;
+    }
+
+    fn build_registration_ledger(&self) -> RegistrationLedger {
+        let Some(run) = self.active_run.as_ref() else {
+            return RegistrationLedger::new();
+        };
+        let mut current = Vec::new();
+        for step in &run.record.steps {
+            for annotation in &step.annotations {
+                let selector = run.definition.selectors.get(&annotation.reference.selector);
+                let grouped =
+                    selector.is_some_and(|selector| selector.group != SelectorGroup::None);
+                let mut registration = Registration::new(
+                    annotation.id.clone(),
+                    step.step_id.clone(),
+                    annotation.reference.clone(),
+                    annotation.provenance,
+                    registration_rule_from_label(annotation.rule.as_deref()),
+                    annotation
+                        .revisions
+                        .last()
+                        .map_or_else(String::new, |revision| revision.at.clone()),
+                )
+                .with_grouped(grouped);
+                if grouped {
+                    registration
+                        .via_marker
+                        .clone_from(&annotation.reference.marker);
+                }
+                registration.revisions = Self::registration_revisions(annotation);
+                current.push(registration);
+            }
+        }
+        RegistrationLedger::from_parts(
+            current,
+            run.record.superseded_registrations.clone(),
+            run.record.pending_observations.clone(),
+        )
+    }
+
+    /// Rebuilds registration step revisions from the durable annotation
+    /// revision list. Auto-registration creation entries use a different JSON
+    /// shape and are skipped.
+    fn registration_revisions(annotation: &companion_run::Annotation) -> Vec<RegistrationRevision> {
+        annotation
+            .revisions
+            .iter()
+            .filter_map(|revision| {
+                let previous = revision
+                    .previous
+                    .get("registration_step")
+                    .and_then(Value::as_str)?
+                    .to_owned();
+                let new = revision
+                    .new
+                    .get("registration_step")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                Some(RegistrationRevision::new(
+                    revision.at.clone(),
+                    previous,
+                    new,
+                    revision.reason.clone(),
+                    revision.provenance.unwrap_or_default(),
+                ))
+            })
+            .collect()
+    }
+
+    /// Whether the Observation_Summary is expanded.
+    #[must_use]
+    pub const fn observation_summary_expanded(&self) -> bool {
+        self.observation_summary_expanded
+    }
+
+    /// Expands or collapses the Observation_Summary.
+    pub fn set_observation_summary_expanded(&mut self, expanded: bool) {
+        self.observation_summary_expanded = expanded;
+    }
+
+    /// Toggles the Observation_Summary between its one-line and full forms.
+    pub fn toggle_observation_summary(&mut self) {
+        self.observation_summary_expanded = !self.observation_summary_expanded;
+    }
+
+    /// Whether the inline session details are expanded.
+    #[must_use]
+    pub const fn status_details_expanded(&self) -> bool {
+        self.status_details_expanded
+    }
+
+    /// Expands or collapses the status bar's inline session details.
+    pub fn set_status_details_expanded(&mut self, expanded: bool) {
+        self.status_details_expanded = expanded;
+    }
+
+    /// The selected tab for the below-720-point single-column layout.
+    #[must_use]
+    pub const fn narrow_tab(&self) -> crate::ui::WorkbenchTab {
+        self.narrow_tab
+    }
+
+    /// Selects the visible tab in the single-column layout.
+    pub fn set_narrow_tab(&mut self, tab: crate::ui::WorkbenchTab) {
+        self.narrow_tab = tab;
+    }
+
+    /// Current injected clock value used by the status bar.
+    #[must_use]
+    pub fn status_clock_now_unix_ms(&self) -> u64 {
+        self.pipeline_clock.now().unix_ms
+    }
+
+    /// Builds the status bar for the current clock value.
+    #[must_use]
+    pub fn status_bar_view(&self) -> StatusBarView {
+        self.status_bar_view_at(self.status_clock_now_unix_ms())
+    }
+
+    /// Builds the status bar with an explicit clock sample.
+    #[must_use]
+    pub fn status_bar_view_at(&self, now_unix_ms: u64) -> StatusBarView {
+        status_bar::status_bar_view(self, now_unix_ms)
     }
 
     /// Mutable access for the task-specific editors. Navigation callers should
@@ -500,13 +1241,14 @@ impl CompanionApp {
             .tail_status
             .clone()
             .unwrap_or_else(|| run.tail.tail().status_report());
-        Some(LiveLogView::new(
+        Some(LiveLogView::new_with_context(
             run.tail.tail(),
             &status,
             &run.log_view,
             Some(&run.definition),
             Some(run.record.probe.as_str()),
             self.probe_check_command(),
+            Some(run.current_step.as_str()),
         ))
     }
 
@@ -1194,6 +1936,7 @@ impl CompanionApp {
         }
         let mut tail = new_tail(&paths, &entry);
         let outcome = tail.poll_once();
+        let catch_up = outcome.catch_up;
         self.tail_status = Some(outcome.status);
         active.tail = tail;
         let run_id = active.record.run_id.clone();
@@ -1204,6 +1947,8 @@ impl CompanionApp {
         self.active_run = Some(active);
         self.run_review = None;
         self.recovery_review = None;
+        self.reset_session_tracking();
+        self.process_catch_up_records(catch_up);
         self.screenshot_step = Some(
             self.active_run
                 .as_ref()
@@ -1215,18 +1960,21 @@ impl CompanionApp {
         self.draft.probe = Some(probe);
         self.status_message = None;
         self.next_tail_poll = Some(Instant::now() + Duration::from_millis(TAIL_POLL_INTERVAL_MS));
+        self.maybe_start_attach_checker();
         Ok(())
     }
 
     /// Explicit navigation. It changes only the current step and persists that
     /// choice; it never changes a step's `Completion_Status`.
     pub fn navigate_to_step(&mut self, step_id: &str) -> Result<(), String> {
+        let navigation_at = self.pipeline_clock.now().text;
         let Some(run) = self.active_run.as_mut() else {
             return Err("no checklist run is open".to_owned());
         };
         if !run.definition.steps.iter().any(|step| step.id == step_id) {
             return Err(format!("step `{step_id}` is not in the active checklist"));
         }
+        let changed = run.current_step != step_id;
         step_id.clone_into(&mut run.current_step);
         run.record.set_current_step(step_id);
         run.record.ensure_step(step_id);
@@ -1238,6 +1986,11 @@ impl CompanionApp {
                 "read-only review: step `{step_id}` selected without writing the Run_Record"
             ));
             return Ok(());
+        }
+        if changed {
+            run.record
+                .navigation_history
+                .push(NavigationEntry::new(navigation_at, step_id));
         }
         let receipt = save_run(run);
         let saved = receipt.status == SaveStatus::Saved;
@@ -1301,18 +2054,1067 @@ impl CompanionApp {
     /// New records update the live view's pending/scroll state; they never
     /// change steps, annotations, focus, or an editor value.
     pub fn poll_tail_now(&mut self) {
+        let now_unix_ms = self.pipeline_clock.now().unix_ms;
+        let (new_records, catch_up, bytes_read) = {
+            let Some(run) = self.active_run.as_mut() else {
+                self.tail_status = None;
+                return;
+            };
+            let before = run.tail.tail().records().len();
+            let outcome = run.tail.poll_once();
+            let after = run.tail.tail().records().len();
+            run.log_view
+                .observe_new_records(after.saturating_sub(before));
+            run.record.session_evidence.integrity =
+                SessionIntegrityState::from_tail(&run.tail.tail().integrity());
+            let records = outcome.records().cloned().collect::<Vec<_>>();
+            self.tail_status = Some(outcome.status);
+            (records, outcome.catch_up, outcome.bytes_read)
+        };
+        if bytes_read > 0 {
+            self.last_log_bytes_unix_ms = Some(now_unix_ms);
+        }
+        if !new_records.is_empty() {
+            let source = if catch_up {
+                RecordSource::Backlog
+            } else {
+                RecordSource::Live
+            };
+            self.auto_register_records(&new_records, source);
+        }
+        self.maybe_start_attach_checker();
+        self.poll_session_end_at(now_unix_ms);
+    }
+
+    /// Restarts the tail read generation and treats the next batch as Backlog.
+    pub fn rescan_tail_now(&mut self) {
         let Some(run) = self.active_run.as_mut() else {
-            self.tail_status = None;
             return;
         };
-        let before = run.tail.tail().records().len();
-        let outcome = run.tail.poll_once();
-        let after = run.tail.tail().records().len();
-        run.log_view
-            .observe_new_records(after.saturating_sub(before));
-        run.record.session_evidence.integrity =
-            SessionIntegrityState::from_tail(&run.tail.tail().integrity());
-        self.tail_status = Some(outcome.status);
+        let _ = run.tail.rescan();
+        self.poll_tail_now();
+    }
+
+    fn reset_session_tracking(&mut self) {
+        self.record_sources.clear();
+        self.invalidate_registration_cache();
+        self.last_log_bytes_unix_ms = None;
+        self.session_end_handled = false;
+        self.attach_checker_started = false;
+        self.attach_closed = false;
+        self.checker_run = None;
+        self.checker_notice = None;
+        self.game_launch_handle = None;
+        self.game_launch_error = None;
+        self.preflight_draft = PreflightDraft::default();
+    }
+
+    fn process_catch_up_records(&mut self, catch_up: bool) {
+        if !catch_up {
+            return;
+        }
+        let records = self
+            .active_run
+            .as_ref()
+            .map_or_else(Vec::new, |run| run.tail.tail().records().to_vec());
+        self.attach_closed = self
+            .active_run
+            .as_ref()
+            .is_some_and(|run| run.tail.tail().closed());
+        if records.is_empty() {
+            return;
+        }
+        let now = self.pipeline_clock.now().unix_ms;
+        self.last_log_bytes_unix_ms = Some(now);
+        self.auto_register_records(&records, RecordSource::Backlog);
+    }
+
+    /// Records the Live/Backlog source of a Session_Log sequence number.
+    #[must_use]
+    pub fn record_source(&self, seq: u64) -> Option<RecordSource> {
+        self.record_sources.get(&seq).copied()
+    }
+
+    /// Every record classified so far, for review and tests.
+    #[must_use]
+    pub fn record_sources(&self) -> &BTreeMap<u64, RecordSource> {
+        &self.record_sources
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn auto_register_records(&mut self, records: &[Record], source: RecordSource) {
+        for record in records {
+            self.record_sources.insert(record.seq, source);
+        }
+        let mut ledger = self.registration_ledger();
+        let at = self.pipeline_clock.now().text;
+        let Some(run) = self.active_run.as_mut() else {
+            return;
+        };
+        if run.is_read_only() {
+            return;
+        }
+        let mut changed = false;
+
+        for registrable in registration_candidates(run) {
+            if !registrable.is_complete() {
+                continue;
+            }
+            let key = ObservationKey::from_reference(registrable.reference());
+            if ledger
+                .registrations()
+                .iter()
+                .any(|registration| registration.observation_key() == key)
+                || ledger
+                    .pending()
+                    .iter()
+                    .any(|pending| ObservationKey::from_reference(&pending.reference) == key)
+            {
+                continue;
+            }
+            let current_step = run
+                .definition
+                .steps
+                .iter()
+                .find(|step| step.id == run.current_step);
+            let state = StepState {
+                writable: !run.is_read_only(),
+                complete: run.record.step(&run.current_step).is_some_and(|step| {
+                    matches!(
+                        step.status,
+                        CompletionStatus::Complete
+                            | CompletionStatus::CompleteWithGaps
+                            | CompletionStatus::NotCovered
+                            | CompletionStatus::Blocked
+                    )
+                }),
+            };
+            let current = current_step.map(|step| CurrentStep::with_state(step, state));
+            let decision = workbench_registration::classify(
+                current,
+                &registrable,
+                &run.definition,
+                &ledger,
+                source,
+            );
+            let suggested = workbench_registration::suggested_step(
+                &run.current_step,
+                &registrable,
+                &run.definition,
+                &ledger,
+            );
+            match decision {
+                AutoDecision::Register { step, rule } => {
+                    let grouped = registrable_group(run, &registrable);
+                    let id = next_registration_id(&run.record);
+                    let mut registration = Registration::auto_registered(
+                        id.clone(),
+                        step.clone(),
+                        registrable.to_reference(),
+                        rule,
+                        at.clone(),
+                    )
+                    .with_grouped(grouped);
+                    if grouped {
+                        registration
+                            .via_marker
+                            .clone_from(&registrable.reference().marker);
+                    }
+                    if ledger.insert(registration) {
+                        let label = registration_label(&run.definition, &registrable);
+                        let mut annotation = companion_run::Annotation::new(
+                            id,
+                            label,
+                            registrable.into_reference(),
+                        )
+                        .with_provenance(
+                            iss_logic::companion_run::RegistrationProvenance::AutoRegistered,
+                        )
+                        .with_rule(rule.as_str());
+                        annotation.revisions.push(Revision::new(
+                            at.clone(),
+                            Value::Null,
+                            json!({
+                                "step": step,
+                                "rule": rule.as_str(),
+                                "source": "auto-registered",
+                            }),
+                        ));
+                        run.record.ensure_step(&step).add_annotation(annotation);
+                        changed = true;
+                    }
+                }
+                AutoDecision::Pending { reason } => {
+                    if ledger.record_pending(&registrable, reason, suggested) {
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        run.record.pending_observations.clone_from(&ledger.pending);
+        *self.registration_cache.borrow_mut() = Some(ledger);
+        if changed {
+            let receipt = save_run(run);
+            let saved = receipt.status == SaveStatus::Saved;
+            run.last_save = Some(receipt);
+            if !saved {
+                self.status_message = Some(run.save_status_text());
+            }
+        }
+    }
+
+    /// All Pending_Observations for the current-step view.
+    #[must_use]
+    pub fn pending_observations(&self) -> Vec<companion_run::PendingObservation> {
+        self.registration_ledger().pending
+    }
+
+    /// Pending_Observations with their Live/Backlog source label.
+    #[must_use]
+    pub fn pending_observation_views(&self) -> Vec<PendingObservationView> {
+        self.pending_observations()
+            .into_iter()
+            .map(|pending| PendingObservationView {
+                source_label: if pending.backlog {
+                    "Backlog (observed before the Workbench attached)".to_owned()
+                } else {
+                    "Live".to_owned()
+                },
+                reference: pending.reference,
+                reason: pending.reason,
+                suggested_step: pending.suggested_step,
+                backlog: pending.backlog,
+            })
+            .collect()
+    }
+
+    /// Assigns a Pending_Observation to a user-chosen step.
+    pub fn assign_pending_observation(
+        &mut self,
+        reference: &ObservationReference,
+        step_id: &str,
+    ) -> Result<(), String> {
+        self.ensure_writable()?;
+        let now = self.pipeline_clock.now().text;
+        let mut ledger = self.registration_ledger();
+        let key = ObservationKey::from_reference(reference);
+        if !ledger
+            .pending()
+            .iter()
+            .any(|pending| ObservationKey::from_reference(&pending.reference) == key)
+        {
+            return Err("the observation is not pending".to_owned());
+        }
+        let (label, grouped) = {
+            let run = self
+                .active_run
+                .as_ref()
+                .ok_or_else(|| "no checklist run is open".to_owned())?;
+            if !run.definition.steps.iter().any(|step| step.id == step_id) {
+                return Err(format!("step `{step_id}` is not in the active checklist"));
+            }
+            (
+                run.definition
+                    .selectors
+                    .get(&reference.selector)
+                    .map_or_else(
+                        || reference.selector.clone(),
+                        |selector| selector.label.clone(),
+                    ),
+                run.definition
+                    .selectors
+                    .get(&reference.selector)
+                    .is_some_and(|selector| selector.group != SelectorGroup::None),
+            )
+        };
+        let id = {
+            let run = self
+                .active_run
+                .as_ref()
+                .ok_or_else(|| "no checklist run is open".to_owned())?;
+            next_registration_id(&run.record)
+        };
+        if !ledger.assign_with_grouping(
+            id.clone(),
+            step_id,
+            reference.clone(),
+            grouped,
+            now.clone(),
+        ) {
+            return Err("the observation is already registered".to_owned());
+        }
+        let mut annotation = companion_run::Annotation::new(id, label, reference.clone())
+            .with_provenance(iss_logic::companion_run::RegistrationProvenance::User);
+        annotation.revisions.push(Revision::new(
+            now,
+            Value::Null,
+            json!({"step": step_id, "source": "pending-assignment"}),
+        ));
+        let run = self
+            .active_run
+            .as_mut()
+            .ok_or_else(|| "no checklist run is open".to_owned())?;
+        run.record.ensure_step(step_id).add_annotation(annotation);
+        run.record.pending_observations.clone_from(&ledger.pending);
+        run.record
+            .superseded_registrations
+            .clone_from(&ledger.superseded);
+        *self.registration_cache.borrow_mut() = Some(ledger);
+        self.persist_active_run()
+    }
+
+    /// Alias for [`Self::assign_pending_observation`].
+    pub fn assign_pending(
+        &mut self,
+        reference: &ObservationReference,
+        step_id: &str,
+    ) -> Result<(), String> {
+        self.assign_pending_observation(reference, step_id)
+    }
+
+    /// Undoes a registration and returns its observation to Pending.
+    pub fn undo_registration(
+        &mut self,
+        reference: &ObservationReference,
+        reason: Option<String>,
+    ) -> Result<(), String> {
+        self.ensure_writable()?;
+        let now = self.pipeline_clock.now().text;
+        let mut ledger = self.registration_ledger();
+        if !ledger.undo(reference, now, reason) {
+            return Err("the observation is not currently registered".to_owned());
+        }
+        self.apply_ledger_removals(&ledger);
+        let run = self
+            .active_run
+            .as_mut()
+            .ok_or_else(|| "no checklist run is open".to_owned())?;
+        run.record.pending_observations.clone_from(&ledger.pending);
+        run.record
+            .superseded_registrations
+            .clone_from(&ledger.superseded);
+        *self.registration_cache.borrow_mut() = Some(ledger);
+        self.persist_active_run()
+    }
+
+    /// Reassigns a registration to another checklist step.
+    pub fn reassign_registration(
+        &mut self,
+        reference: &ObservationReference,
+        new_step: &str,
+        reason: Option<String>,
+    ) -> Result<(), String> {
+        self.ensure_writable()?;
+        let now = self.pipeline_clock.now().text;
+        let mut ledger = self.registration_ledger();
+        if !ledger.reassign(reference, new_step, now, reason) {
+            return Err("the observation is not registered to a different step".to_owned());
+        }
+        self.apply_ledger_reassignment(&ledger);
+        let run = self
+            .active_run
+            .as_mut()
+            .ok_or_else(|| "no checklist run is open".to_owned())?;
+        run.record.pending_observations.clone_from(&ledger.pending);
+        run.record
+            .superseded_registrations
+            .clone_from(&ledger.superseded);
+        *self.registration_cache.borrow_mut() = Some(ledger);
+        self.persist_active_run()
+    }
+
+    fn apply_ledger_removals(&mut self, ledger: &RegistrationLedger) {
+        let removed_ids = ledger
+            .superseded()
+            .iter()
+            .map(|entry| entry.registration.id.as_str())
+            .collect::<BTreeSet<_>>();
+        if let Some(run) = self.active_run.as_mut() {
+            for step in &mut run.record.steps {
+                step.annotations
+                    .retain(|annotation| !removed_ids.contains(annotation.id.as_str()));
+            }
+        }
+    }
+
+    fn apply_ledger_reassignment(&mut self, ledger: &RegistrationLedger) {
+        let Some(run) = self.active_run.as_mut() else {
+            return;
+        };
+        for registration in ledger.registrations() {
+            let mut moved = None;
+            let mut source_step = None;
+            for step in &mut run.record.steps {
+                if let Some(index) = step
+                    .annotations
+                    .iter()
+                    .position(|annotation| annotation.id == registration.id)
+                {
+                    moved = Some(step.annotations.remove(index));
+                    source_step = Some(step.step_id.clone());
+                    break;
+                }
+            }
+            if let Some(mut annotation) = moved {
+                if source_step.as_deref() != Some(registration.step_id.as_str())
+                    && let Some(revision) = registration.revisions.last()
+                {
+                    let new = revision
+                        .new_step
+                        .as_ref()
+                        .map_or(Value::Null, |step| json!({ "registration_step": step }));
+                    let durable = Revision::new(
+                        revision.at.clone(),
+                        json!({ "registration_step": revision.previous_step }),
+                        new,
+                    )
+                    .with_optional_reason(revision.reason.clone())
+                    .with_provenance(revision.provenance);
+                    if !annotation.revisions.contains(&durable) {
+                        annotation.revisions.push(durable);
+                    }
+                }
+                annotation.provenance = registration.provenance;
+                annotation.rule = registration.rule.map(|rule| rule.as_str().to_owned());
+                run.record
+                    .ensure_step(&registration.step_id)
+                    .add_annotation(annotation);
+            }
+        }
+    }
+
+    /// Starts the runner-produced Game_Launch after the prechecks in Requirement
+    /// 8.2. The process is never controlled after it starts.
+    pub fn launch_game(&mut self) -> Result<(), String> {
+        let spec = {
+            let pipeline = self.pipeline.as_ref().ok_or_else(|| {
+                self.pipeline_error
+                    .clone()
+                    .unwrap_or_else(|| "the Workbench Pipeline is unavailable".to_owned())
+            })?;
+            pipeline.game_launch_spec().cloned().ok_or_else(|| {
+                "no passed real run has produced a Game_Launch specification".to_owned()
+            })?
+        };
+        let (session_dir, run_record_saved, already_launched) = {
+            let run = self
+                .active_run
+                .as_ref()
+                .ok_or_else(|| "no checklist run is open".to_owned())?;
+            (
+                run.store.paths().session_dir().to_path_buf(),
+                run.last_save
+                    .as_ref()
+                    .is_some_and(|receipt| receipt.status == SaveStatus::Saved),
+                run.record.game_launch.is_some(),
+            )
+        };
+        let already_launched =
+            already_launched || self.session_directory_has_game_launch(&session_dir)?;
+        if let Err(reason) = self.validate_game_launch(&spec, run_record_saved, already_launched) {
+            self.game_launch_error = Some(GameLaunchFallback {
+                reason: reason.clone(),
+                user_step: spec.user_step.clone(),
+            });
+            return Err(reason);
+        }
+        let request = GameLaunchRequest::new(
+            spec.clone(),
+            &self.config.repo_root,
+            &session_dir,
+            run_record_saved,
+            already_launched,
+        );
+        match self.process_runner.spawn_game_launch(&request) {
+            Ok(handle) => {
+                let at = self.pipeline_clock.now().text;
+                let record = PipelineController::game_launch_record(&handle);
+                let receipt = {
+                    let run = self
+                        .active_run
+                        .as_mut()
+                        .ok_or_else(|| "no checklist run is open".to_owned())?;
+                    run.record.game_launch = Some(record);
+                    let receipt = save_run(run);
+                    run.last_save = Some(receipt.clone());
+                    receipt
+                };
+                if receipt.status != SaveStatus::Saved {
+                    let reason = receipt
+                        .error
+                        .clone()
+                        .unwrap_or_else(|| "the Game_Launch record could not be saved".to_owned());
+                    self.game_launch_error = Some(GameLaunchFallback {
+                        reason: reason.clone(),
+                        user_step: spec.user_step.clone(),
+                    });
+                    return Err(reason);
+                }
+                self.game_launch_handle = Some(handle);
+                self.game_launch_error = None;
+                if let Some(pipeline) = self.pipeline.as_mut() {
+                    let _ = pipeline.mark_external_step_passed(
+                        iss_logic::workbench_pipeline::PipelineStep::GameLaunch,
+                        at,
+                    );
+                }
+                Ok(())
+            }
+            Err(error) => {
+                let reason = error.to_string();
+                self.game_launch_error = Some(GameLaunchFallback {
+                    reason: reason.clone(),
+                    user_step: error
+                        .user_step()
+                        .map_or_else(|| spec.user_step.clone(), str::to_owned),
+                });
+                Err(reason)
+            }
+        }
+    }
+
+    fn validate_game_launch(
+        &self,
+        spec: &iss_logic::workbench_runner::GameLaunchSpec,
+        run_record_saved: bool,
+        already_launched: bool,
+    ) -> Result<(), String> {
+        if !spec.is_available() {
+            return Err(spec
+                .reason
+                .clone()
+                .unwrap_or_else(|| "the runner reported Game_Launch unavailable".to_owned()));
+        }
+        let run = self
+            .active_run
+            .as_ref()
+            .ok_or_else(|| "no checklist run is open".to_owned())?;
+        if run.is_read_only() {
+            return Err("the Run_Record is read-only".to_owned());
+        }
+        let expected_pymhf = self
+            .config
+            .repo_root
+            .join("probes")
+            .join(".venv")
+            .join("Scripts")
+            .join("pymhf.exe");
+        if Path::new(&spec.pymhf_exe) != expected_pymhf {
+            return Err(format!(
+                "the Game_Launch pyMHF path must be {}; found {}",
+                expected_pymhf.display(),
+                spec.pymhf_exe
+            ));
+        }
+        let session_dir = run.store.paths().session_dir();
+        let expected_mods = session_dir.join("mods");
+        let expected_args = vec![
+            "run".to_owned(),
+            expected_mods.to_string_lossy().into_owned(),
+        ];
+        if spec.args != expected_args {
+            return Err(format!(
+                "the Game_Launch arguments must be `run` and {}; found {:?}",
+                expected_mods.display(),
+                spec.args
+            ));
+        }
+        let config_path = expected_mods.join("pymhf.toml");
+        let config_text = fs::read_to_string(&config_path).map_err(|error| {
+            format!(
+                "cannot read the session pyMHF config {}: {error}",
+                config_path.display()
+            )
+        })?;
+        let config: toml::Value = toml::from_str(&config_text).map_err(|error| {
+            format!(
+                "cannot parse the session pyMHF config {}: {error}",
+                config_path.display()
+            )
+        })?;
+        let interactive = config
+            .get("pymhf")
+            .and_then(toml::Value::as_table)
+            .and_then(|table| table.get("interactive_console"))
+            .and_then(toml::Value::as_bool);
+        if interactive != Some(false) {
+            return Err(format!(
+                "{} must set interactive_console = false",
+                config_path.display()
+            ));
+        }
+        if !run_record_saved {
+            return Err("the Run_Record must be saved before Game_Launch".to_owned());
+        }
+        if already_launched {
+            return Err("a Game_Launch is already recorded for this session".to_owned());
+        }
+        Ok(())
+    }
+
+    /// True while the Game_Launch process runs.
+    #[must_use]
+    pub fn game_launch_running(&self) -> bool {
+        self.game_launch_handle
+            .as_ref()
+            .is_some_and(|handle| handle.try_wait().is_none())
+    }
+
+    /// The failed Game_Launch and its manual fallback command.
+    #[must_use]
+    pub fn game_launch_error(&self) -> Option<&GameLaunchFallback> {
+        self.game_launch_error.as_ref()
+    }
+
+    /// The pre-flight checkboxes shown by the Pipeline view.
+    #[must_use]
+    pub const fn preflight_draft(&self) -> PreflightDraft {
+        self.preflight_draft
+    }
+
+    pub fn set_preflight_draft(&mut self, draft: PreflightDraft) {
+        self.preflight_draft = draft;
+    }
+
+    /// Acknowledges pre-flight only when all three checks are set.
+    pub fn acknowledge_pipeline_preflight_checked(&mut self) -> Result<(), String> {
+        if !self.preflight_draft.is_complete() {
+            return Err("confirm all three pre-flight checks first".to_owned());
+        }
+        let text = "NMS is closed; the dedicated Test_Save is identified; only that Test_Save slot will be loaded.";
+        self.acknowledge_pipeline_preflight(text)
+    }
+
+    /// True while an on-demand or automatic probe-check child is running.
+    #[must_use]
+    pub fn checker_running(&self) -> bool {
+        self.checker_run.is_some()
+    }
+
+    /// True when the Game_Launch action may be activated.
+    #[must_use]
+    pub fn game_launch_action_enabled(&self) -> bool {
+        let Some(run) = self.active_run.as_ref() else {
+            return false;
+        };
+        if run.is_read_only() || run.record.game_launch.is_some() {
+            return false;
+        }
+        let Some(pipeline) = self.pipeline.as_ref() else {
+            return false;
+        };
+        let Some(record) = pipeline.record() else {
+            return false;
+        };
+        if !iss_logic::workbench_pipeline::step_enabled(
+            record,
+            iss_logic::workbench_pipeline::PipelineStep::GameLaunch,
+        ) {
+            return false;
+        }
+        let Some(spec) = pipeline.game_launch_spec() else {
+            return false;
+        };
+        let saved = run
+            .last_save
+            .as_ref()
+            .is_some_and(|receipt| receipt.status == SaveStatus::Saved);
+        self.validate_game_launch(spec, saved, false).is_ok()
+    }
+
+    /// True when any Run_Record in this Session_Directory has recorded a
+    /// Game_Launch. Requirement 8.9 limits a session to one launch even when a
+    /// later run resumes the same Session_Directory.
+    pub fn session_directory_has_game_launch(&self, session_dir: &Path) -> Result<bool, String> {
+        let companion = session_dir.join("companion");
+        let entries = match fs::read_dir(&companion) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => {
+                return Err(format!(
+                    "the Session_Directory run records could not be listed: {error}"
+                ));
+            }
+        };
+        for entry in entries {
+            let entry = entry.map_err(|error| {
+                format!("a Session_Directory run record could not be read: {error}")
+            })?;
+            let record_path = entry.path().join("run-record.json");
+            let bytes = match fs::read(&record_path) {
+                Ok(bytes) => bytes,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(format!(
+                        "{} could not be read: {error}",
+                        record_path.display()
+                    ));
+                }
+            };
+            let value: serde_json::Value = serde_json::from_slice(&bytes)
+                .map_err(|error| format!("{} is malformed: {error}", record_path.display()))?;
+            if value
+                .get("game_launch")
+                .is_some_and(|launch| !launch.is_null())
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Probe names available for the Pipeline selection control.
+    #[must_use]
+    pub fn pipeline_probe_choices(&self) -> Vec<String> {
+        let mut probes = self
+            .library
+            .summaries()
+            .into_iter()
+            .flat_map(|summary| summary.probes)
+            .collect::<Vec<_>>();
+        probes.sort();
+        probes.dedup();
+        probes
+    }
+
+    /// True when a validated real run is waiting to create its Run_Record.
+    #[must_use]
+    pub fn pipeline_attach_pending(&self) -> bool {
+        self.pending_pipeline_attach.is_some()
+            || self
+                .pipeline
+                .as_ref()
+                .and_then(PipelineController::pending_real_run_from_record)
+                .is_some()
+    }
+
+    /// Session_End recorded for the attached run.
+    #[must_use]
+    pub fn session_end(&self) -> Option<&SessionEnd> {
+        self.active_run
+            .as_ref()
+            .and_then(|run| run.record.session_end.as_ref())
+    }
+
+    /// Runs the on-demand probe-check on the attached Session_Log.
+    pub fn run_probe_check_on_demand(&mut self) -> Result<(), String> {
+        self.start_checker(CheckerTrigger::OnDemand)
+    }
+
+    /// Alias for [`Self::run_probe_check_on_demand`].
+    pub fn run_probe_check(&mut self) -> Result<(), String> {
+        self.run_probe_check_on_demand()
+    }
+
+    /// Recorded Checker_Results, oldest first.
+    #[must_use]
+    pub fn checker_results(&self) -> &[CheckerResult] {
+        self.active_run
+            .as_ref()
+            .map_or(&[], |run| run.record.checker_results.as_slice())
+    }
+
+    /// Latest Checker_Result, if any.
+    #[must_use]
+    pub fn latest_checker_result(&self) -> Option<&CheckerResult> {
+        self.checker_results().last()
+    }
+
+    /// True when `result` no longer matches the current Session_Log bytes.
+    #[must_use]
+    pub fn checker_result_is_stale(&self, result: &CheckerResult) -> bool {
+        self.current_log_identity()
+            .is_some_and(|(length, sha256)| workbench_checker::is_stale(result, length, &sha256))
+    }
+
+    /// Human-readable checker state for the Pipeline and status views.
+    #[must_use]
+    pub fn checker_status_text(&self) -> Option<String> {
+        if let Some(result) = self.latest_checker_result()
+            && self.checker_result_is_stale(result)
+        {
+            return Some("stale: the session log changed after this probe-check".to_owned());
+        }
+        if let Some(notice) = self.checker_notice.as_ref() {
+            return Some(notice.clone());
+        }
+        let result = self.latest_checker_result()?;
+        Some(match &result.report {
+            Some(report) if workbench_checker::checker_passed(result.exit_code, report) => {
+                "probe-check passed; a passed check is structural evidence, not a Confidence_Tag"
+                    .to_owned()
+            }
+            Some(_) => "probe-check failed".to_owned(),
+            None => "checker error: stdout was not valid probe-check JSON".to_owned(),
+        })
+    }
+
+    fn current_log_identity(&self) -> Option<(u64, String)> {
+        let run = self.active_run.as_ref()?;
+        let bytes = fs::read(run.tail.log_path()).ok()?;
+        Some((
+            u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+            iss_logic::companion_checklist::sha256_hex(&bytes),
+        ))
+    }
+
+    fn start_checker(&mut self, trigger: CheckerTrigger) -> Result<(), String> {
+        if self.checker_run.is_some() {
+            return Err("a probe-check is already running".to_owned());
+        }
+        if self
+            .pipeline
+            .as_ref()
+            .is_some_and(PipelineController::is_running)
+        {
+            return Err("another Check_Child is already running".to_owned());
+        }
+        let run = self
+            .active_run
+            .as_ref()
+            .ok_or_else(|| "no checklist run is open".to_owned())?;
+        if run.is_read_only() {
+            return Err("the Run_Record is read-only".to_owned());
+        }
+        let log_path = run.tail.log_path().to_path_buf();
+        let bytes = fs::read(&log_path)
+            .map_err(|error| format!("the Session_Log could not be read: {error}"))?;
+        let log_length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        let log_sha256 = iss_logic::companion_checklist::sha256_hex(&bytes);
+        let session_log = log_path.to_string_lossy().into_owned();
+        let task = iss_logic::workbench_runner::DevTask::ProbeCheck {
+            session_log: session_log.clone(),
+        };
+        let mut args = vec!["probe-check".to_owned()];
+        args.extend(task.arguments());
+        let spec = crate::platform::CheckChildSpec::new(task, &self.config.repo_root);
+        let stdout = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let stderr = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let stdout_sink = std::sync::Arc::clone(&stdout);
+        let stderr_sink = std::sync::Arc::clone(&stderr);
+        let sink = crate::platform::output_sink(move |line| {
+            let mut target = match line.stream {
+                crate::platform::OutputStream::Stdout => stdout_sink.lock(),
+                crate::platform::OutputStream::Stderr => stderr_sink.lock(),
+            }
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            target.extend_from_slice(&line.bytes);
+        });
+        let handle = self.process_runner.run_check_child(&spec, sink);
+        let started_at = self.pipeline_clock.now().text;
+        let index = run.record.checker_results.len() + 1;
+        self.checker_run = Some(CheckerRun {
+            handle,
+            trigger,
+            started_at,
+            args,
+            log_length,
+            log_sha256,
+            stdout,
+            stderr,
+            raw_stdout_ref: format!("pipeline/checker-{index}.stdout.txt"),
+            raw_stderr_ref: format!("pipeline/checker-{index}.stderr.txt"),
+        });
+        Ok(())
+    }
+
+    fn poll_checker(&mut self) {
+        let Some(running) = self.checker_run.take() else {
+            return;
+        };
+        let Some(result) = running.handle.result() else {
+            self.checker_run = Some(running);
+            return;
+        };
+        let stdout = if result.stdout.bytes.is_empty() {
+            running
+                .stdout
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone()
+        } else {
+            result.stdout.bytes.clone()
+        };
+        let stderr = if result.stderr.bytes.is_empty() {
+            running
+                .stderr
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone()
+        } else {
+            result.stderr.bytes.clone()
+        };
+        let report = workbench_checker::parse_probe_check(&String::from_utf8_lossy(&stdout));
+        let checker = CheckerResult {
+            trigger: running.trigger,
+            args: running.args,
+            started_at: running.started_at,
+            ended_at: result.ended_at,
+            exit_code: result.exit_code.unwrap_or(-1),
+            log_length: running.log_length,
+            log_sha256: running.log_sha256,
+            report,
+            raw_stdout_ref: running.raw_stdout_ref.clone(),
+            raw_stderr_ref: running.raw_stderr_ref.clone(),
+        };
+        let mut write_error = None;
+        if let Some(run) = self.active_run.as_mut() {
+            if let Err(error) = run
+                .store
+                .write_auxiliary_file(&running.raw_stdout_ref, &stdout)
+                .and_then(|()| {
+                    run.store
+                        .write_auxiliary_file(&running.raw_stderr_ref, &stderr)
+                })
+            {
+                write_error = Some(error.to_string());
+            }
+            run.record.checker_results.push(checker.clone());
+            let receipt = save_run(run);
+            run.last_save = Some(receipt);
+        }
+        self.checker_notice = Some(match &checker.report {
+            Some(report) if workbench_checker::checker_passed(checker.exit_code, report) => {
+                "probe-check passed; a passed check is structural evidence, not a Confidence_Tag"
+                    .to_owned()
+            }
+            Some(_) => "probe-check failed".to_owned(),
+            None => "checker error: stdout was not valid probe-check JSON".to_owned(),
+        });
+        if let Some(error) = write_error {
+            self.checker_notice = Some(format!(
+                "{}; checker output could not be written: {error}",
+                self.checker_notice.clone().unwrap_or_default()
+            ));
+        }
+    }
+
+    fn maybe_start_attach_checker(&mut self) {
+        if self.attach_checker_started || !self.attach_closed {
+            return;
+        }
+        let Some(run) = self.active_run.as_ref() else {
+            return;
+        };
+        if !run.tail.tail().closed() {
+            return;
+        }
+        let has_current = self.current_log_identity().is_some_and(|(length, sha256)| {
+            run.record
+                .checker_results
+                .iter()
+                .any(|result| !workbench_checker::is_stale(result, length, &sha256))
+        });
+        if has_current {
+            self.attach_checker_started = true;
+            // The closed session already has a current Checker_Result; the
+            // Session_End recording must not start a duplicate automatic run.
+            self.session_end_handled = true;
+            return;
+        }
+        match self.start_checker(CheckerTrigger::Attach) {
+            Ok(()) => {
+                self.attach_checker_started = true;
+                // The attach-time run is the automatic check for this closed
+                // session; Session_End records the end without duplicating it.
+                self.session_end_handled = true;
+                self.poll_checker();
+            }
+            Err(error) => {
+                self.checker_notice = Some(error);
+            }
+        }
+    }
+
+    fn refresh_game_launch_exit(&mut self) {
+        let Some(handle) = self.game_launch_handle.as_ref() else {
+            return;
+        };
+        let Some(run) = self.active_run.as_mut() else {
+            return;
+        };
+        let before = run
+            .record
+            .game_launch
+            .as_ref()
+            .and_then(|launch| launch.ended_at.clone());
+        PipelineController::refresh_game_launch_exit(&mut run.record, handle);
+        let after = run
+            .record
+            .game_launch
+            .as_ref()
+            .and_then(|launch| launch.ended_at.clone());
+        if before != after {
+            let receipt = save_run(run);
+            run.last_save = Some(receipt);
+        }
+    }
+
+    /// Detects Session_End and runs the automatic checker.
+    pub fn poll_session_end_at(&mut self, now_unix_ms: u64) {
+        self.refresh_game_launch_exit();
+        self.poll_checker();
+        let Some(run) = self.active_run.as_mut() else {
+            return;
+        };
+        if run.record.session_end.is_some() {
+            return;
+        }
+        let close_record_read = run.tail.tail().closed();
+        let launched = run.record.game_launch.is_some();
+        let game_launch_exited = self
+            .game_launch_handle
+            .as_ref()
+            .is_some_and(|handle| handle.try_wait().is_some())
+            || run
+                .record
+                .game_launch
+                .as_ref()
+                .is_some_and(|launch| launch.ended_at.is_some());
+        let last_activity = self
+            .last_log_bytes_unix_ms
+            .or_else(|| run.tail.tail().last_update().map(|time| time.unix_ms))
+            .or_else(|| crate::ui::status_bar::parse_rfc3339_unix_ms(&run.record.created_at))
+            .unwrap_or(now_unix_ms);
+        let idle = std::time::Duration::from_millis(now_unix_ms.saturating_sub(last_activity));
+        if !workbench_checker::session_end(close_record_read, launched && game_launch_exited, idle)
+        {
+            return;
+        }
+        let cause = if close_record_read {
+            SessionEndCause::CloseRecord
+        } else {
+            SessionEndCause::ProcessExitIdle
+        };
+        run.record.session_end = Some(SessionEnd {
+            at: RunTimestamp::from_unix_ms(now_unix_ms).text,
+            cause,
+        });
+        let _ =
+            PipelineController::record_pymhf_logs(&mut run.record, run.store.paths().session_dir());
+        let receipt = save_run(run);
+        run.last_save = Some(receipt);
+        if self.session_end_handled {
+            return;
+        }
+        match self.start_checker(CheckerTrigger::SessionEnd) {
+            Ok(()) => {
+                self.session_end_handled = true;
+                self.poll_checker();
+            }
+            Err(error) => {
+                self.checker_notice = Some(error);
+            }
+        }
+    }
+
+    /// Polls all background work for one UI frame.
+    pub fn poll_background_work(&mut self) {
+        self.poll_checker();
+        self.refresh_game_launch_exit();
+        self.maybe_start_attach_checker();
+        self.poll_session_end_at(self.pipeline_clock.now().unix_ms);
     }
 
     fn poll_if_due(&mut self) {
@@ -1675,7 +3477,7 @@ impl CompanionApp {
             |draft| draft.unit.clone(),
         );
         let validation = Self::validate_field_for_display(run, field, &user_text, &unit_text);
-        let (text, saved_value, provenance, reference, layout_unverified) = match field.source {
+        let (text, saved_value, provenance, reference, layout_unverified) = match &field.source {
             FieldSource::User => (
                 user_text,
                 saved.map(|stored| stored.value.clone()),
@@ -1683,7 +3485,10 @@ impl CompanionApp {
                 saved.and_then(|stored| stored.reference.clone()),
                 saved.is_some_and(|stored| stored.layout_unverified),
             ),
-            FieldSource::Metadata | FieldSource::Log => {
+            FieldSource::Metadata
+            | FieldSource::Log
+            | FieldSource::Pipeline { .. }
+            | FieldSource::Checker { .. } => {
                 if let Some(stored) = saved {
                     (
                         editor_value_text(&stored.value),
@@ -1708,7 +3513,7 @@ impl CompanionApp {
             label: field.label.clone(),
             field_type: field.field_type,
             required: field.required,
-            source: field.source,
+            source: field.source.clone(),
             help: field.help.clone(),
             unit: field.unit.clone(),
             allowed: field.allowed.clone(),
@@ -1730,7 +3535,7 @@ impl CompanionApp {
         user_text: &str,
         unit_text: &str,
     ) -> FieldValidation {
-        match field.source {
+        match &field.source {
             FieldSource::User => validate_field(
                 field,
                 FieldInput::user(user_text).with_unit(unit_text.to_owned()),
@@ -1754,6 +3559,32 @@ impl CompanionApp {
                 |metadata| resolve_metadata_field(field, metadata),
             ),
             FieldSource::Log => resolve_log_validation(run, field),
+            FieldSource::Pipeline { .. } => validate_field_input(
+                field,
+                &FieldInput {
+                    text: String::new(),
+                    value: None,
+                    unit: field.unit.clone(),
+                    provenance: Provenance::Pipeline,
+                    origin: ValueOrigin::PipelineEvidence,
+                    user_confirmed: false,
+                    reference: None,
+                    layout_unverified: false,
+                },
+            ),
+            FieldSource::Checker { .. } => validate_field_input(
+                field,
+                &FieldInput {
+                    text: String::new(),
+                    value: None,
+                    unit: field.unit.clone(),
+                    provenance: Provenance::Checker,
+                    origin: ValueOrigin::CheckerResult,
+                    user_confirmed: false,
+                    reference: None,
+                    layout_unverified: false,
+                },
+            ),
         }
     }
 
@@ -2800,6 +4631,16 @@ impl CompanionApp {
                 }
             }
         };
+        if let Some(existing) = self.registration_ledger().current_registration(&reference)
+            && existing.step_id != dialog.step.id
+        {
+            let message = format!(
+                "this observation is already registered to step `{}`; reassign it instead",
+                existing.step_id
+            );
+            self.set_annotation_dialog_error(&message);
+            return Err(message);
+        }
         let now = SystemRunClock.now().text;
         {
             let run = self
@@ -2815,24 +4656,41 @@ impl CompanionApp {
             let step = run.record.ensure_step(&dialog.step.id);
             match &dialog.mode {
                 AnnotationDialogMode::Create => {
-                    if step.annotations.iter().any(|existing| {
-                        existing.label == annotation.label && existing.reference == reference
-                    }) {
-                        let message =
-                            "this label is already saved for the confirmed observation".to_owned();
-                        self.set_annotation_dialog_error(&message);
-                        return Err(message);
+                    if let Some(existing) = step
+                        .annotations
+                        .iter_mut()
+                        .find(|existing| existing.reference == reference)
+                    {
+                        existing.revise(
+                            now,
+                            annotation.label,
+                            reference,
+                            Some("app-local registration confirmed".to_owned()),
+                        );
+                        existing.provenance =
+                            iss_logic::companion_run::RegistrationProvenance::User;
+                        existing.rule = None;
+                    } else {
+                        if step.annotations.iter().any(|existing| {
+                            existing.label == annotation.label && existing.reference == reference
+                        }) {
+                            let message =
+                                "this label is already saved for the confirmed observation"
+                                    .to_owned();
+                            self.set_annotation_dialog_error(&message);
+                            return Err(message);
+                        }
+                        let id = next_evidence_id(
+                            companion_run::ANNOTATION_ID_PREFIX,
+                            step.annotations
+                                .iter()
+                                .map(|annotation| annotation.id.as_str()),
+                        );
+                        step.add_annotation_at(
+                            now,
+                            companion_run::Annotation::new(id, annotation.label, reference),
+                        );
                     }
-                    let id = next_evidence_id(
-                        companion_run::ANNOTATION_ID_PREFIX,
-                        step.annotations
-                            .iter()
-                            .map(|annotation| annotation.id.as_str()),
-                    );
-                    step.add_annotation_at(
-                        now,
-                        companion_run::Annotation::new(id, annotation.label, reference),
-                    );
                 }
                 AnnotationDialogMode::Edit { annotation_id } => {
                     let Some(existing) = step
@@ -2855,6 +4713,7 @@ impl CompanionApp {
                 }
             }
         }
+        self.invalidate_registration_cache();
         self.persist_active_run()?;
         self.editors.annotation = None;
         Ok(())
@@ -2956,6 +4815,7 @@ impl CompanionApp {
                 }
             }
         }
+        self.invalidate_registration_cache();
         self.persist_active_run()?;
         self.editors.annotation = None;
         Ok(())
@@ -3886,6 +5746,20 @@ impl CompanionApp {
         step_id: &str,
         outcome: ScreenshotImportOutcome,
     ) -> Result<(), String> {
+        self.finish_screenshot_outcome_with_source(step_id, outcome, None)
+    }
+
+    fn finish_screenshot_outcome_with_source(
+        &mut self,
+        step_id: &str,
+        mut outcome: ScreenshotImportOutcome,
+        source_meta: Option<ScreenshotSourceMeta>,
+    ) -> Result<(), String> {
+        if let (Some(source_meta), ScreenshotImportOutcome::Saved(saved)) =
+            (source_meta, &mut outcome)
+        {
+            saved.evidence.screenshot_source = Some(source_meta);
+        }
         let failure_message = outcome.error().map(ToString::to_string);
         if let ScreenshotImportOutcome::Failed(failed) = &outcome {
             let prompt_id = failed
@@ -4595,6 +6469,7 @@ impl CompanionApp {
             .active_run
             .as_ref()
             .map(|run| run.record.run_id.clone());
+        self.reset_session_tracking();
         self.screenshot_step = self.active_run.as_ref().map(|run| run.current_step.clone());
         self.screenshot_prompt = None;
         self.screenshot_reference = None;
@@ -4632,9 +6507,768 @@ fn review_attachment(
     }
 }
 
+#[cfg(windows)]
+fn default_known_folder_resolver() -> Arc<dyn KnownFolderResolver> {
+    Arc::new(crate::platform::WindowsKnownFolderResolver::new())
+}
+
+#[cfg(not(windows))]
+fn default_known_folder_resolver() -> Arc<dyn KnownFolderResolver> {
+    Arc::new(|folder| {
+        Err(crate::platform::KnownFolderError::new(
+            folder,
+            "Windows known folders are unavailable on this platform",
+        ))
+    })
+}
+
+#[cfg(windows)]
+fn default_theme_source() -> Arc<dyn ThemeSource> {
+    Arc::new(crate::platform::WindowsThemeSource::new())
+}
+
+#[cfg(not(windows))]
+fn default_theme_source() -> Arc<dyn ThemeSource> {
+    Arc::new(crate::platform::TestThemeSource::new(
+        crate::platform::SystemTheme::Light,
+    ))
+}
+
+#[cfg(windows)]
+fn default_font_set() -> FontSet {
+    let provider = crate::platform::WindowsFontProvider::new();
+    crate::platform::discover_fonts(&provider)
+}
+
+#[cfg(not(windows))]
+fn default_font_set() -> FontSet {
+    FontSet::bundled()
+}
+
+#[cfg(windows)]
+fn default_process_runner() -> Arc<dyn ProcessRunner> {
+    Arc::new(crate::platform::WindowsProcessRunner::new())
+}
+
+#[cfg(not(windows))]
+fn default_process_runner() -> Arc<dyn ProcessRunner> {
+    Arc::new(crate::platform::TestProcessRunner::new())
+}
+
+impl CompanionApp {
+    /// Applies the persisted theme, text size, spacing, and fonts to the egui
+    /// context. The System theme follows the injected platform snapshot on
+    /// every frame, so a Windows app-mode or high-contrast change is honored
+    /// without rebuilding the app.
+    pub fn apply_theme(&mut self, ctx: &egui::Context) {
+        let snapshot = self.theme_source.snapshot();
+        crate::ui::theme::apply(
+            ctx,
+            &self.screenshot_settings,
+            snapshot,
+            &self.font_set,
+            self.font_revision,
+            &mut self.applied_theme,
+        );
+    }
+
+    /// Replaces the platform theme source. Existing applied state is
+    /// invalidated so the new source is applied on the next frame.
+    pub fn set_theme_source(&mut self, source: impl ThemeSource + 'static) {
+        self.theme_source = Arc::new(source);
+        self.applied_theme = None;
+    }
+
+    /// Re-runs platform font discovery and applies the new set on the next frame.
+    pub fn refresh_fonts(&mut self) {
+        self.font_set = default_font_set();
+        self.font_revision = self.font_revision.wrapping_add(1);
+        self.applied_theme = None;
+    }
+
+    /// Replaces the discovered font set. Existing applied state is
+    /// invalidated so the new fonts are installed on the next frame.
+    pub fn set_font_set(&mut self, fonts: FontSet) {
+        self.font_set = fonts;
+        self.font_revision = self.font_revision.wrapping_add(1);
+        self.applied_theme = None;
+    }
+
+    /// The font files in use by the Workbench.
+    #[must_use]
+    pub fn font_set(&self) -> &FontSet {
+        &self.font_set
+    }
+
+    /// The persisted settings used for theme, text size, spacing, log
+    /// placement, and screenshot sources.
+    #[must_use]
+    pub fn workbench_settings(&self) -> &WorkbenchSettings {
+        &self.screenshot_settings
+    }
+
+    /// Persists a new Light/Dark/System choice.
+    pub fn set_theme_choice(&mut self, theme: Theme) -> Result<(), String> {
+        self.update_workbench_settings(|settings| settings.theme = theme)
+    }
+
+    /// Persists a new text-size percentage.
+    pub fn set_text_size_percent(&mut self, percent: u16) -> Result<(), String> {
+        self.update_workbench_settings(|settings| settings.text_size_percent = percent)
+    }
+
+    /// Persists the normal or wide spacing choice.
+    pub fn set_spacing(&mut self, spacing: Spacing) -> Result<(), String> {
+        self.update_workbench_settings(|settings| settings.spacing = spacing)
+    }
+
+    /// The persisted Log_Viewer dock placement and size.
+    #[must_use]
+    pub fn log_viewer_settings(&self) -> &LogViewerSettings {
+        &self.screenshot_settings.log_viewer
+    }
+
+    /// Persists a right or bottom Log_Viewer dock placement.
+    pub fn set_log_viewer_placement(&mut self, placement: LogPlacement) -> Result<(), String> {
+        self.update_workbench_settings(|settings| settings.log_viewer.placement = placement)
+    }
+
+    /// Persists the Log_Viewer share of its dock dimension.
+    pub fn set_log_viewer_size_percent(&mut self, percent: u16) -> Result<(), String> {
+        self.update_workbench_settings(|settings| settings.log_viewer.size_percent = percent)
+    }
+
+    /// UI-local Log_Viewer source, filters, and selected record.
+    #[must_use]
+    pub fn log_browser(&self) -> &LogBrowserState {
+        &self.log_browser
+    }
+
+    /// Replaces the UI-local Log_Viewer source, filters, and selection.
+    pub fn set_log_browser_state(&mut self, browser: LogBrowserState) {
+        self.log_browser = browser;
+    }
+
+    /// Mutable filter/source access for Log_Viewer controls and tests.
+    pub fn log_browser_mut(&mut self) -> &mut LogBrowserState {
+        &mut self.log_browser
+    }
+
+    /// Pause/follow state for Pipeline Attempt output.
+    #[must_use]
+    pub fn attempt_log_view(&self) -> &LogViewState {
+        &self.attempt_log_view
+    }
+
+    /// Mutable Pause/follow state for Pipeline Attempt output.
+    pub fn attempt_log_view_mut(&mut self) -> &mut LogViewState {
+        &mut self.attempt_log_view
+    }
+
+    /// Replaces the Attempt-output Pause/follow state after rendering.
+    pub fn set_attempt_log_state(&mut self, state: LogViewState) {
+        self.attempt_log_view = state;
+    }
+
+    /// Loads the current settings, applies one mutation, and atomically saves
+    /// the result. Malformed settings are left untouched.
+    fn update_workbench_settings(
+        &mut self,
+        update: impl FnOnce(&mut WorkbenchSettings),
+    ) -> Result<(), String> {
+        let pipeline = self.pipeline.as_ref().ok_or_else(|| {
+            self.pipeline_error
+                .clone()
+                .unwrap_or_else(|| "the Workbench state directory is unavailable".to_owned())
+        })?;
+        let read = pipeline
+            .load_settings()
+            .map_err(|error| format!("Workbench settings could not be read: {error}"))?;
+        if let Some(error) = read.error {
+            return Err(format!(
+                "Workbench settings are malformed and were left unchanged: {error}"
+            ));
+        }
+        let mut settings = read.settings;
+        update(&mut settings);
+        let _receipt = pipeline
+            .save_settings(&settings)
+            .map_err(|error| format!("Workbench settings could not be saved: {error}"))?;
+        self.screenshot_settings = settings;
+        self.apply_screenshot_sources();
+        self.screenshot_settings_error = None;
+        self.applied_theme = None;
+        Ok(())
+    }
+
+    /// Loads persisted Workbench settings once at startup. Malformed settings
+    /// stay untouched and fall back to defaults, as required by the state
+    /// policy.
+    fn initialize_screenshot_settings(&mut self) {
+        if let Ok(roots) = SafetyRoots::load(&self.config.repo_root, None) {
+            self.screenshot_watch.set_safety_roots(roots);
+        }
+        let Some(pipeline) = self.pipeline.as_ref() else {
+            self.screenshot_settings_error = self.pipeline_error.clone();
+            return;
+        };
+        match pipeline.load_settings() {
+            Ok(read) => {
+                self.screenshot_settings = read.settings;
+                self.screenshot_settings_error = read.error;
+                self.apply_screenshot_sources();
+            }
+            Err(error) => {
+                self.screenshot_settings_error =
+                    Some(format!("Workbench settings could not be read: {error}"));
+            }
+        }
+    }
+
+    fn apply_screenshot_sources(&mut self) {
+        let sources = self
+            .screenshot_settings
+            .screenshot_sources
+            .iter()
+            .map(WatchSource::from_setting)
+            .collect::<Vec<_>>();
+        self.screenshot_watch.set_sources(sources);
+    }
+
+    /// Replaces the injected screenshot directory lister. Existing candidate
+    /// state is preserved; each source starts a fresh baseline.
+    pub fn set_screenshot_lister(&mut self, lister: impl ScreenshotDirectoryLister + 'static) {
+        let lister = Arc::new(lister);
+        self.screenshot_lister = lister.clone();
+        self.screenshot_watch.set_lister(lister);
+    }
+
+    /// Replaces the known-folder and Steam directory adapters used by
+    /// explicit screenshot-source discovery.
+    pub fn set_screenshot_discovery(
+        &mut self,
+        known_folders: Arc<dyn KnownFolderResolver>,
+        directories: Arc<dyn DirectoryLister>,
+    ) {
+        self.screenshot_known_folders = known_folders;
+        self.screenshot_directory_lister = directories;
+    }
+
+    /// Overrides the doctor-recorded Steam directory for discovery. Passing
+    /// `None` restores reading `.iss/local.toml` on demand.
+    pub fn set_screenshot_steam_dir(&mut self, steam_dir: Option<PathBuf>) {
+        self.screenshot_steam_dir = steam_dir;
+    }
+
+    /// Configured screenshot sources and their watch status.
+    #[must_use]
+    pub fn screenshot_source_statuses(&self) -> Vec<SourceStatus> {
+        self.screenshot_watch.source_statuses()
+    }
+
+    /// The last explicit discovery result. Discovery itself is never run by a
+    /// timer; it is a user-action path through
+    /// [`Self::discover_screenshot_source_candidates`].
+    #[must_use]
+    pub fn discovered_screenshot_sources(&self) -> &[ScreenshotFolderSource] {
+        &self.screenshot_discovered_sources
+    }
+
+    /// A non-fatal settings or discovery diagnostic.
+    #[must_use]
+    pub fn screenshot_settings_error(&self) -> Option<&str> {
+        self.screenshot_settings_error.as_deref()
+    }
+
+    /// Adds a `Screenshot_Source_Folder` and persists the choice. Discovery
+    /// remains a separate user action.
+    pub fn add_screenshot_source(
+        &mut self,
+        path: impl Into<PathBuf>,
+        kind: ScreenshotSourceKind,
+    ) -> Result<(), String> {
+        let path = path.into();
+        if path.as_os_str().is_empty() {
+            return Err("the screenshot source path is empty".to_owned());
+        }
+        self.update_screenshot_sources(|sources| {
+            let key = source_key(&path);
+            if let Some(existing) = sources
+                .iter_mut()
+                .find(|source| source_key(Path::new(&source.path)) == key)
+            {
+                existing.enabled = true;
+                existing.kind = kind;
+            } else {
+                sources.push(ScreenshotSourceSetting {
+                    path: path.to_string_lossy().into_owned(),
+                    enabled: true,
+                    kind,
+                });
+            }
+        })
+    }
+
+    /// Removes a configured source without touching the folder or its files.
+    pub fn remove_screenshot_source(&mut self, path: impl Into<PathBuf>) -> Result<(), String> {
+        let path = path.into();
+        let key = source_key(&path);
+        let mut found = false;
+        self.update_screenshot_sources(|sources| {
+            let before = sources.len();
+            sources.retain(|source| source_key(Path::new(&source.path)) != key);
+            found = sources.len() != before;
+        })?;
+        if found {
+            Ok(())
+        } else {
+            Err(format!(
+                "screenshot source `{}` is not configured",
+                path.display()
+            ))
+        }
+    }
+
+    /// Enables or disables a configured source without deleting its setting.
+    pub fn set_screenshot_source_enabled(
+        &mut self,
+        path: impl Into<PathBuf>,
+        enabled: bool,
+    ) -> Result<(), String> {
+        let path = path.into();
+        let key = source_key(&path);
+        let mut found = false;
+        self.update_screenshot_sources(|sources| {
+            if let Some(source) = sources
+                .iter_mut()
+                .find(|source| source_key(Path::new(&source.path)) == key)
+            {
+                source.enabled = enabled;
+                found = true;
+            }
+        })?;
+        if found {
+            Ok(())
+        } else {
+            Err(format!(
+                "screenshot source `{}` is not configured",
+                path.display()
+            ))
+        }
+    }
+
+    fn update_screenshot_sources(
+        &mut self,
+        update: impl FnOnce(&mut Vec<ScreenshotSourceSetting>),
+    ) -> Result<(), String> {
+        self.update_workbench_settings(|settings| update(&mut settings.screenshot_sources))
+    }
+
+    /// Lists known-folder and Steam candidates. This performs only read-only
+    /// discovery and only when the caller invokes it, never from a timer.
+    pub fn discover_screenshot_source_candidates(
+        &mut self,
+    ) -> Result<Vec<ScreenshotFolderSource>, String> {
+        let steam_dir = match self.screenshot_steam_dir.clone() {
+            Some(path) => Some(path),
+            None => match read_steam_dir_from_local_config(&self.config.repo_root) {
+                Ok(path) => path,
+                Err(error) => {
+                    let message = format!(
+                        "the doctor's Steam directory could not be read from .iss/local.toml: {error}"
+                    );
+                    self.screenshot_settings_error = Some(message.clone());
+                    return Err(message);
+                }
+            },
+        };
+        match discover_screenshot_sources_with(
+            steam_dir.as_deref(),
+            self.screenshot_known_folders.as_ref(),
+            self.screenshot_directory_lister.as_ref(),
+        ) {
+            Ok(sources) => {
+                self.screenshot_discovered_sources.clone_from(&sources);
+                self.screenshot_settings_error = None;
+                Ok(sources)
+            }
+            Err(error) => {
+                let message = format!("Steam screenshot discovery failed: {error}");
+                self.screenshot_settings_error = Some(message.clone());
+                Err(message)
+            }
+        }
+    }
+
+    /// Pending tray candidates, newest capture first.
+    #[must_use]
+    pub fn screenshot_candidates(&self) -> Vec<crate::screenshots::watch::ScreenshotCandidate> {
+        self.screenshot_watch.pending_candidates()
+    }
+
+    /// All candidates for the attached session, including attached/dismissed
+    /// history, for review and tests.
+    #[must_use]
+    pub fn screenshot_candidate_history(
+        &self,
+    ) -> Vec<crate::screenshots::watch::ScreenshotCandidate> {
+        self.screenshot_watch.candidates()
+    }
+
+    /// Looks up one candidate by id.
+    #[must_use]
+    pub fn screenshot_candidate(
+        &self,
+        id: &str,
+    ) -> Option<crate::screenshots::watch::ScreenshotCandidate> {
+        self.screenshot_watch.candidate(id).cloned()
+    }
+
+    /// Selects one of the candidate's listed suggestions. This is the
+    /// keyboard/choice path when more than one observation is plausible.
+    pub fn select_screenshot_candidate_suggestion(
+        &mut self,
+        id: &str,
+        index: usize,
+    ) -> Result<(), String> {
+        self.screenshot_watch.select_candidate_suggestion(id, index)
+    }
+
+    /// Dismisses a candidate without copying it.
+    pub fn dismiss_screenshot_candidate(&mut self, id: &str) -> Result<(), String> {
+        self.screenshot_watch.dismiss(id)
+    }
+
+    /// Attaches a candidate through the existing screenshot importer. This
+    /// method is reached only from an explicit user action.
+    pub fn attach_screenshot_candidate(&mut self, id: &str) -> Result<(), String> {
+        self.ensure_writable()?;
+        let candidate = self
+            .screenshot_watch
+            .candidate(id)
+            .cloned()
+            .ok_or_else(|| format!("screenshot candidate `{id}` is no longer available"))?;
+        let run = self
+            .active_run
+            .as_ref()
+            .ok_or_else(|| "no checklist run is open".to_owned())?;
+        if candidate.session_id != run.record.session_id {
+            return Err("the screenshot candidate belongs to another session".to_owned());
+        }
+        if !candidate.attach_ready() {
+            return Err(
+                "the screenshot candidate does not have a unique step, prompt, and observation"
+                    .to_owned(),
+            );
+        }
+        let step_id = candidate
+            .selected_step
+            .clone()
+            .ok_or_else(|| "select a checklist step for this screenshot".to_owned())?;
+        let prompt_id = candidate
+            .selected_prompt_id
+            .clone()
+            .ok_or_else(|| "select a screenshot prompt for this screenshot".to_owned())?;
+        let reference = candidate
+            .selected_reference
+            .clone()
+            .ok_or_else(|| "select an observation for this screenshot".to_owned())?;
+        let step = self
+            .screenshot_step_definition(&step_id)
+            .ok_or_else(|| format!("step `{step_id}` is not in the active checklist"))?;
+        let prompt = step
+            .screenshots
+            .iter()
+            .find(|prompt| prompt.id == prompt_id)
+            .ok_or_else(|| {
+                format!("screenshot prompt `{prompt_id}` is not declared by step `{step_id}`")
+            })?;
+        if reference.selector != prompt.association || reference.records.is_empty() {
+            return Err(format!(
+                "the selected observation does not satisfy prompt association `{}`",
+                prompt.association
+            ));
+        }
+        let association =
+            ScreenshotAssociation::new(step_id.clone(), run_reference_from_selector(&reference))
+                .map_err(|error| error.to_string())?
+                .with_prompt(prompt.id.clone());
+        let run = self
+            .active_run
+            .as_ref()
+            .ok_or_else(|| "no checklist run is open".to_owned())?;
+        let evidence_id = Self::next_screenshot_evidence_id(run, &step_id);
+        let source_meta = candidate.source_meta();
+        let outcome = run
+            .store
+            .import_file(evidence_id, association, &candidate.source_path);
+        let attached_id = outcome.evidence().map(|evidence| evidence.id.clone());
+        self.finish_screenshot_outcome_with_source(&step_id, outcome, Some(source_meta))?;
+        let evidence_id = attached_id
+            .ok_or_else(|| "the screenshot import did not produce evidence".to_owned())?;
+        self.screenshot_watch.mark_attached(id, evidence_id)
+    }
+
+    /// Opens one enabled source folder in Explorer. This must only be called
+    /// from an explicit user action; no polling or discovery path calls it.
+    pub fn open_screenshot_source_folder(
+        &mut self,
+        path: impl Into<PathBuf>,
+    ) -> Result<(), String> {
+        let path = path.into();
+        let status = self
+            .screenshot_watch
+            .source_status(&path)
+            .ok_or_else(|| format!("screenshot source `{}` is not configured", path.display()))?;
+        if !status.source.enabled {
+            return Err(format!(
+                "screenshot source `{}` is disabled",
+                path.display()
+            ));
+        }
+        if !status.availability.is_watchable() {
+            return Err(format!(
+                "screenshot source `{}` is unavailable: {}",
+                path.display(),
+                status.availability.reason().unwrap_or("unavailable")
+            ));
+        }
+        let backup_dir = self
+            .active_run
+            .as_ref()
+            .and_then(|run| run.record.session_evidence.metadata.backup_dir.clone());
+        let roots = SafetyRoots::load(&self.config.repo_root, backup_dir.as_deref())
+            .map_err(|error| format!("write-safety checks could not be established: {error}"))?;
+        if let Some(resolved) = status.resolved_path.as_deref()
+            && roots.classify(&resolved.to_string_lossy()) == iss_logic::path_guard::Decision::Ask
+        {
+            return Err(format!(
+                "screenshot source `{}` resolves under a protected game, saves, or backup root",
+                path.display()
+            ));
+        }
+        let authorized = crate::platform::AuthorizedReadPath::authorize(&path, &roots)
+            .map_err(|error| error.to_string())?;
+        self.process_runner
+            .open_folder(&authorized)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Opens the source folder of a tray candidate. This must only be called
+    /// from an explicit user action.
+    pub fn open_screenshot_candidate_folder(&mut self, id: &str) -> Result<(), String> {
+        let candidate = self
+            .screenshot_watch
+            .candidate(id)
+            .ok_or_else(|| format!("screenshot candidate `{id}` is no longer available"))?;
+        self.open_screenshot_source_folder(candidate.folder.clone())
+    }
+
+    /// Loads a candidate preview from the read-only source path. It is never
+    /// captured from a screen or window.
+    pub fn screenshot_candidate_texture(
+        &mut self,
+        context: &egui::Context,
+        id: &str,
+    ) -> Result<egui::TextureHandle, String> {
+        if let Some(cached) = self.screenshot_candidate_previews.get(id) {
+            return cached.clone();
+        }
+        let candidate = self
+            .screenshot_watch
+            .candidate(id)
+            .cloned()
+            .ok_or_else(|| format!("screenshot candidate `{id}` is no longer available"))?;
+        let result = image::open(&candidate.source_path)
+            .map_err(|error| {
+                format!(
+                    "preview could not read {}: {error}",
+                    candidate.source_path.display()
+                )
+            })
+            .map(|image| {
+                let image = image.thumbnail(640, 360).to_rgba8();
+                let size = [image.width() as usize, image.height() as usize];
+                let color = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
+                context.load_texture(
+                    format!("screenshot-candidate:{id}"),
+                    color,
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+        self.screenshot_candidate_previews
+            .insert(id.to_owned(), result.clone());
+        result
+    }
+
+    /// Polls enabled screenshot sources if the one-second interval has
+    /// elapsed. Never opens a window or requests focus.
+    pub fn poll_screenshot_watch_if_due(&mut self, now: Instant) {
+        if self.next_screenshot_poll.is_some_and(|next| now < next) {
+            return;
+        }
+        self.poll_screenshot_watch_at(now, system_unix_ms());
+        self.next_screenshot_poll =
+            Some(now + crate::screenshots::watch::SCREENSHOT_WATCH_INTERVAL);
+    }
+
+    /// Polls the watcher with the current system time.
+    pub fn poll_screenshot_watch_now(&mut self) {
+        self.poll_screenshot_watch_at(Instant::now(), system_unix_ms());
+    }
+
+    /// Runs the due check for every enabled source. Deterministic callers pass
+    /// the instant and Unix time; the normal UI uses
+    /// [`Self::poll_screenshot_watch_if_due`].
+    pub fn poll_screenshot_watch_at(&mut self, now: Instant, now_unix_ms: u64) {
+        self.sync_screenshot_session();
+        let observations = {
+            let Some(run) = self.active_run.as_ref() else {
+                return;
+            };
+            tray_observations(run)
+        };
+        let Self {
+            active_run,
+            screenshot_watch,
+            ..
+        } = self;
+        let Some(run) = active_run.as_ref() else {
+            return;
+        };
+        let context = TrayContext {
+            navigation_history: &run.record.navigation_history,
+            observations: &observations,
+            definition: &run.definition,
+        };
+        let _ = screenshot_watch.poll_if_due(now, now_unix_ms, Some(context));
+    }
+
+    fn sync_screenshot_session(&mut self) {
+        let Some(run) = self.active_run.as_ref() else {
+            if !self.screenshot_watch.session_id().is_empty() {
+                self.screenshot_watch.end_session();
+            }
+            return;
+        };
+        let session_id = run.record.session_id.clone();
+        let started_at = if run.record.session_evidence.header.started_at.is_empty() {
+            run.record
+                .session_evidence
+                .metadata
+                .started_at
+                .clone()
+                .unwrap_or_else(|| run.record.created_at.clone())
+        } else {
+            run.record.session_evidence.header.started_at.clone()
+        };
+        let session_start = unix_ms_from_rfc3339(&started_at).unwrap_or(0);
+        if self.screenshot_watch.session_id() != session_id {
+            self.screenshot_watch
+                .begin_session(session_id, session_start);
+            let backup_dir = run.record.session_evidence.metadata.backup_dir.clone();
+            if let Ok(roots) = SafetyRoots::load(&self.config.repo_root, backup_dir.as_deref()) {
+                self.screenshot_watch.set_safety_roots(roots);
+            }
+            self.screenshot_candidate_previews.clear();
+        } else if self.screenshot_watch.session_id().is_empty() {
+            self.screenshot_watch
+                .begin_session(session_id, session_start);
+        }
+    }
+}
+
+fn system_unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| {
+            u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+/// Collects every selector's current references, all field groups, and each
+/// Marker interval. The tray's pure correlation then narrows these to the
+/// capture-time window and the suggested step's prompts.
+fn tray_observations(run: &ActiveRun) -> Vec<companion_selector::ObservationReference> {
+    let records = run.tail.tail().records();
+    let session_id = run.record.session_id.as_str();
+    let mut references = Vec::new();
+    for (selector_id, selector) in &run.definition.selectors {
+        match selector.group {
+            iss_logic::companion_selector::SelectorGroup::None => {
+                for resolved in matching_records(records, selector) {
+                    let marker = MarkerReference::from_record(&resolved.record, resolved.line);
+                    references.push(companion_selector::ObservationReference {
+                        session_id: session_id.to_owned(),
+                        selector: selector_id.clone(),
+                        probe: resolved.probe,
+                        kind: resolved.kind,
+                        records: vec![companion_selector::ObservationRecord {
+                            seq: resolved.seq,
+                            line: resolved.line,
+                            t: resolved.t,
+                            id: resolved.id,
+                            context: resolved.context,
+                        }],
+                        marker,
+                        layout_unverified: resolved.layout_unverified,
+                    });
+                }
+            }
+            iss_logic::companion_selector::SelectorGroup::Field => {
+                references.extend(resolve_references(
+                    records,
+                    session_id,
+                    selector_id,
+                    selector,
+                ));
+            }
+            iss_logic::companion_selector::SelectorGroup::MarkerInterval => {
+                references.extend(resolve_references(
+                    records,
+                    session_id,
+                    selector_id,
+                    selector,
+                ));
+                for record in records {
+                    if !matches!(record.body, RecordBody::Marker { .. }) {
+                        continue;
+                    }
+                    references.extend(resolve_references_with_marker(
+                        records,
+                        session_id,
+                        selector_id,
+                        selector,
+                        MarkerSelection::Sequence(record.seq),
+                    ));
+                }
+            }
+        }
+    }
+    for step in &run.record.steps {
+        for annotation in &step.annotations {
+            if !annotation.reference.is_empty() {
+                references.push(selector_reference_from_run(&annotation.reference));
+            }
+        }
+    }
+    let mut unique = Vec::new();
+    for reference in references {
+        if !unique.contains(&reference) {
+            unique.push(reference);
+        }
+    }
+    unique
+}
+
 impl eframe::App for CompanionApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_if_due();
+        self.poll_screenshot_watch_if_due(Instant::now());
+        if self.pipeline.is_some() {
+            let _ = self.poll_pipeline();
+        }
+        self.poll_background_work();
         let focused = ui.input(|input| input.focused);
         let text_input_active = ui.ctx().egui_wants_keyboard_input();
         self.set_window_input_state(focused, text_input_active);
@@ -4946,6 +7580,196 @@ fn anomaly_revision_value(step_id: &str, anomaly: &Anomaly) -> Value {
     })
 }
 
+#[allow(clippy::too_many_lines)]
+fn registration_candidates(run: &ActiveRun) -> Vec<Registrable> {
+    let records = run.tail.tail().records();
+    if records.is_empty() {
+        return Vec::new();
+    }
+    let definition = &run.definition;
+    let session_id = run.record.session_id.as_str();
+    let closed = run.tail.tail().closed();
+    let line_by_seq = run
+        .tail
+        .tail()
+        .record_entries()
+        .iter()
+        .map(|entry| (entry.record.seq, entry.line))
+        .collect::<BTreeMap<_, _>>();
+    let actions = iss_logic::companion_annotation::AnnotationBindings::from_definition(definition);
+    let action_selectors = actions
+        .actions()
+        .iter()
+        .map(|action| action.selector.as_str())
+        .collect::<BTreeSet<_>>();
+    let markers = records
+        .iter()
+        .filter(|record| matches!(record.body, RecordBody::Marker { .. }))
+        .collect::<Vec<_>>();
+    let mut registrables = Vec::new();
+
+    for (selector_id, selector) in &definition.selectors {
+        let registration_selector = selector.kind == "marker"
+            || (selector.kind == "observation" && action_selectors.contains(selector_id.as_str()));
+        if !registration_selector {
+            continue;
+        }
+
+        if selector.kind == "marker" {
+            for record in records {
+                let RecordBody::Marker { data } = &record.body else {
+                    continue;
+                };
+                if !iss_logic::companion_selector::record_matches(record, selector) {
+                    continue;
+                }
+                let line = line_by_seq
+                    .get(&record.seq)
+                    .copied()
+                    .unwrap_or_else(|| usize::try_from(record.seq).unwrap_or(usize::MAX - 1) + 1);
+                let marker = companion_run::MarkerReference::new(record.seq, line, data.number);
+                let reference = ObservationReference::new(
+                    session_id,
+                    selector_id,
+                    record.probe.clone(),
+                    "marker",
+                )
+                .with_record(
+                    ObservationRecordRef::new(record.seq, line, record.t.clone())
+                        .with_id(json!(data.number)),
+                )
+                .with_marker(marker);
+                registrables.push(Registrable::marker(reference));
+            }
+            continue;
+        }
+
+        match selector.group {
+            SelectorGroup::None => {
+                for resolved in matching_records(records, selector) {
+                    let marker = resolved.record.body.kind_name();
+                    let reference = ObservationReference::new(
+                        session_id,
+                        selector_id,
+                        resolved.probe,
+                        resolved.kind,
+                    )
+                    .with_record(
+                        ObservationRecordRef::new(resolved.seq, resolved.line, resolved.t)
+                            .with_id(resolved.id.unwrap_or(Value::Null)),
+                    );
+                    registrables.push(Registrable::probe_snapshot(reference));
+                    let _ = marker;
+                }
+            }
+            SelectorGroup::Field => {
+                let references = resolve_references(records, session_id, selector_id, selector);
+                let last = references.len().saturating_sub(1);
+                for (index, reference) in references.into_iter().enumerate() {
+                    if reference.records.is_empty() {
+                        continue;
+                    }
+                    let complete = closed || index < last;
+                    if complete {
+                        registrables.push(Registrable::grouped_snapshot(
+                            run_reference_from_selector(&reference),
+                            true,
+                        ));
+                    }
+                }
+            }
+            SelectorGroup::MarkerInterval => {
+                for marker_record in &markers {
+                    if selector
+                        .probe
+                        .as_deref()
+                        .is_some_and(|probe| marker_record.probe != probe)
+                    {
+                        continue;
+                    }
+                    let references = resolve_references_with_marker(
+                        records,
+                        session_id,
+                        selector_id,
+                        selector,
+                        MarkerSelection::Sequence(marker_record.seq),
+                    );
+                    for reference in references {
+                        if reference.records.is_empty() {
+                            continue;
+                        }
+                        let later_marker = markers.iter().any(|candidate| {
+                            candidate.seq > marker_record.seq
+                                && selector
+                                    .probe
+                                    .as_deref()
+                                    .is_none_or(|probe| candidate.probe == probe)
+                        });
+                        if closed || later_marker {
+                            registrables.push(Registrable::grouped_snapshot(
+                                run_reference_from_selector(&reference),
+                                true,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    registrables
+}
+
+fn registrable_group(run: &ActiveRun, registrable: &Registrable) -> bool {
+    run.definition
+        .selectors
+        .get(registrable.selector())
+        .is_some_and(|selector| selector.group != SelectorGroup::None)
+}
+
+fn registration_label(definition: &ChecklistDefinition, registrable: &Registrable) -> String {
+    if registrable.is_marker() {
+        let number = registrable
+            .reference()
+            .records
+            .first()
+            .and_then(|record| record.id.as_ref())
+            .and_then(Value::as_u64);
+        return number.map_or_else(|| "Marker".to_owned(), |number| format!("Marker #{number}"));
+    }
+    definition
+        .selectors
+        .get(registrable.selector())
+        .map_or_else(
+            || registrable.selector().to_owned(),
+            |selector| selector.label.clone(),
+        )
+}
+
+fn next_registration_id(record: &RunRecord) -> String {
+    let existing = record
+        .steps
+        .iter()
+        .flat_map(|step| {
+            step.annotations
+                .iter()
+                .map(|annotation| annotation.id.clone())
+        })
+        .collect::<Vec<_>>();
+    next_evidence_id(
+        companion_run::ANNOTATION_ID_PREFIX,
+        existing.iter().map(String::as_str),
+    )
+}
+
+fn registration_rule_from_label(label: Option<&str>) -> Option<RegistrationRule> {
+    match label {
+        Some("marker-slot") => Some(RegistrationRule::MarkerSlot),
+        Some("snapshot-slot") => Some(RegistrationRule::SnapshotSlot),
+        Some("grouped-snapshot") => Some(RegistrationRule::GroupedSnapshot),
+        _ => None,
+    }
+}
+
 fn default_draft(entry: &SessionEntry) -> ChecklistDraft {
     if entry.loaded_probes.len() == 1 && entry.compatible_checklists.len() == 1 {
         let checklist = &entry.compatible_checklists[0];
@@ -5124,7 +7948,7 @@ fn resume_run(
             existing.store.run_id()
         )
     })?;
-    let record = resumed.record;
+    let mut record = resumed.record;
     let (current_step, restored) = restored_step(&loaded.definition, &record);
     let notice = if restored {
         format!("Resumed the last explicitly selected step `{current_step}`.")
@@ -5134,6 +7958,18 @@ fn resume_run(
             record.current_step
         )
     };
+    if record.navigation_history.is_empty() && !current_step.is_empty() {
+        let at = if !record.session_evidence.header.started_at.is_empty() {
+            record.session_evidence.header.started_at.clone()
+        } else if let Some(started_at) = record.session_evidence.metadata.started_at.clone() {
+            started_at
+        } else {
+            record.created_at.clone()
+        };
+        record
+            .navigation_history
+            .push(NavigationEntry::new(at, current_step.clone()));
+    }
     let tail = new_tail(existing.store.paths(), entry);
     Ok(ActiveRun {
         attachment,
@@ -5156,6 +7992,20 @@ fn new_run(
     loaded: &LoadedChecklist,
     attachment: SessionAttachment,
 ) -> Result<ActiveRun, String> {
+    let mut active = build_new_run(paths, entry, loaded, attachment)?;
+    active.last_save = Some(save_run(&mut active));
+    Ok(active)
+}
+
+/// Builds a new in-memory Run_Record and its RunStore without writing it.
+/// The caller decides whether to save immediately or first attach Pipeline
+/// evidence, so a passed real run can produce one complete schema-2 record.
+fn build_new_run(
+    paths: &SessionPaths,
+    entry: &SessionEntry,
+    loaded: &LoadedChecklist,
+    attachment: SessionAttachment,
+) -> Result<ActiveRun, String> {
     let mut generator = RunIdGenerator::system();
     let run_paths = generator
         .next_unused_paths(paths)
@@ -5173,7 +8023,7 @@ fn new_run(
         loaded.identity.clone(),
         attachment.probe.clone(),
         env!("CARGO_PKG_VERSION"),
-        now.text,
+        now.text.clone(),
     );
     let first_step = loaded
         .definition
@@ -5186,7 +8036,19 @@ fn new_run(
     }
     record.session_evidence = session_evidence(entry);
 
-    let receipt = save_run_parts(&store, &mut record);
+    if !first_step.is_empty() {
+        let navigation_at = if !record.session_evidence.header.started_at.is_empty() {
+            record.session_evidence.header.started_at.clone()
+        } else if let Some(started_at) = record.session_evidence.metadata.started_at.clone() {
+            started_at
+        } else {
+            now.text.clone()
+        };
+        record
+            .navigation_history
+            .push(NavigationEntry::new(navigation_at, first_step.clone()));
+    }
+
     let notice = if loaded.definition.steps.is_empty() {
         "The checklist definition has no steps.".to_owned()
     } else {
@@ -5202,7 +8064,7 @@ fn new_run(
         tail,
         log_view: LogViewState::new(),
         current_step: first_step,
-        last_save: Some(receipt),
+        last_save: None,
         notice: Some(notice),
         access: RunAccess::read_write(),
     })

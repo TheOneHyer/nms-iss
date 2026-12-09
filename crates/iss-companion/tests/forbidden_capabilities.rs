@@ -1,4 +1,4 @@
-//! Forbidden-capability source scan for task 10.8.
+//! Forbidden-capability source scan for the Companion and Probe Workbench.
 //!
 //! The scan is static: it recursively reads the `iss-companion` crate's Rust
 //! sources and Cargo manifests and rejects process, input, memory, capture,
@@ -6,19 +6,69 @@
 //! cross the external read-only boundary. It needs no game, Probe venv, window,
 //! or screen capture.
 //!
-//! There are no per-file exemptions for production code: every `.rs` and
-//! `.toml` file under the crate is scanned, including this test. Forbidden
-//! spellings are assembled with `concat!` so this file cannot match its own
-//! rules. A legitimate design change that needs one of these capabilities must
-//! update the spec first.
+//! Every `.rs` and `.toml` file under the crate is scanned, including this
+//! test. The one reviewed process-creation exemption is
+//! `src/platform/process_runner.rs`, and even there launch targets must remain
+//! `Allowlisted_Commands`. Test sources have no process-launch exemption.
+//! Forbidden spellings are assembled with `concat!` so this file cannot match
+//! its own rules. A legitimate design change that needs another capability
+//! must update the spec first.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The one module allowed to contain process-launch constructs.
+const PROCESS_RUNNER_PATH: &str = "src/platform/process_runner.rs";
+
 /// How many lines after a process-launch expression are checked for a
 /// forbidden launch target. Covers a normal chained builder call.
 const LAUNCH_WINDOW_LINES: usize = 12;
+
+/// Constructs that start a process or expose a child-process API. These are
+/// permitted only in [`PROCESS_RUNNER_PATH`].
+fn process_launch_tokens() -> Vec<String> {
+    [
+        concat!("Command", "::new"),
+        concat!("std", "::process", "::Command"),
+        concat!("std", "::process", "::Stdio"),
+        concat!("std", "::process", "::Child"),
+        concat!("Create", "Process"),
+        concat!("Shell", "Execute"),
+        concat!("Win", "Exec"),
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// The literal executable names allowed as a launch target. The check child
+/// targets `dev.ps1` through the fixed verified PowerShell launcher; the
+/// `Game_Launch` targets `pymhf.exe`; `Folder_Open` targets `explorer.exe`.
+fn allowlisted_launch_targets() -> Vec<String> {
+    [
+        concat!("dev", ".ps1"),
+        concat!("py", "mhf.exe"),
+        concat!("explorer", ".exe"),
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// Reviewed indirect target expressions used by `process_runner.rs`.
+///
+/// `verified.path()` is the PE-verified PowerShell path, `EXPLORER_EXE` is the
+/// `iss-logic` Explorer constant, and `application.as_ptr()` is the checked
+/// runner-produced pyMHF path. A new indirect expression must be reviewed here.
+fn allowlisted_launch_target_expressions() -> Vec<String> {
+    [
+        "verified.path()".to_owned(),
+        "EXPLORER_EXE".to_owned(),
+        "application.as_ptr()".to_owned(),
+    ]
+    .to_vec()
+}
 
 #[derive(Debug)]
 struct SourceFile {
@@ -103,18 +153,6 @@ fn scanned_sources(files: &[SourceFile]) -> Vec<&SourceFile> {
                 path.extension().and_then(|extension| extension.to_str()),
                 Some("rs" | "toml")
             )
-        })
-        .collect()
-}
-
-fn production_sources(files: &[SourceFile]) -> Vec<&SourceFile> {
-    files
-        .iter()
-        .filter(|file| {
-            Path::new(&file.relative)
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
-                && !file.relative.starts_with("tests/")
         })
         .collect()
 }
@@ -227,28 +265,36 @@ fn forbidden_import_tokens() -> Vec<String> {
     .collect()
 }
 
-/// Process-launch constructs are forbidden in production code. Test fixtures
-/// may use a process only for a harmless local fixture helper, and the
-/// launch-target scan below still rejects game/DLL/probe-runner targets.
-fn process_launch_tokens() -> Vec<String> {
-    [
-        concat!("Command", "::new"),
-        concat!("std", "::process", "::Command"),
-        concat!("std", "::process", "::Stdio"),
-        concat!("std", "::process", "::Child"),
-        concat!("Create", "Process"),
-        concat!("Shell", "Execute"),
-        concat!("Win", "Exec"),
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect()
+/// Process-launch constructs are allowed only in the reviewed `Process_Runner`.
+/// Every other source, including test fixtures, must stay process-free.
+fn process_launch_violations(files: &[&SourceFile]) -> Vec<Violation> {
+    let tokens = process_launch_tokens();
+    let mut violations = Vec::new();
+    for file in files {
+        if file.relative == PROCESS_RUNNER_PATH {
+            continue;
+        }
+        for (index, line) in file.text.lines().enumerate() {
+            for token in &tokens {
+                if line.contains(token.as_str()) {
+                    violations.push(Violation {
+                        path: file.relative.clone(),
+                        line: index + 1,
+                        rule: "process launch outside the Process_Runner".to_owned(),
+                        detail: token.clone(),
+                    });
+                }
+            }
+        }
+    }
+    violations
 }
 
 fn forbidden_launch_targets() -> Vec<String> {
     [
         concat!("NMS", ".exe"),
         concat!("No Man's ", "Sky"),
+        concat!("steam", "://"),
         concat!("steam://", "rungameid/275850"),
         concat!("iss", "_dll.dll"),
         concat!("iss", "_dll"),
@@ -257,14 +303,17 @@ fn forbidden_launch_targets() -> Vec<String> {
         concat!("probe", "-run"),
         concat!("probe", "_run"),
         concat!("Probe", "_Runner"),
-        concat!("py", "mhf"),
-        concat!("py", "MHF"),
         concat!("nm", "spy"),
         concat!("py", "thon"),
         concat!("py", ".exe"),
         concat!("pw", "sh"),
         concat!("power", "shell"),
+        concat!("cmd", ".exe"),
         concat!("rundll", "32"),
+        concat!("wscript", ".exe"),
+        concat!("cscript", ".exe"),
+        concat!("mshta", ".exe"),
+        concat!("regsvr", "32"),
     ]
     .into_iter()
     .map(str::to_owned)
@@ -410,10 +459,28 @@ fn forbidden_dependency_markers() -> Vec<String> {
     .collect()
 }
 
+fn allowed_windows_sys_features() -> Vec<String> {
+    [
+        "Win32_Foundation",
+        "Win32_Graphics_Gdi",
+        "Win32_Storage_FileSystem",
+        "Win32_Security",
+        "Win32_System_Com",
+        "Win32_System_Console",
+        "Win32_System_JobObjects",
+        "Win32_System_Threading",
+        "Win32_System_Registry",
+        "Win32_UI_Shell",
+        "Win32_UI_WindowsAndMessaging",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
 fn forbidden_windows_sys_features() -> Vec<String> {
     [
         concat!("Win32_UI_Input_", "KeyboardAndMouse"),
-        concat!("Win32_System_", "Threading"),
         concat!("Win32_System_Diagnostics_", "Debug"),
         concat!("Win32_System_Diagnostics_", "ToolHelp"),
         concat!("Win32_System_", "LibraryLoader"),
@@ -446,9 +513,158 @@ fn token_violations(files: &[&SourceFile], tokens: &[String], rule: &str) -> Vec
     violations
 }
 
+fn launch_target_markers() -> Vec<(String, usize)> {
+    [
+        (concat!("Command", "::new(").to_owned(), 0),
+        (concat!("Create", "ProcessA(").to_owned(), 0),
+        (concat!("Create", "ProcessW(").to_owned(), 0),
+        (concat!("Shell", "ExecuteA(").to_owned(), 2),
+        (concat!("Shell", "ExecuteW(").to_owned(), 2),
+        (concat!("Win", "Exec(").to_owned(), 0),
+    ]
+    .to_vec()
+}
+
+/// Splits every call to `marker` in `text` into top-level argument expressions.
+/// `marker` includes the opening parenthesis.
+fn call_arguments(text: &str, marker: &str) -> Vec<Vec<String>> {
+    let mut calls = Vec::new();
+    let mut search_from = 0;
+    while let Some(found) = text[search_from..].find(marker) {
+        let start = search_from + found + marker.len();
+        let bytes = text.as_bytes();
+        let mut depth = 1_usize;
+        let mut in_string = false;
+        let mut escaped = false;
+        let mut argument_start = start;
+        let mut arguments = Vec::new();
+        let mut end = None;
+
+        for (offset, byte) in bytes[start..].iter().copied().enumerate() {
+            let index = start + offset;
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if byte == b'\\' {
+                    escaped = true;
+                } else if byte == b'"' {
+                    in_string = false;
+                }
+                continue;
+            }
+            match byte {
+                b'"' => in_string = true,
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        arguments.push(text[argument_start..index].trim().to_owned());
+                        end = Some(index + 1);
+                        break;
+                    }
+                }
+                b',' if depth == 1 => {
+                    arguments.push(text[argument_start..index].trim().to_owned());
+                    argument_start = index + 1;
+                }
+                _ => {}
+            }
+        }
+
+        if let Some(end) = end {
+            calls.push(arguments);
+            search_from = end;
+        } else {
+            break;
+        }
+    }
+    calls
+}
+
+/// Extracts a Rust string literal at the start of a launch-target expression.
+/// A caller may still append `.to_owned()` or `.as_os_str()`; the literal is
+/// the actual target path.
+fn leading_string_literal(expression: &str) -> Option<String> {
+    let expression = expression.trim_start();
+    let raw = expression
+        .strip_prefix("r#\"")
+        .and_then(|rest| rest.split_once("\"#").map(|(value, _)| value))
+        .or_else(|| {
+            expression
+                .strip_prefix("r\"")
+                .and_then(|rest| rest.split_once('"').map(|(value, _)| value))
+        });
+    if let Some(value) = raw {
+        return Some(value.to_owned());
+    }
+
+    let rest = expression.strip_prefix('"')?;
+    let mut value = String::new();
+    let mut escaped = false;
+    for character in rest.chars() {
+        if escaped {
+            value.push(character);
+            escaped = false;
+        } else if character == '\\' {
+            escaped = true;
+        } else if character == '"' {
+            return Some(value);
+        } else {
+            value.push(character);
+        }
+    }
+    None
+}
+
+fn target_basename(target: &str) -> String {
+    target
+        .trim()
+        .replace('/', "\\")
+        .rsplit('\\')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+fn allowed_launch_target(expression: &str) -> bool {
+    if let Some(literal) = leading_string_literal(expression) {
+        let basename = target_basename(&literal);
+        return allowlisted_launch_targets().contains(&basename);
+    }
+    let expression = expression.trim();
+    allowlisted_launch_target_expressions()
+        .iter()
+        .any(|allowed| expression == allowed)
+}
+
+fn is_null_pointer(expression: &str) -> bool {
+    matches!(
+        expression.trim(),
+        "std::ptr::null()" | "std::ptr::null_mut()" | "null" | "nullptr"
+    )
+}
+
+fn launch_target_expressions(window: &str) -> Vec<(usize, String)> {
+    let mut targets = Vec::new();
+    for (marker, target_index) in launch_target_markers() {
+        for arguments in call_arguments(window, &marker) {
+            let mut index = target_index;
+            if marker.starts_with(concat!("Create", "Process"))
+                && arguments.first().is_some_and(|arg| is_null_pointer(arg))
+            {
+                index = 1;
+            }
+            if let Some(expression) = arguments.get(index) {
+                targets.push((index, expression.clone()));
+            }
+        }
+    }
+    targets
+}
+
 fn launch_target_violations(files: &[&SourceFile]) -> Vec<Violation> {
     let launch_tokens = process_launch_tokens();
-    let targets = forbidden_launch_targets();
+    let forbidden_targets = forbidden_launch_targets();
     let mut violations = Vec::new();
     for file in files {
         let lines: Vec<&str> = file.text.lines().collect();
@@ -461,13 +677,23 @@ fn launch_target_violations(files: &[&SourceFile]) -> Vec<Violation> {
             }
             let end = (index + LAUNCH_WINDOW_LINES).min(lines.len());
             let window = lines[index..end].join("\n");
-            for target in &targets {
+            for target in &forbidden_targets {
                 if window.contains(target.as_str()) {
                     violations.push(Violation {
                         path: file.relative.clone(),
                         line: index + 1,
                         rule: "forbidden process-launch target".to_owned(),
                         detail: target.clone(),
+                    });
+                }
+            }
+            for (_, expression) in launch_target_expressions(&window) {
+                if !allowed_launch_target(&expression) {
+                    violations.push(Violation {
+                        path: file.relative.clone(),
+                        line: index + 1,
+                        rule: "launch target outside the Allowlisted_Commands".to_owned(),
+                        detail: expression,
                     });
                 }
             }
@@ -709,6 +935,7 @@ fn source_scan_discovers_the_crate_sources_and_manifest() {
         "src/main.rs",
         "src/platform/keys.rs",
         "src/platform/monitor.rs",
+        "src/platform/process_runner.rs",
         "src/session_io.rs",
         "tests/forbidden_capabilities.rs",
     ] {
@@ -752,19 +979,48 @@ fn no_forbidden_crate_imports_or_python_bridge_are_present() {
 }
 
 #[test]
-fn production_code_does_not_spawn_processes() {
+fn process_launch_constructs_are_confined_to_process_runner() {
     let files = collect_source_files();
-    let sources = production_sources(&files);
-    let violations = token_violations(
-        &sources,
-        &process_launch_tokens(),
-        "process launch is not part of the external Companion",
-    );
+    let sources = scanned_sources(&files);
+    let violations = process_launch_violations(&sources);
     assert_no_violations(&violations);
 }
 
 #[test]
-fn no_game_dll_loader_or_probe_runner_launch_target_is_present() {
+fn process_runner_uses_only_allowlisted_launch_targets() {
+    let files = collect_source_files();
+    let runner = files
+        .iter()
+        .find(|file| file.relative == PROCESS_RUNNER_PATH)
+        .expect("the Process_Runner source must be part of the scan");
+    let sources = [runner];
+
+    // The legitimate module is exempt from the location rule, but its target
+    // expressions are still checked. It must also actually contain the
+    // process constructs so the scan cannot pass by missing the module.
+    assert_no_violations(&process_launch_violations(&sources));
+    assert_no_violations(&launch_target_violations(&sources));
+    let constructs = token_violations(
+        &sources,
+        &process_launch_tokens(),
+        "Process_Runner process construct",
+    );
+    assert!(
+        constructs
+            .iter()
+            .any(|violation| violation.detail == concat!("Command", "::new")),
+        "the scan must see the real Command construction: {constructs:?}"
+    );
+    assert!(
+        constructs
+            .iter()
+            .any(|violation| violation.detail == concat!("Create", "Process")),
+        "the scan must see the real process-creation launch: {constructs:?}"
+    );
+}
+
+#[test]
+fn launch_targets_are_allowlisted_and_never_game_dll_or_probe_runner() {
     let files = collect_source_files();
     let sources = scanned_sources(&files);
     let violations = launch_target_violations(&sources);
@@ -791,7 +1047,7 @@ fn cargo_manifest_has_no_forbidden_dependency_crates() {
 }
 
 #[test]
-fn cargo_manifest_does_not_enable_forbidden_windows_features() {
+fn cargo_manifest_enables_only_allowlisted_windows_features() {
     let files = collect_source_files();
     let crate_manifest = manifest(&files);
     let mut features = BTreeSet::new();
@@ -800,9 +1056,17 @@ fn cargo_manifest_does_not_enable_forbidden_windows_features() {
         collect_workspace_windows_sys_features(&crate_manifest, &workspace, &mut features);
     }
     assert!(
-        features.contains("Win32_Storage_FileSystem"),
+        features.contains("Win32_Storage_FileSystem")
+            && features.contains("Win32_System_Threading"),
         "feature parsing must see the real windows-sys features, got {features:?}"
     );
+    let allowed: BTreeSet<String> = allowed_windows_sys_features().into_iter().collect();
+    let unexpected: Vec<&String> = features.difference(&allowed).collect();
+    assert!(
+        unexpected.is_empty(),
+        "windows-sys features outside the explicit allowlist: {unexpected:?}"
+    );
+
     let forbidden: BTreeSet<String> = forbidden_windows_sys_features().into_iter().collect();
     let violations: Vec<&String> = features.intersection(&forbidden).collect();
     assert!(
@@ -858,9 +1122,56 @@ fn scanner_detects_synthetic_process_launches_and_targets() {
     let launch_violations = token_violations(&files, &[launch], "synthetic launch");
     assert_eq!(launch_violations.len(), 1, "{launch_violations:?}");
 
+    let placement_violations = process_launch_violations(&files);
+    assert_eq!(placement_violations.len(), 2, "{placement_violations:?}");
+    assert!(
+        placement_violations.iter().all(|violation| violation.rule
+            == "process launch outside the Process_Runner"
+            && violation.line == 2),
+        "{placement_violations:?}"
+    );
+
     let target_violations = launch_target_violations(&files);
-    assert_eq!(target_violations.len(), 1, "{target_violations:?}");
-    assert_eq!(target_violations[0].line, 2);
+    assert_eq!(target_violations.len(), 2, "{target_violations:?}");
+    assert!(
+        target_violations
+            .iter()
+            .all(|violation| violation.line == 2),
+        "{target_violations:?}"
+    );
+    assert!(
+        target_violations.iter().any(|violation| violation.rule
+            == "forbidden process-launch target"
+            && violation.detail == concat!("probe", "-run")),
+        "{target_violations:?}"
+    );
+    assert!(target_violations.iter().any(|violation| violation.rule
+        == "launch target outside the Allowlisted_Commands"
+        && violation.detail == "\"cmd\""));
+}
+
+#[test]
+fn scanner_rejects_synthetic_game_steam_and_loader_targets() {
+    let launch = concat!("Command", "::new").to_owned();
+    for target in [
+        concat!("NMS", ".exe").to_owned(),
+        concat!("steam", "://").to_owned(),
+        concat!("rundll", "32").to_owned(),
+    ] {
+        let synthetic = SourceFile {
+            relative: "src/synthetic.rs".to_owned(),
+            text: format!("fn bad() {{ std::process::{launch}(\"{target}\"); }}"),
+        };
+        let files = [&synthetic];
+        let violations = launch_target_violations(&files);
+        assert!(
+            violations.iter().any(
+                |violation| violation.rule == "forbidden process-launch target"
+                    && violation.detail == target
+            ),
+            "{target} must be rejected: {violations:?}"
+        );
+    }
 }
 
 #[test]

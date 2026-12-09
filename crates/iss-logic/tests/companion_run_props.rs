@@ -1266,7 +1266,7 @@ mod property_11 {
     const CASES: u32 = 256;
     const RUN_RECORD_FILE: &str = "run-record.json";
     const RUN_RECORD_TEMP_FILE: &str = "run-record.json.tmp";
-    const RUN_RECORD_SCHEMA: u32 = 1;
+    const RUN_RECORD_SCHEMA: u32 = 2;
 
     fn short_text() -> impl Strategy<Value = String> {
         "[a-z0-9 _-]{0,24}"
@@ -1406,6 +1406,8 @@ mod property_11 {
             Provenance::User,
             Provenance::Metadata,
             Provenance::Log,
+            Provenance::Pipeline,
+            Provenance::Checker,
         ])
     }
 
@@ -1421,6 +1423,7 @@ mod property_11 {
                 previous,
                 new,
                 reason,
+                provenance: None,
             })
     }
 
@@ -1529,7 +1532,10 @@ mod property_11 {
                         let layout_unverified = reference.layout_unverified;
                         (Some(reference), layout_unverified)
                     }
-                    Provenance::User | Provenance::Metadata => (None, false),
+                    Provenance::User
+                    | Provenance::Metadata
+                    | Provenance::Pipeline
+                    | Provenance::Checker => (None, false),
                 };
                 FieldValue {
                     value,
@@ -1561,6 +1567,8 @@ mod property_11 {
                     reference,
                     superseded,
                     revisions,
+                    provenance: iss_logic::companion_run::RegistrationProvenance::User,
+                    rule: None,
                 }
             })
     }

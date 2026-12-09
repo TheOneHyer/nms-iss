@@ -9,6 +9,7 @@ use eframe::egui;
 use crate::app::CompanionApp;
 use crate::session_io::SessionEntry;
 use crate::ui::accessibility::{self};
+use crate::ui::theme;
 use eframe::egui::Role;
 
 pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
@@ -55,10 +56,10 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
         );
     }
     if let Some(error) = app.catalog().error() {
-        ui.colored_label(egui::Color32::LIGHT_RED, error.to_string());
+        ui.colored_label(theme::error_color(ui.ctx()), error.to_string());
     }
     if let Some(message) = app.status_message() {
-        ui.colored_label(egui::Color32::LIGHT_RED, message);
+        ui.colored_label(theme::error_color(ui.ctx()), message);
     }
 
     if let Some(entry) = app.selected_entry().cloned() {
@@ -151,20 +152,20 @@ fn show_identity(entry: &SessionEntry, session_dir: Option<&str>, ui: &mut egui:
         });
     if identity.has_identity_problem() {
         ui.colored_label(
-            egui::Color32::LIGHT_RED,
+            theme::error_color(ui.ctx()),
             "Session identity or metadata needs review; evidence is not merged.",
         );
         for mismatch in &identity.identity_mismatches {
-            ui.colored_label(egui::Color32::LIGHT_RED, mismatch);
+            ui.colored_label(theme::error_color(ui.ctx()), mismatch);
         }
         for error in &identity.metadata_errors {
-            ui.colored_label(egui::Color32::LIGHT_RED, error);
+            ui.colored_label(theme::error_color(ui.ctx()), error);
         }
         if let Some(error) = &identity.header_error {
-            ui.colored_label(egui::Color32::LIGHT_RED, error);
+            ui.colored_label(theme::error_color(ui.ctx()), error);
         }
         for mismatch in &identity.header_mismatches {
-            ui.colored_label(egui::Color32::LIGHT_RED, mismatch);
+            ui.colored_label(theme::error_color(ui.ctx()), mismatch);
         }
     }
 }
@@ -245,7 +246,7 @@ fn show_checklist_choice(app: &mut CompanionApp, entry: &SessionEntry, ui: &mut 
     }
     if entry.state.is_read_only() {
         ui.colored_label(
-            egui::Color32::LIGHT_RED,
+            theme::error_color(ui.ctx()),
             "This session state is read-only; no new Run_Record can be opened.",
         );
         return;

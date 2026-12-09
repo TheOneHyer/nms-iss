@@ -12,14 +12,10 @@ use iss_logic::companion_view::{
 ///
 /// egui already paints focused widgets with the `active` widget visuals; the
 /// default one-pixel white/black stroke is too easy to miss on a second
-/// monitor, so this replaces it with a three-point contrasting outline.
+/// monitor, so this replaces it with a two-point contrasting outline.
 pub fn apply_focus_style(ctx: &egui::Context) {
     let mut style = (*ctx.global_style()).clone();
-    let focus_color = if style.visuals.dark_mode {
-        Color32::from_rgb(255, 215, 0)
-    } else {
-        Color32::from_rgb(0, 75, 160)
-    };
+    let focus_color = focus_color(ctx);
     style.visuals.widgets.active.bg_stroke = Stroke::new(FOCUS_STROKE_WIDTH, focus_color);
     style.visuals.widgets.active.fg_stroke = Stroke::new(2.0, focus_color);
     style.visuals.selection.stroke = Stroke::new(2.0, focus_color);
@@ -30,11 +26,16 @@ pub fn apply_focus_style(ctx: &egui::Context) {
 /// The colour used by the focus outline; exposed for tests and custom paint.
 #[must_use]
 pub fn focus_color(ctx: &egui::Context) -> Color32 {
-    if ctx.global_style().visuals.dark_mode {
-        Color32::from_rgb(255, 215, 0)
-    } else {
-        Color32::from_rgb(0, 75, 160)
-    }
+    crate::ui::theme::active_palette(ctx).map_or_else(
+        || {
+            if ctx.global_style().visuals.dark_mode {
+                Color32::from_rgb(255, 215, 0)
+            } else {
+                Color32::from_rgb(0, 75, 160)
+            }
+        },
+        |palette| crate::ui::theme::color32(palette.focus),
+    )
 }
 
 /// The configured focus indicator is persistent, non-zero, and has at least
@@ -49,6 +50,9 @@ pub const fn focus_indicator() -> (f32, f32) {
 /// This complements egui's active widget visuals and keeps focus visible for
 /// custom/compound controls as well.
 pub fn focus_outline(ui: &egui::Ui, response: &Response) {
+    if response.gained_focus() {
+        response.scroll_to_me(Some(egui::Align::Center));
+    }
     if response.has_focus() {
         ui.painter().rect_stroke(
             response.rect.expand(2.0),
@@ -56,6 +60,35 @@ pub fn focus_outline(ui: &egui::Ui, response: &Response) {
             Stroke::new(FOCUS_STROKE_WIDTH, focus_color(ui.ctx())),
             StrokeKind::Outside,
         );
+    }
+}
+
+/// Scrolls the control that just received keyboard focus inside `ui` into
+/// view when it belongs to this scrollable content. Call this at the end of a
+/// `ScrollArea` content closure, after the focused widget has been laid out.
+pub fn scroll_focused_into_view_in(ui: &egui::Ui) {
+    let focused = ui.ctx().memory(egui::Memory::focused);
+    let Some(response) = focused.and_then(|id| ui.ctx().read_response(id)) else {
+        return;
+    };
+    if response.gained_focus() && ui.min_rect().contains(response.rect.center()) {
+        response.scroll_to_me(Some(egui::Align::Center));
+    }
+}
+
+/// Scrolls the currently focused control into view after the frame's widgets
+/// have been laid out. This is the keyboard-focus path; it never requests
+/// focus itself.
+
+/// Scrolls the currently focused control into view after the frame's widgets
+/// have been laid out. This is the keyboard-focus path; it never requests
+/// focus itself.
+pub fn scroll_focused_into_view(ctx: &egui::Context) {
+    let focused = ctx.memory(egui::Memory::focused);
+    if let Some(response) = focused.and_then(|id| ctx.read_response(id))
+        && response.gained_focus()
+    {
+        response.scroll_to_me(Some(egui::Align::Center));
     }
 }
 

@@ -19,6 +19,10 @@ use iss_logic::path_guard::Decision;
 use iss_logic::session_log::{Record, RecordBody};
 use serde_json::json;
 
+mod reparse_fixture;
+
+use reparse_fixture::create_directory_link;
+
 const SESSION_ID: &str = "20261206T150000Z-3fa2";
 const STARTED_AT: &str = "2026-12-06T15:00:00Z";
 
@@ -164,33 +168,6 @@ fn hold_denying_writes(path: &Path) -> fs::File {
 #[cfg(not(windows))]
 fn hold_denying_writes(path: &Path) -> fs::File {
     fs::File::open(path).expect("open input read-only")
-}
-
-#[cfg(windows)]
-fn create_directory_link(link: &Path, target: &Path) -> bool {
-    if std::os::windows::fs::symlink_dir(target, link).is_ok() {
-        return true;
-    }
-    // A junction needs no symlink privilege and is the reparse-point fixture
-    // on ordinary Windows developer machines.
-    let status = std::process::Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
-        .status();
-    matches!(status, Ok(status) if status.success())
-        && fs::symlink_metadata(link).is_ok()
-        && link.is_dir()
-}
-
-#[cfg(unix)]
-fn create_directory_link(link: &Path, target: &Path) -> bool {
-    std::os::unix::fs::symlink(target, link).is_ok()
-}
-
-#[cfg(not(any(windows, unix)))]
-fn create_directory_link(_link: &Path, _target: &Path) -> bool {
-    false
 }
 
 fn expect_refusal<T: std::fmt::Debug>(

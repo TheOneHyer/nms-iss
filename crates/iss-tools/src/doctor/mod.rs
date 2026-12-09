@@ -204,16 +204,7 @@ pub fn collect(
         overall = CheckStatus::Fail;
     }
 
-    let (game_dir, dir_source, steam_buildid) = location.map_or_else(
-        || (None, GAME_DIR_SOURCE_UNKNOWN.to_owned(), None),
-        |loc| {
-            (
-                Some(loc.dir.to_string_lossy().into_owned()),
-                loc.source.to_owned(),
-                loc.steam_buildid,
-            )
-        },
-    );
+    let (game_dir, dir_source, steam_buildid) = game_location_fields(location);
     let game_report = GameReport {
         dir: game_dir.clone(),
         dir_source: dir_source.clone(),
@@ -242,6 +233,7 @@ pub fn collect(
         game_build: game_report.build.clone(),
         game_build_source: game_report.build_source.clone(),
         steam_buildid: steam_buildid.unwrap_or_default(),
+        steam_dir: steam_dir(env),
     };
     let report = DoctorReport {
         schema: 1,
@@ -258,6 +250,22 @@ pub fn collect(
     DoctorOutputs { report, local }
 }
 
+/// Splits a resolved game location into the local-config fields.
+fn game_location_fields(
+    location: Option<steam::GameLocation>,
+) -> (Option<String>, String, Option<String>) {
+    location.map_or_else(
+        || (None, GAME_DIR_SOURCE_UNKNOWN.to_owned(), None),
+        |loc| {
+            (
+                Some(loc.dir.to_string_lossy().into_owned()),
+                loc.source.to_owned(),
+                loc.steam_buildid,
+            )
+        },
+    )
+}
+
 fn saves_dir(env: &DoctorEnv) -> PathBuf {
     if let Some(appdata) = &env.appdata {
         return appdata.join("HelloGames").join("NMS");
@@ -270,6 +278,14 @@ fn saves_dir(env: &DoctorEnv) -> PathBuf {
                 .join("HelloGames")
                 .join("NMS")
         })
+}
+
+/// Steam installation directory discovered from the registry; empty when
+/// Steam was not found.
+fn steam_dir(env: &DoctorEnv) -> String {
+    env.steam_path
+        .as_ref()
+        .map_or_else(String::new, |path| path.to_string_lossy().into_owned())
 }
 
 /// Finds the repository root by walking up from `start`.

@@ -36,6 +36,10 @@
     Runs every precondition except the save backup and writes no session
     directory or stubs. Prints the plan and the non-dry-run USER STEP.
 
+.PARAMETER ResultJson
+    Writes Runner_Event and final Runner_Result lines prefixed with
+    ISS-PROBE-RUN-JSON while keeping the human-readable output.
+
 .PARAMETER RepoRoot
     Repository root. Defaults to the parent of this script's folder.
 
@@ -95,6 +99,7 @@ param(
     [Parameter(Position = 0)][string[]]$Probes = @(),
     [switch]$AllowBuildMismatch,
     [switch]$DryRun,
+    [switch]$ResultJson,
 
     [string]$RepoRoot = '',
     [string]$ProbesRoot = '',

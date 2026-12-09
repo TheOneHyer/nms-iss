@@ -1062,9 +1062,9 @@ impl FailedScreenshot {
 #[must_use]
 pub enum ScreenshotImportOutcome {
     /// The image was validated and saved beneath the `Session_Directory`.
-    Saved(SavedScreenshot),
+    Saved(Box<SavedScreenshot>),
     /// No successful screenshot reference was created.
-    Failed(FailedScreenshot),
+    Failed(Box<FailedScreenshot>),
 }
 
 impl ScreenshotImportOutcome {
@@ -1414,6 +1414,55 @@ impl RunStore {
             temp_files,
             recovery_plan: RecoveryPlan::new(preserved_files, recoverable_range),
         })
+    }
+
+    /// Writes one auxiliary evidence file beneath the run directory.
+    ///
+    /// Checker output uses this for `pipeline/checker-N.stdout.txt` and
+    /// `pipeline/checker-N.stderr.txt`. The relative path must be a safe
+    /// forward-slash path with no traversal; the destination and its atomic
+    /// temporary file are both authorized by [`SessionPaths`] before writing.
+    /// The original file is replaced only by the same atomic sequence used for
+    /// the `Run_Record`.
+    pub fn write_auxiliary_file(
+        &self,
+        relative_path: &str,
+        bytes: &[u8],
+    ) -> Result<(), RunStoreError> {
+        if relative_path.is_empty()
+            || relative_path.starts_with('/')
+            || relative_path.contains('\\')
+            || relative_path
+                .split('/')
+                .any(|segment| segment.is_empty() || segment == "." || segment == "..")
+        {
+            return Err(RunStoreError::InvalidReference {
+                field: "auxiliary_file".to_owned(),
+                reason: "expected a safe run-directory-relative forward-slash path".to_owned(),
+            });
+        }
+        let destination = self.run_paths.run_dir().join(relative_path);
+        let authorized = self.paths.authorize_run_record(&destination)?;
+        let destination = PathBuf::from(authorized.path());
+        let parent = destination.parent().ok_or_else(|| RunStoreError::Io {
+            action: "create auxiliary evidence directory".to_owned(),
+            path: destination.display().to_string(),
+            kind: io::ErrorKind::InvalidInput,
+            message: "the authorized evidence path has no parent directory".to_owned(),
+        })?;
+        self.io.create_dir_all(parent).map_err(|error| {
+            RunStoreError::from_io("create auxiliary evidence directory", parent, &error)
+        })?;
+        let attempt = self.write_atomic(&destination, bytes);
+        match attempt.stage {
+            None => Ok(()),
+            Some(_) => Err(attempt.error.unwrap_or_else(|| RunStoreError::Io {
+                action: "write auxiliary evidence file".to_owned(),
+                path: destination.display().to_string(),
+                kind: io::ErrorKind::Other,
+                message: "the atomic write failed without an error".to_owned(),
+            })),
+        }
     }
 
     /// Saves the complete record atomically.
@@ -1945,14 +1994,14 @@ impl RunStore {
                     height: validated.height,
                     byte_length,
                 };
-                ScreenshotImportOutcome::Saved(SavedScreenshot {
+                ScreenshotImportOutcome::Saved(Box::new(SavedScreenshot {
                     evidence,
                     preview,
                     association: plan.association().clone(),
                     source: plan.source().clone(),
                     destination: stored.destination,
                     name: stored.name,
-                })
+                }))
             }
             Err(error) => Self::failed_with_plan(plan, &evidence_id, source_path, error),
         }
@@ -1967,13 +2016,13 @@ impl RunStore {
         error: ScreenshotImportError,
     ) -> ScreenshotImportOutcome {
         let failure = failure_record(evidence_id, at, &association, error.to_string());
-        ScreenshotImportOutcome::Failed(FailedScreenshot {
+        ScreenshotImportOutcome::Failed(Box::new(FailedScreenshot {
             failure,
             error,
             association,
             source,
             source_path,
-        })
+        }))
     }
 
     fn failed_with_plan(
@@ -1983,13 +2032,13 @@ impl RunStore {
         error: ScreenshotImportError,
     ) -> ScreenshotImportOutcome {
         let failure = plan.failure(evidence_id, error.to_string());
-        ScreenshotImportOutcome::Failed(FailedScreenshot {
+        ScreenshotImportOutcome::Failed(Box::new(FailedScreenshot {
             failure,
             error,
             association: plan.association().clone(),
             source: Some(plan.source().clone()),
             source_path,
-        })
+        }))
     }
 
     fn next_screenshot_counter(&self) -> u64 {
