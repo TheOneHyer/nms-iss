@@ -9,7 +9,10 @@ tests.
 
 - Every session is a **User_Step on the backed-up Test_Save**. The agent may run
   `probe-run -DryRun`, but must not run the non-dry-run command, launch pyMHF, or
-  start No Man's Sky. Only the user runs the printed `USER STEP:` command.
+  start No Man's Sky. A user's explicit click in the Probe Workbench counts as the
+  user action for that step. Without the Workbench, the user runs the printed
+  `USER STEP:` command in a terminal. See
+  [ADR-0011](../design/ADR-0011-probe-workbench-allowlisted-launches.md).
 - Use only the dedicated, backed-up slot established by
   [test-save.md](test-save.md). Never load or change another slot. Normal in-game
   actions in these scripts can change the Test_Save; they are still user actions,
@@ -26,9 +29,49 @@ tests.
   Add the session directory, marker table, `probe-check` result, and Cross_Check
   comparisons described below.
 
+## Primary path: the Probe Workbench pipeline
+
+The Probe Workbench is the primary path. Start it with the `workbench` task from
+the repository root:
+
+```bash
+./dev workbench
+```
+
+`./dev companion` is an alias of the same task. The Workbench binary needs neither
+Python nor `probes/.venv/`. The `test-probes` step and the Game_Launch use the
+virtual environment that the runner reports.
+
+The pipeline runs these steps in order. Each step starts only when the user
+activates its action control, and a failed step stops the pipeline until a new
+attempt of that step passes:
+
+1. Probe selection. One Probe belongs to one Pipeline_Record.
+2. Pre-flight acknowledgment. The user confirms that NMS is closed, that the
+   dedicated Test_Save is identified, and that only that slot will be loaded. The
+   confirmation text and time are recorded.
+3. `./dev check`.
+4. `./dev test-probes`.
+5. Dry-run `probe-run`.
+6. Build_Mismatch confirmation, only when the dry run reports `build-mismatch`.
+7. Real `probe-run`, after a confirmation that names the backup and the session
+   directory it creates.
+8. Run_Record creation, from the runner's machine-readable result.
+9. Game_Launch, started by a click.
+10. Session attachment.
+
+The Workbench never stops NMS or pyMHF. It detects Session_End when the close
+record is read, or when the pyMHF process has exited and the Session_Log has had
+no new bytes for 5 seconds. It then runs `probe-check` on the Session_Log without
+a further click.
+
+The manual steps below are the same procedure run by hand, with the same gates
+and evidence. Use them when the Workbench is not available.
+
 ## Common pre-flight
 
-Complete these steps before every probe-specific script.
+Complete these steps before every probe-specific script. The Workbench runs the
+same steps through its pipeline; this list is the manual path.
 
 1. Follow [test-save.md](test-save.md): establish the dedicated slot, identify its
    marker and automatic/manual file pairs, and keep a verified known-good backup.
@@ -65,54 +108,64 @@ Complete these steps before every probe-specific script.
    Record the backup and session directories. The runner's successful backup is
    the immediate pre-session backup required by the checklist. If any gate fails,
    stop; do not reuse a directory from an earlier attempt.
-6. The user, not the agent, runs the printed pyMHF command exactly as printed.
-   Do not replace it with a hand-built mod path or add another mod folder.
+6. The user, not the agent, starts pyMHF. In the Workbench that is the Start
+   Game_Launch click, which starts the runner's command. Without the Workbench, the
+   user runs the printed pyMHF command exactly as printed. Do not replace it with a
+   hand-built mod path or add another mod folder. The runner sets
+   `interactive_console = false` in the session's `mods/pymhf.toml`, so pyMHF does
+   not open an in-game Python prompt. Keep the pyMHF console window open for the
+   whole session: closing it ends pyMHF, and pyMHF then closes NMS. Closing the
+   Workbench does not stop the game.
 
-### Optional Companion workflow
+### Attaching the Workbench to the session
 
-After step 5 creates the Session_Directory, the user may attach the external
-Probe Session Companion as a second-monitor aid. It is optional; the Markdown
-procedure and [checklist template](checklist-template.md) remain authoritative.
+After step 5 creates the Session_Directory, the Workbench attaches to it. After a
+passed real `probe-run` in the pipeline, it attaches on its own. On the manual
+path, the runner's optional hint `./dev companion -Session <session-id>` opens the
+Workbench, because `companion` is an alias of `workbench`. The hint does not
+launch the Workbench. The Workbench does not start or control NMS, pyMHF, a Probe,
+or the runner, except through the pipeline steps that the user clicks. The
+Markdown procedure and [checklist template](checklist-template.md) remain
+authoritative.
 
-1. Start the Companion separately with the session id printed by the runner:
-
-   ```bash
-   ./dev companion -Session <session-id>
-   ```
-
-   The runner may print this command as a hint, but the hint does not launch the
-   Companion. The Companion attaches to the existing session; it does not start
-   or control NMS, pyMHF, a Probe, or the runner.
-2. Select the compatible data-driven checklist from
+1. Select the compatible data-driven checklist from
    [docs/testing/checklists/](checklists/README.md) and follow its current-step
-   guidance. The Companion reads `session.json`, `session.jsonl`, and the
+   guidance. The Workbench reads `session.json`, `session.jsonl`, and the
    checklist definition. Log activity and navigation do not complete a step.
-3. Perform F8/F6/F7 in the game exactly as the Probe script requires. Alt+Tab to
-   the Companion to use its app-local annotation keys or equivalent buttons, then
+2. Perform F8/F6/F7 in the game exactly as the Probe script requires. Alt+Tab to
+   the Workbench to use its app-local annotation keys or equivalent buttons, then
    confirm the refreshed Marker or Probe_Snapshot reference. These keys work only
-   while the Companion has focus; annotation sends no input to NMS.
-4. Explicitly paste a screenshot or import one through the file picker, associate
-   it with the current step and an existing Marker or Probe_Snapshot reference,
-   and enter the user-observed UI values and Cross_Check outcomes. The Companion
-   does not capture the screen or clipboard automatically and never modifies the
-   original image.
-5. Each committed annotation and completion change is saved immediately to
-   `probes/output/<session-id>/companion/<run-id>/run-record.json`, with screenshot
-   evidence in that run's `screenshots/` directory. Resume the same run after a
-   restart rather than creating duplicate evidence. After the session, run
-   [`probe-check`](#common-finish-and-probe-check) separately; the Companion only
-   records the user-marked checker status and never claims a checker result.
+   while the Workbench has focus, and annotation sends no input to NMS. A record
+   the game already wrote registers to the current step when exactly one target
+   fits. Any other record waits in the pending list until you assign it.
+3. Paste a screenshot, choose one through the file picker, or attach a new image
+   from a watched screenshot folder. Associate it with the current step and an
+   existing Marker or Probe_Snapshot reference, and enter the user-observed UI
+   values and Cross_Check outcomes. The Workbench never captures the screen or a
+   game window, reads the clipboard only after an explicit paste, and never
+   modifies an original image.
+4. Each committed annotation, screenshot, and completion change is saved to
+   `probes/output/<session-id>/companion/<run-id>/run-record.json`. Imported
+   screenshots go to that run's `screenshots/` directory, and the Pipeline_Record
+   and its Attempt output go to its `pipeline/` directory. Resume the same run
+   after a restart rather than creating duplicate evidence.
+5. At Session_End the Workbench runs `probe-check` and records a Checker_Result
+   with its trigger, arguments, output, exit code, and the Session_Log length and
+   SHA-256 at the start of the run. A later change to the log marks that result
+   stale. The command is the one in
+   [Common finish and `probe-check`](#common-finish-and-probe-check).
 
-The Companion's only writes are its Run_Record, atomic temporary replacement, and
-screenshot evidence beneath the existing Session_Directory. It does not modify
-`session.json`, `session.jsonl`, Probe source, or checklist definitions, and never
-writes to the game installation, saves, `%USERPROFILE%\NMS-Save-Backups`, or a
-metadata-supplied backup directory.
+The Workbench writes only under the Run_Directory (the Run_Record, `pipeline/`, and
+`screenshots/`) and its state directory `.iss/workbench/` in the repository. It
+does not modify `session.json`, `session.jsonl`, Probe source, or checklist
+definitions, and it never writes to the game installation, saves,
+`%USERPROFILE%\NMS-Save-Backups`, or a metadata-supplied backup directory.
 
-Run_Record evidence does not replace this procedure, the Test_Save and backup
-safeguards, or `probe-check`. It does not create or promote a Fact_Entry or
-assign/promote a Confirmed, Inferred, or Unknown Confidence_Tag; the existing
-evidence review, Cross_Check, and Build_Mismatch rules still apply.
+Run_Record and Checker_Result evidence do not replace this procedure, the Test_Save
+and backup safeguards, or the review of `probe-check` output. Neither creates or
+promotes a Fact_Entry or assigns a Confirmed, Inferred, or Unknown
+Confidence_Tag. The existing evidence review, Cross_Check, and Build_Mismatch
+rules still apply.
 
 ### Build_Mismatch opt-in
 
@@ -125,7 +178,12 @@ same opt-in for the dry run and the real session, for example:
 ./dev probe-run -Probes inventory_layout -AllowBuildMismatch
 ```
 
-Omit the flag when the versions match. The opt-in does **not** bypass the
+Omit the flag when the versions match. In the Workbench, the dry run is offered
+with `-AllowBuildMismatch` only after an explicit Build_Mismatch confirmation. The
+Workbench records that confirmation's text, Game_Build, nmspy version, and time,
+and its real run uses the same value as the latest passed dry run.
+
+The opt-in does **not** bypass the
 per-hook signature checks: every installed hook must still resolve uniquely,
 have a valid target, and use the same pattern as `nmspy`. Records read through
 `nmspy` layouts carry `layout_unverified` during a mismatch. A Fact_Entry whose
@@ -196,7 +254,10 @@ select the probe value just because it has more digits.
    ```
 
    Replace `<session-id>` with the directory printed by the real run. The input
-   is `session.jsonl`, not the runner's `session.json`.
+   is `session.jsonl`, not the runner's `session.json`. In the Workbench, this
+   check runs by itself at Session_End, or when a closed session is attached, and
+   the Run probe-check button reruns it. Type the command yourself only on the
+   manual path.
 5. Continue only with exit status 0. Review counts by probe and record kind,
    errors, anomalies, layout-unverified records, skipped hooks, dropped records,
    and the closing record. A skipped hook is not an observation. A truncated log,

@@ -1,17 +1,23 @@
 //! Delivered and future `Checklist_Definition` integration tests.
 //!
 //! The six delivered TOML files are loaded from the repository with the real
-//! schema-1 parser, then checked against the coverage promised by the
-//! probe-session-companion requirements. A synthetic future-Probe definition
-//! is loaded from a temporary directory and driven through the same generic
-//! session, selector, navigation, evidence, and `Run_Record` APIs. No
-//! Probe-specific application behavior is added by these tests.
+//! schema-2 parser, which also accepts schema 1, then checked against the
+//! coverage promised by the probe-session-companion requirements. The
+//! schema-2 `pipeline` and `checker` sources are checked too: their pointers
+//! must resolve on a serialized `Attempt` or `CheckerResult`, and they must
+//! never appear as `user` fields. A synthetic future-Probe definition is loaded
+//! from a temporary directory and driven through the same generic session,
+//! selector, navigation, evidence, and `Run_Record` APIs. A schema-2 future
+//! definition checks that the derived sources load, and a schema-1 copy of a
+//! derived source is rejected with the field named. No Probe-specific
+//! application behavior is added by these tests.
 //!
 //! The screenshot import UI is not implemented yet. The future-definition
 //! test creates a fixture image and exercises the existing durable
 //! `ScreenshotEvidence` association/reference model only; it does not claim
 //! clipboard or file-picker import behavior.
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,12 +25,13 @@ use std::path::{Path, PathBuf};
 use iss_companion::safety::{SafetyRoots, SessionPaths};
 use iss_companion::{AttachmentMode, RunStore, SessionCatalog};
 use iss_logic::companion_checklist::{
-    CROSS_CHECK_OUTCOMES, ChecklistDefinition, ChecklistStep, DefinitionId, EvidencePolicy,
-    FieldSource, Phase, StepField, parse_definition,
+    CROSS_CHECK_OUTCOMES, ChecklistDefinition, ChecklistStep, DefinitionError, DefinitionErrorKind,
+    DefinitionId, EvidencePolicy, FieldSource, FieldType, Phase, StepField, parse_definition,
 };
 use iss_logic::companion_run::{
-    Annotation, FieldInput, ObservationRecordRef, RunRecord, ScreenshotEvidence, ScreenshotFormat,
-    SessionEvidence, SessionIntegrityState, validate_field,
+    Annotation, CheckerReport, CheckerResult, CheckerTrigger, FieldInput, ObservationRecordRef,
+    RunRecord, ScreenshotEvidence, ScreenshotFormat, SessionEvidence, SessionIntegrityState,
+    validate_field,
 };
 use iss_logic::companion_selector::{
     self as selector, ObservationReference as SelectorObservationReference, validate_pointer,
@@ -33,6 +40,7 @@ use iss_logic::companion_session::{
     ChecklistDefinitionSummary, SessionEntryState, SessionHeader, SessionMetadata,
 };
 use iss_logic::session_log::{self, MarkerData, Record, RecordBody};
+use iss_logic::workbench_pipeline::{Attempt, AttemptOutcome, PipelineStep};
 use serde_json::{Value, json};
 
 const DELIVERED_PROBES: [&str; 6] = [
@@ -65,17 +73,24 @@ fn repo_root() -> PathBuf {
 }
 
 fn load_definition_file(path: &Path) -> LoadedDefinition {
+    try_load_definition_file(path)
+        .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()))
+}
+
+/// Loads one definition through the same parser as the directory loader, but
+/// returns the parser error so a rejection test can name the rejected field.
+#[allow(clippy::result_large_err)]
+fn try_load_definition_file(path: &Path) -> Result<LoadedDefinition, DefinitionError> {
     let bytes = fs::read(path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
     let file_name = path.display().to_string();
-    let definition = parse_definition(&file_name, &bytes)
-        .unwrap_or_else(|error| panic!("parse {file_name}: {error}"));
+    let definition = parse_definition(&file_name, &bytes)?;
     let id = definition.id(&bytes);
-    LoadedDefinition {
+    Ok(LoadedDefinition {
         file_name,
         bytes,
         definition,
         id,
-    }
+    })
 }
 
 /// Test-local generic directory loader. Production directory loading is a
@@ -475,7 +490,8 @@ fn delivered_definitions_parse_and_cover_exactly_the_six_probes() {
             "unexpected definition file name: {}",
             loaded.file_name
         );
-        assert_eq!(loaded.definition.schema, 1);
+        assert_eq!(loaded.definition.schema, 2);
+        assert_eq!(loaded.definition.version, 2);
         assert_eq!(loaded.definition.name, probe);
         assert_eq!(loaded.definition.probes, vec![probe.to_owned()]);
         assert_eq!(
@@ -1098,6 +1114,697 @@ fn entry_points_covers_windows_candidates_sort_and_idle_intervals() {
     }
 }
 
+/// The terminal Attempt outcomes a `pipeline` field may hold. `running` is
+/// never a checklist value.
+const TERMINAL_OUTCOMES: [AttemptOutcome; 5] = [
+    AttemptOutcome::Passed,
+    AttemptOutcome::Failed,
+    AttemptOutcome::TimedOut,
+    AttemptOutcome::Cancelled,
+    AttemptOutcome::LaunchError,
+];
+
+/// Every `pipeline` declaration in the delivered definitions, as task 23.1
+/// placed them: (Probe, step id, field id, pipeline step).
+const DELIVERED_PIPELINE_FIELDS: &[(&str, &str, &str, &str)] = &[
+    (
+        "inventory_layout",
+        "preflight-automated-checks",
+        "checks.dev-check",
+        "check",
+    ),
+    (
+        "inventory_layout",
+        "preflight-automated-checks",
+        "checks.test-probes",
+        "test-probes",
+    ),
+    (
+        "inventory_layout",
+        "preflight-automated-checks",
+        "checks.dry-run",
+        "dry-run",
+    ),
+    (
+        "inventory_layout",
+        "preflight-session-start",
+        "session.real-run",
+        "real-run",
+    ),
+    (
+        "entry_points",
+        "preflight-automated-checks",
+        "checks.dev-check",
+        "check",
+    ),
+    (
+        "entry_points",
+        "preflight-automated-checks",
+        "checks.test-probes",
+        "test-probes",
+    ),
+    (
+        "entry_points",
+        "preflight-automated-checks",
+        "checks.dry-run",
+        "dry-run",
+    ),
+    (
+        "entry_points",
+        "preflight-session",
+        "session.real-run",
+        "real-run",
+    ),
+    (
+        "item_names",
+        "preflight-automated-checks",
+        "checks.dev-check",
+        "check",
+    ),
+    (
+        "item_names",
+        "preflight-automated-checks",
+        "checks.test-probes",
+        "test-probes",
+    ),
+    (
+        "item_names",
+        "preflight-automated-checks",
+        "checks.dry-run",
+        "dry-run",
+    ),
+    (
+        "item_names",
+        "preflight-session",
+        "session.real-run",
+        "real-run",
+    ),
+    (
+        "picker_scroll",
+        "preflight-test-save",
+        "checks.dev-check",
+        "check",
+    ),
+    (
+        "picker_scroll",
+        "preflight-test-save",
+        "checks.test-probes",
+        "test-probes",
+    ),
+    (
+        "picker_scroll",
+        "preflight-test-save",
+        "checks.dry-run",
+        "dry-run",
+    ),
+    (
+        "reach_watch",
+        "preflight-session-gates",
+        "preflight.dev-check",
+        "check",
+    ),
+    (
+        "reach_watch",
+        "preflight-session-gates",
+        "preflight.test-probes",
+        "test-probes",
+    ),
+    (
+        "reach_watch",
+        "preflight-session-gates",
+        "preflight.dry-run",
+        "dry-run",
+    ),
+    (
+        "take_trace",
+        "preflight-test-save",
+        "checks.dev-check",
+        "check",
+    ),
+    (
+        "take_trace",
+        "preflight-test-save",
+        "checks.test-probes",
+        "test-probes",
+    ),
+    (
+        "take_trace",
+        "preflight-test-save",
+        "checks.dry-run",
+        "dry-run",
+    ),
+];
+
+/// The `checker` fields that every delivered definition declares, as task
+/// 23.1 placed them: (Probe, step id, field id, value pointer).
+const DELIVERED_CHECKER_FIELDS: &[(&str, &str, &str, &str)] = &[
+    (
+        "entry_points",
+        "probe-check",
+        "probe-check.exit-code",
+        "/exit_code",
+    ),
+    (
+        "entry_points",
+        "probe-check",
+        "probe-check.valid",
+        "/report/valid",
+    ),
+    (
+        "inventory_layout",
+        "probe-check",
+        "probe-check.exit-code",
+        "/exit_code",
+    ),
+    (
+        "inventory_layout",
+        "probe-check",
+        "probe-check.valid",
+        "/report/valid",
+    ),
+    (
+        "item_names",
+        "persistence-compare",
+        "probe-check.exit-code",
+        "/exit_code",
+    ),
+    (
+        "item_names",
+        "persistence-compare",
+        "probe-check.valid",
+        "/report/valid",
+    ),
+    (
+        "picker_scroll",
+        "probe-check",
+        "probe-check.exit-code",
+        "/exit_code",
+    ),
+    (
+        "picker_scroll",
+        "probe-check",
+        "probe-check.valid",
+        "/report/valid",
+    ),
+    (
+        "reach_watch",
+        "probe-check",
+        "probe-check.exit-code",
+        "/exit_code",
+    ),
+    (
+        "reach_watch",
+        "probe-check",
+        "probe-check.valid",
+        "/report/valid",
+    ),
+    (
+        "take_trace",
+        "persistence-compare",
+        "probe-check.exit-code",
+        "/exit_code",
+    ),
+    (
+        "take_trace",
+        "persistence-compare",
+        "probe-check.valid",
+        "/report/valid",
+    ),
+];
+
+/// Fields that must stay `user`: (Probe, category, step id, field id). The
+/// categories are the `Test_Save` identity, one game UI value, and the review
+/// verdict of the comparison.
+const RETAINED_USER_FIELDS: &[(&str, &str, &str, &str)] = &[
+    (
+        "entry_points",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.account",
+    ),
+    (
+        "entry_points",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.slot-marker",
+    ),
+    (
+        "inventory_layout",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.account",
+    ),
+    (
+        "inventory_layout",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.slot-marker",
+    ),
+    (
+        "item_names",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.account",
+    ),
+    (
+        "item_names",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.slot-marker",
+    ),
+    (
+        "picker_scroll",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.account",
+    ),
+    (
+        "picker_scroll",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.slot-marker",
+    ),
+    (
+        "reach_watch",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.account",
+    ),
+    (
+        "reach_watch",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.slot-marker",
+    ),
+    (
+        "take_trace",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.account",
+    ),
+    (
+        "take_trace",
+        "Test_Save",
+        "preflight-test-save",
+        "test-save.slot-marker",
+    ),
+    (
+        "entry_points",
+        "game UI",
+        "procedure-main-menu",
+        "main-menu.app.user-count",
+    ),
+    (
+        "inventory_layout",
+        "game UI",
+        "exosuit-general",
+        "exosuit-general.columns",
+    ),
+    (
+        "item_names",
+        "game UI",
+        "procedure-alpha-text-lookups",
+        "alpha.ui-name",
+    ),
+    (
+        "picker_scroll",
+        "game UI",
+        "inventory-wheel",
+        "inventory.wheel-down.first-visible",
+    ),
+    (
+        "reach_watch",
+        "game UI",
+        "base-interior-baseline",
+        "ui.container-count",
+    ),
+    (
+        "take_trace",
+        "game UI",
+        "procedure-partial",
+        "partial.source-amount-before",
+    ),
+    (
+        "entry_points",
+        "review",
+        "persistence-compare",
+        "persistence.overall-result",
+    ),
+    (
+        "inventory_layout",
+        "review",
+        "persistence-compare",
+        "compare.result",
+    ),
+    (
+        "item_names",
+        "review",
+        "persistence-compare",
+        "persistence.overall-result",
+    ),
+    (
+        "picker_scroll",
+        "review",
+        "persistence-compare",
+        "compare.result",
+    ),
+    (
+        "reach_watch",
+        "review",
+        "persistence-compare",
+        "persistence.overall-result",
+    ),
+    (
+        "take_trace",
+        "review",
+        "persistence-compare",
+        "persistence.partial-comparison",
+    ),
+];
+
+fn pipeline_fields(definition: &ChecklistDefinition) -> Vec<(&ChecklistStep, &StepField)> {
+    definition
+        .steps
+        .iter()
+        .flat_map(|step| step.fields.iter().map(move |field| (step, field)))
+        .filter(|(_, field)| matches!(field.source, FieldSource::Pipeline { .. }))
+        .collect()
+}
+
+fn checker_fields(definition: &ChecklistDefinition) -> Vec<(&ChecklistStep, &StepField)> {
+    definition
+        .steps
+        .iter()
+        .flat_map(|step| step.fields.iter().map(move |field| (step, field)))
+        .filter(|(_, field)| matches!(field.source, FieldSource::Checker { .. }))
+        .collect()
+}
+
+fn write_fixture(directory: &Path, file_name: &str, text: &str) -> PathBuf {
+    let path = directory.join(file_name);
+    fs::write(&path, text).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+    path
+}
+
+/// A passed `probe-check` run as the `Run_Record` stores it. Every delivered
+/// `checker` pointer must resolve on this value.
+fn checker_result_fixture() -> CheckerResult {
+    CheckerResult {
+        trigger: CheckerTrigger::SessionEnd,
+        args: Vec::new(),
+        started_at: STARTED_AT.to_owned(),
+        ended_at: NOW.to_owned(),
+        exit_code: 0,
+        log_length: 128,
+        log_sha256: "0".repeat(64),
+        report: Some(CheckerReport {
+            valid: true,
+            ..CheckerReport::default()
+        }),
+        raw_stdout_ref: "pipeline/probe-check-stdout.txt".to_owned(),
+        raw_stderr_ref: "pipeline/probe-check-stderr.txt".to_owned(),
+    }
+}
+
+/// Checks a `pipeline` field's allowed values against the terminal Attempt
+/// outcomes, and resolves its `value_pointer` on a serialized `Attempt` for
+/// each outcome.
+fn assert_pipeline_field_resolves(definition_name: &str, field: &StepField) {
+    let FieldSource::Pipeline {
+        pipeline_step,
+        value_pointer,
+    } = &field.source
+    else {
+        panic!("{definition_name}.{} is not a pipeline field", field.id);
+    };
+    let parsed_step = PipelineStep::parse(pipeline_step).unwrap_or_else(|| {
+        panic!(
+            "{definition_name}.{} names unknown pipeline step `{pipeline_step}`",
+            field.id
+        )
+    });
+    assert_eq!(
+        field.field_type,
+        FieldType::Enum,
+        "{definition_name}.{} must be an enum",
+        field.id
+    );
+    validate_pointer(value_pointer)
+        .unwrap_or_else(|error| panic!("{definition_name}.{}: {error}", field.id));
+
+    let mut declared = field.allowed.clone();
+    declared.sort();
+    let mut terminal = TERMINAL_OUTCOMES
+        .iter()
+        .map(|outcome| outcome.as_str().to_owned())
+        .collect::<Vec<_>>();
+    terminal.sort();
+    assert_eq!(
+        declared, terminal,
+        "{definition_name}.{} must allow exactly the terminal outcomes",
+        field.id
+    );
+
+    let mut resolved = Vec::new();
+    for outcome in TERMINAL_OUTCOMES {
+        let attempt = Attempt::new(parsed_step, outcome, STARTED_AT);
+        let attempt_json = serde_json::to_value(&attempt).expect("attempt serializes");
+        let value = attempt_json
+            .pointer(value_pointer)
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| {
+                panic!(
+                    "{definition_name}.{}: `{value_pointer}` does not resolve to a string on an Attempt",
+                    field.id
+                )
+            });
+        assert!(
+            field.allowed.iter().any(|allowed| allowed == value),
+            "{definition_name}.{}: outcome `{value}` is not an allowed value",
+            field.id
+        );
+        resolved.push(value.to_owned());
+    }
+    resolved.sort();
+    assert_eq!(
+        resolved, terminal,
+        "{definition_name}.{} must reach every terminal outcome",
+        field.id
+    );
+}
+
+/// Checks that a `checker` field's pointer resolves on a serialized
+/// `CheckerResult` and yields a value of the field's declared type.
+fn assert_checker_field_resolves(definition_name: &str, field: &StepField, result: &Value) {
+    let FieldSource::Checker { value_pointer } = &field.source else {
+        panic!("{definition_name}.{} is not a checker field", field.id);
+    };
+    assert!(
+        value_pointer.starts_with('/'),
+        "{definition_name}.{} pointer must start with `/`: {value_pointer}",
+        field.id
+    );
+    validate_pointer(value_pointer)
+        .unwrap_or_else(|error| panic!("{definition_name}.{}: {error}", field.id));
+    let resolved = result.pointer(value_pointer).unwrap_or_else(|| {
+        panic!(
+            "{definition_name}.{}: `{value_pointer}` does not resolve on a Checker_Result",
+            field.id
+        )
+    });
+    let type_matches = match field.field_type {
+        FieldType::Integer => resolved.is_i64() || resolved.is_u64(),
+        FieldType::Boolean => resolved.is_boolean(),
+        FieldType::String | FieldType::Text => resolved.is_string(),
+        other => panic!(
+            "{definition_name}.{}: checker field type {other:?} is not expected",
+            field.id
+        ),
+    };
+    assert!(
+        type_matches,
+        "{definition_name}.{} declares {:?} but `{value_pointer}` has another type",
+        field.id, field.field_type
+    );
+}
+
+/// Asserts that a rejection came from the schema-1 source rule and names the
+/// rejected field.
+fn assert_schema_2_rejection(error: &DefinitionError, name: &str, field_id: &str) {
+    assert_eq!(error.name(), name);
+    assert!(
+        error.field().ends_with(".source"),
+        "the rejection must point at a source: {}",
+        error.field()
+    );
+    let DefinitionErrorKind::InvalidValue { reason } = error.kind() else {
+        panic!("expected a schema rejection, found {:?}", error.kind());
+    };
+    assert!(
+        reason.contains(field_id),
+        "the rejection must name `{field_id}`: {reason}"
+    );
+    assert!(reason.contains("requires schema 2"), "{reason}");
+}
+
+fn assert_required_evidence(definition: &ChecklistDefinition, step_id: &str, field_id: &str) {
+    let required = step(definition, step_id).evidence_policy().required_fields;
+    assert!(
+        required.iter().any(|id| id == field_id),
+        "{} step `{step_id}` must require `{field_id}` as evidence",
+        definition.name
+    );
+}
+
+#[test]
+fn delivered_pipeline_fields_are_declared_where_task_23_1_placed_them() {
+    // Requirements: 22.6, 24.1
+    let definitions = delivered_definitions();
+    for probe in DELIVERED_PROBES {
+        let definition = &named_definition(&definitions, probe).definition;
+        let mut actual = Vec::new();
+        for (step, field) in pipeline_fields(definition) {
+            let FieldSource::Pipeline {
+                pipeline_step,
+                value_pointer,
+            } = &field.source
+            else {
+                unreachable!("pipeline_fields selects only pipeline sources");
+            };
+            assert_eq!(value_pointer.as_str(), "/outcome", "{probe}.{}", field.id);
+            assert!(field.required, "{probe}.{} must be required", field.id);
+            actual.push((step.id.clone(), field.id.clone(), pipeline_step.clone()));
+        }
+        actual.sort();
+
+        let mut expected = DELIVERED_PIPELINE_FIELDS
+            .iter()
+            .filter(|row| row.0 == probe)
+            .map(|row| (row.1.to_owned(), row.2.to_owned(), row.3.to_owned()))
+            .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(actual, expected, "{probe} pipeline declarations");
+    }
+}
+
+#[test]
+fn delivered_checker_fields_are_declared_where_task_23_1_placed_them() {
+    // Requirements: 22.6, 24.1
+    let definitions = delivered_definitions();
+    for &(probe, step_id, field_id, pointer) in DELIVERED_CHECKER_FIELDS {
+        let definition = &named_definition(&definitions, probe).definition;
+        let found = field(definition, step_id, field_id);
+        assert_eq!(
+            found.source,
+            FieldSource::Checker {
+                value_pointer: pointer.to_owned(),
+            },
+            "{probe}.{step_id}.{field_id} must read {pointer} from the Checker_Result"
+        );
+        assert!(found.required, "{probe}.{field_id} must be required");
+    }
+}
+
+#[test]
+fn delivered_pipeline_fields_resolve_to_allowed_terminal_outcomes() {
+    // Requirements: 22.5, 24.1
+    for loaded in delivered_definitions() {
+        for (_, field) in pipeline_fields(&loaded.definition) {
+            assert_pipeline_field_resolves(&loaded.definition.name, field);
+        }
+    }
+}
+
+#[test]
+fn delivered_checker_fields_resolve_on_a_checker_result() {
+    // Requirements: 22.5, 24.1
+    let result = serde_json::to_value(checker_result_fixture()).expect("checker result serializes");
+    for loaded in delivered_definitions() {
+        for (_, field) in checker_fields(&loaded.definition) {
+            assert_checker_field_resolves(&loaded.definition.name, field, &result);
+        }
+    }
+}
+
+#[test]
+fn pipeline_and_checker_sources_are_derived_and_absent_from_user_fields() {
+    // Requirements: 22.5, 24.1
+    for loaded in delivered_definitions() {
+        let definition = &loaded.definition;
+        let user_ids = definition
+            .steps
+            .iter()
+            .flat_map(|step| &step.fields)
+            .filter(|field| field.source.is_user_editable())
+            .map(|field| field.id.as_str())
+            .collect::<BTreeSet<_>>();
+
+        let derived = pipeline_fields(definition)
+            .into_iter()
+            .chain(checker_fields(definition))
+            .collect::<Vec<_>>();
+        assert!(
+            !derived.is_empty(),
+            "{} must declare schema-2 derived fields",
+            definition.name
+        );
+        for (_, field) in derived {
+            assert!(field.source.is_derived(), "{}", field.id);
+            assert!(field.source.requires_schema_2(), "{}", field.id);
+            assert!(
+                !field.source.is_user_editable(),
+                "{}.{} must not be user-editable",
+                definition.name,
+                field.id
+            );
+            assert!(
+                !user_ids.contains(field.id.as_str()),
+                "{}: derived `{}` is also declared as a user field",
+                definition.name,
+                field.id
+            );
+        }
+    }
+}
+
+#[test]
+fn delivered_test_save_game_ui_cross_check_and_review_fields_remain_user() {
+    // Requirements: 22.6, 24.1
+    let definitions = delivered_definitions();
+    for &(probe, category, step_id, field_id) in RETAINED_USER_FIELDS {
+        let definition = &named_definition(&definitions, probe).definition;
+        let found = field(definition, step_id, field_id);
+        assert_eq!(
+            found.source,
+            FieldSource::User,
+            "{probe} {category} field `{step_id}.{field_id}` must stay user-observed"
+        );
+    }
+
+    let expected_outcomes = CROSS_CHECK_OUTCOMES
+        .iter()
+        .map(|outcome| (*outcome).to_owned())
+        .collect::<Vec<_>>();
+    for loaded in &definitions {
+        let mut cross_checks = 0;
+        for step in &loaded.definition.steps {
+            for cross_check in &step.cross_checks {
+                cross_checks += 1;
+                assert_eq!(
+                    cross_check.outcomes, expected_outcomes,
+                    "{} Cross_Check `{}` must keep the four user outcomes",
+                    loaded.definition.name, cross_check.id
+                );
+            }
+        }
+        assert!(
+            cross_checks > 0,
+            "{} must keep its Cross_Check prompts",
+            loaded.definition.name
+        );
+    }
+}
+
 const FUTURE_DEFINITION_TOML: &str = r#"schema = 1
 name = "future_probe"
 version = 1
@@ -1602,4 +2309,342 @@ fn future_definition_drives_session_navigation_annotation_screenshot_and_resume(
             .len(),
         1
     );
+}
+
+const FUTURE_SCHEMA_2_TOML: &str = r#"schema = 2
+name = "future_probe"
+version = 1
+title = "Future probe"
+probes = ["future_probe"]
+source = "docs/testing/probe-sessions.md#future-probe"
+
+[selectors.marker]
+label = "F8 marker"
+kind = "marker"
+id_pointer = "/data/number"
+
+[selectors.future_snapshot]
+label = "Future probe snapshot in the marker interval"
+kind = "observation"
+probe = "future_probe"
+group = "marker-interval"
+id_pointer = "/data/snapshot"
+context_pointers = ["/data/snapshot", "/data/count"]
+
+[[selectors.future_snapshot.matches]]
+pointer = "/data/record"
+equals = "snapshot-complete"
+
+[[steps]]
+id = "preflight"
+order = 10
+phase = "preflight"
+title = "Confirm the pipeline gates"
+instruction = "Use the normal Test_Save pre-flight. The Workbench records the check, test-probes, dry-run, and real-run attempts; do not type their outcomes here."
+next_action = "Start the user-run future probe session only when every recorded attempt passed."
+source = "docs/testing/test-save.md#2-back-up-before-every-test-session"
+
+[[steps.fields]]
+id = "checks.dev-check"
+label = "./dev check result"
+type = "enum"
+required = true
+source = "pipeline"
+pipeline_step = "check"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded ./dev check attempt; not user-entered."
+
+[[steps.fields]]
+id = "checks.test-probes"
+label = "./dev test-probes result"
+type = "enum"
+required = true
+source = "pipeline"
+pipeline_step = "test-probes"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded ./dev test-probes attempt; not user-entered."
+
+[[steps.fields]]
+id = "checks.dry-run"
+label = "future probe dry-run result"
+type = "enum"
+required = true
+source = "pipeline"
+pipeline_step = "dry-run"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded dry-run attempt; not user-entered."
+
+[[steps.fields]]
+id = "session.real-run"
+label = "Real probe-run result"
+type = "enum"
+required = true
+source = "pipeline"
+pipeline_step = "real-run"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded real-run attempt; not user-entered."
+
+[[steps.fields]]
+id = "operator"
+label = "Operator"
+type = "string"
+required = true
+source = "user"
+help = "The person running the future probe."
+
+[[steps]]
+id = "capture"
+order = 100
+phase = "procedure"
+title = "Capture a future observation"
+instruction = "Press F8, perform the future probe action, then enter the visible count from the game UI."
+next_action = "Annotate the marker and snapshot, attach the screenshot reference, and save the Run_Record."
+expected = ["One F8 marker", "One snapshot-complete record"]
+required_markers = 1
+source = "docs/testing/probe-sessions.md#future-probe"
+allow_not_covered = true
+
+[[steps.observations]]
+selector = "future_snapshot"
+min_count = 1
+
+[[steps.fields]]
+id = "ui.visible-count"
+label = "Visible future count"
+type = "integer"
+required = true
+source = "user"
+unit = "items"
+min = 0
+max = 99
+help = "Read this from the game UI, never from the probe observation."
+
+[[steps.fields]]
+id = "probe.count"
+label = "Probe count"
+type = "integer"
+required = false
+source = "log"
+selector = "future_snapshot"
+value_pointer = "/data/count"
+help = "The probe-side count for the same observation."
+
+[[steps.screenshots]]
+id = "future-ui"
+prompt = "Capture the future probe UI and the observation context."
+association = "future_snapshot"
+required = false
+
+[[steps.cross_checks]]
+id = "future-count"
+ui_prompt = "Read the visible count from the game UI."
+probe_prompt = "Inspect /data/count on the future snapshot."
+selector = "future_snapshot"
+value_pointer = "/data/count"
+required_reference = true
+outcomes = ["match", "mismatch", "unresolved", "not-observed"]
+
+[[steps]]
+id = "persistence-save"
+order = 900
+phase = "persistence-save"
+title = "Save the Test_Save"
+instruction = "Finish cleanup, then save only the recorded Test_Save slot."
+next_action = "Record the save time and files, then reload the same slot."
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps]]
+id = "persistence-reload"
+order = 910
+phase = "persistence-reload"
+title = "Reload the Test_Save"
+instruction = "Load the same recorded slot and confirm its marker and state."
+next_action = "Capture the post-reload future observation."
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps]]
+id = "persistence-dump"
+order = 920
+phase = "persistence-dump"
+title = "Dump the post-reload future observation"
+instruction = "With the same slot reloaded, press F8 and capture one future observation."
+next_action = "Compare the post-reload observation with the pre-save expectation."
+required_markers = 1
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.observations]]
+selector = "future_snapshot"
+min_count = 1
+
+[[steps]]
+id = "persistence-compare"
+order = 930
+phase = "persistence-compare"
+title = "Compare the future observation and the recorded checker"
+instruction = "Compare the post-reload observation with the pre-save expected state, then review the recorded probe-check result."
+next_action = "Record pass, fail, or unresolved; do not perform cleanup afterwards."
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.fields]]
+id = "probe-check.exit-code"
+label = "probe-check exit code"
+type = "integer"
+required = true
+source = "checker"
+value_pointer = "/exit_code"
+min = 0
+help = "Filled from the recorded Checker_Result; not user-entered."
+
+[[steps.fields]]
+id = "probe-check.valid"
+label = "probe-check valid"
+type = "boolean"
+required = true
+source = "checker"
+value_pointer = "/report/valid"
+help = "Filled from the recorded Checker_Result; not user-entered."
+"#;
+
+/// A minimal schema-1 definition whose single field is `{FIELD_SOURCE}`.
+const SCHEMA_1_CHECKER_TEMPLATE: &str = r#"schema = 1
+name = "checker_only"
+version = 1
+title = "Checker only"
+probes = ["checker_only"]
+source = "docs/testing/probe-sessions.md#checker-only"
+
+[[steps]]
+id = "persistence-compare"
+order = 930
+phase = "persistence-compare"
+title = "Review the recorded checker result"
+instruction = "Review the probe-check result that the Workbench recorded."
+next_action = "Record the review."
+source = "docs/testing/checklist-template.md#final-persistence-check"
+
+[[steps.fields]]
+id = "probe-check.valid"
+label = "probe-check valid"
+type = "boolean"
+required = true
+{FIELD_SOURCE}
+help = "Review the recorded probe-check result."
+"#;
+
+#[test]
+fn schema_2_future_definition_loads_and_recognizes_pipeline_and_checker_sources() {
+    // Requirements: 22.1, 22.5, 24.1
+    let temp = tempfile::tempdir().expect("tempdir");
+    let checklist_dir = temp.path().join("schema-2-checklists");
+    fs::create_dir(&checklist_dir).expect("schema-2 checklist directory");
+    write_fixture(&checklist_dir, "future_probe.toml", FUTURE_SCHEMA_2_TOML);
+
+    let loaded = load_definition_dir(&checklist_dir);
+    assert_eq!(loaded.len(), 1);
+    let future = &loaded[0];
+    let definition = &future.definition;
+    assert_eq!(definition.schema, 2);
+    assert_eq!(definition.version, 1);
+    assert_eq!(definition.name, "future_probe");
+    assert_eq!(definition.probes, vec!["future_probe".to_owned()]);
+    assert_eq!(future.id.schema, 2);
+    assert_eq!(
+        future.id,
+        DefinitionId::from_definition(definition, &future.bytes)
+    );
+
+    let pipeline_rows = [
+        ("checks.dev-check", "check"),
+        ("checks.test-probes", "test-probes"),
+        ("checks.dry-run", "dry-run"),
+        ("session.real-run", "real-run"),
+    ];
+    for (field_id, pipeline_step) in pipeline_rows {
+        let found = field(definition, "preflight", field_id);
+        assert_eq!(
+            found.source,
+            FieldSource::Pipeline {
+                pipeline_step: pipeline_step.to_owned(),
+                value_pointer: "/outcome".to_owned(),
+            }
+        );
+        assert_pipeline_field_resolves(&definition.name, found);
+        assert_required_evidence(definition, "preflight", field_id);
+    }
+    assert_eq!(pipeline_fields(definition).len(), pipeline_rows.len());
+
+    let result = serde_json::to_value(checker_result_fixture()).expect("checker result serializes");
+    for (field_id, pointer) in [
+        ("probe-check.exit-code", "/exit_code"),
+        ("probe-check.valid", "/report/valid"),
+    ] {
+        let found = field(definition, "persistence-compare", field_id);
+        assert_eq!(
+            found.source,
+            FieldSource::Checker {
+                value_pointer: pointer.to_owned(),
+            }
+        );
+        assert_checker_field_resolves(&definition.name, found, &result);
+        assert_required_evidence(definition, "persistence-compare", field_id);
+    }
+    assert_eq!(checker_fields(definition).len(), 2);
+
+    assert_user_field(definition, "preflight", "operator");
+}
+
+#[test]
+fn schema_1_copies_reject_pipeline_and_checker_sources_and_name_the_field() {
+    // Requirements: 22.2, 22.3, 24.1
+    let temp = tempfile::tempdir().expect("tempdir");
+
+    let future_schema_1 = FUTURE_SCHEMA_2_TOML.replacen("schema = 2", "schema = 1", 1);
+    let future_path = write_fixture(temp.path(), "future_probe.toml", &future_schema_1);
+    let Err(error) = try_load_definition_file(&future_path) else {
+        panic!("a schema-1 copy with a pipeline source must be rejected");
+    };
+    assert_schema_2_rejection(&error, "future_probe", "checks.dev-check");
+
+    // A delivered definition copied to schema 1 is rejected at its first
+    // pipeline field. The copy is written to the temp directory only.
+    let delivered_path = repo_root()
+        .join("docs")
+        .join("testing")
+        .join("checklists")
+        .join("take_trace.toml");
+    let delivered = fs::read_to_string(&delivered_path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", delivered_path.display()));
+    assert!(delivered.contains("schema = 2"));
+    let copy = write_fixture(
+        temp.path(),
+        "take_trace_schema_1.toml",
+        &delivered.replacen("schema = 2", "schema = 1", 1),
+    );
+    let Err(error) = try_load_definition_file(&copy) else {
+        panic!("a schema-1 copy of take_trace must be rejected");
+    };
+    assert_schema_2_rejection(&error, "take_trace", "checks.dev-check");
+
+    // A checker source is rejected under schema 1 ...
+    let checker_text = SCHEMA_1_CHECKER_TEMPLATE.replace(
+        "{FIELD_SOURCE}",
+        "source = \"checker\"\nvalue_pointer = \"/report/valid\"",
+    );
+    let checker_path = write_fixture(temp.path(), "checker_only.toml", &checker_text);
+    let Err(error) = try_load_definition_file(&checker_path) else {
+        panic!("a schema-1 checker source must be rejected");
+    };
+    assert_schema_2_rejection(&error, "checker_only", "probe-check.valid");
+
+    // ... while the same field declared as user loads under schema 1, so the
+    // rejection is about the derived source and not the file.
+    let user_text = SCHEMA_1_CHECKER_TEMPLATE.replace("{FIELD_SOURCE}", "source = \"user\"");
+    let user_path = write_fixture(temp.path(), "checker_only_user.toml", &user_text);
+    let loaded = try_load_definition_file(&user_path).expect("the schema-1 user control loads");
+    assert_eq!(loaded.definition.schema, 1);
+    assert_eq!(loaded.definition.name, "checker_only");
 }

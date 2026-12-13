@@ -943,6 +943,21 @@
         "executionId": "cef3d408-fd78-4ff8-a2fa-416f934a9d97",
         "chatSessionId": "sess_fbcca171-35b2-4876-b3b5-100db5972d9c",
         "timestamp": 1796837338085
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796857372791
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796857385103
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796858394585
       }
     ],
     "21.2 Write headless pipeline, tray, and accessibility tests": [
@@ -950,6 +965,16 @@
         "executionId": "fea35e43-d026-4870-84ec-9347573605f5",
         "chatSessionId": "sess_92489ce8-68bb-4a68-8ba4-72adb80aaaf1",
         "timestamp": 1796743575484
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796858463591
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796860236149
       }
     ],
     "22. Checkpoint - application complete": [
@@ -957,6 +982,16 @@
         "executionId": "fea35e43-d026-4870-84ec-9347573605f5",
         "chatSessionId": "sess_92489ce8-68bb-4a68-8ba4-72adb80aaaf1",
         "timestamp": 1796743575546
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796860302320
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796860703053
       }
     ],
     "23.1 Convert the six Checklist_Definitions": [
@@ -964,6 +999,16 @@
         "executionId": "fea35e43-d026-4870-84ec-9347573605f5",
         "chatSessionId": "sess_92489ce8-68bb-4a68-8ba4-72adb80aaaf1",
         "timestamp": 1796743575603
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796860775211
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796869458788
       }
     ],
     "23.2 Update the delivered-definition tests": [
@@ -971,6 +1016,16 @@
         "executionId": "fea35e43-d026-4870-84ec-9347573605f5",
         "chatSessionId": "sess_92489ce8-68bb-4a68-8ba4-72adb80aaaf1",
         "timestamp": 1796743575656
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796869526096
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796870480549
       }
     ],
     "24.1 Add ADR-0011 and update the procedures and steering": [
@@ -978,6 +1033,16 @@
         "executionId": "fea35e43-d026-4870-84ec-9347573605f5",
         "chatSessionId": "sess_92489ce8-68bb-4a68-8ba4-72adb80aaaf1",
         "timestamp": 1796743575748
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796860781089
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796869459423
       }
     ],
     "25. Final checkpoint - full verification": [
@@ -985,6 +1050,16 @@
         "executionId": "fea35e43-d026-4870-84ec-9347573605f5",
         "chatSessionId": "sess_92489ce8-68bb-4a68-8ba4-72adb80aaaf1",
         "timestamp": 1796743575801
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796870547548
+      },
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796870800188
       }
     ],
     "1. Set up dependencies and the `workbench` task": [
@@ -1118,6 +1193,27 @@
         "executionId": "cef3d408-fd78-4ff8-a2fa-416f934a9d97",
         "chatSessionId": "sess_fbcca171-35b2-4876-b3b5-100db5972d9c",
         "timestamp": 1796841420030
+      }
+    ],
+    "21. Wire the pipeline UI, auto-registration, Session_End, and automatic probe-check": [
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796860236230
+      }
+    ],
+    "24. Write the decision record and documentation": [
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796869459490
+      }
+    ],
+    "23. Move the delivered checklists to schema 2": [
+      {
+        "executionId": "054d2444-66e9-4ff4-b941-620d7f289e5c",
+        "chatSessionId": "sess_b7814016-5dbd-42fd-8e99-7e30d6f4ffcb",
+        "timestamp": 1796870480645
       }
     ]
   }

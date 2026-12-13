@@ -96,8 +96,7 @@ pub fn render(app: &mut CompanionApp, ui: &mut egui::Ui) {
         return;
     }
 
-    let header_height = (available_height * 0.45).clamp(150.0, 320.0);
-    let left_width = (available_width * 0.25).clamp(190.0, 380.0);
+    let left_width = (available_width * 0.28).clamp(240.0, 420.0);
     let log_settings = app.workbench_settings().log_viewer.clone();
     let log_size_percent = log_view::effective_size_percent(ui.ctx(), log_settings.size_percent);
 
@@ -107,29 +106,35 @@ pub fn render(app: &mut CompanionApp, ui: &mut egui::Ui) {
             accessibility::use_wrapping_layout(ui);
             status_bar::show(app, ui);
         });
-    egui::Panel::top("session-header")
-        .resizable(false)
-        .show(ui, |ui| {
-            accessibility::use_wrapping_layout(ui);
-            egui::ScrollArea::vertical()
-                .max_height(header_height)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    accessibility::use_wrapping_layout(ui);
-                    ui.strong("Prepare");
-                    pipeline::show(app, ui);
-                    session_selector::show(app, ui);
-                    settings::show(app, ui);
-                    accessibility::scroll_focused_into_view_in(ui);
-                });
-        });
-    egui::Panel::left("step-list")
+    // Prepare and Steps share one full-height left column so both lists get
+    // vertical room. A draggable divider splits the column between them.
+    egui::Panel::left("workbench-sidebar")
         .default_size(left_width)
-        .min_size(150.0)
-        .max_size((available_width * 0.36).max(160.0))
+        .min_size(200.0)
+        .max_size((available_width * 0.4).max(210.0))
         .resizable(true)
         .show(ui, |ui| {
             accessibility::use_wrapping_layout(ui);
+            let column_height = ui.available_height().max(1.0);
+            egui::Panel::top("prepare-pane")
+                .default_size((column_height * 0.45).max(120.0))
+                .min_size(80.0)
+                .max_size((column_height - 120.0).max(100.0))
+                .resizable(true)
+                .show(ui, |ui| {
+                    accessibility::use_wrapping_layout(ui);
+                    egui::ScrollArea::vertical()
+                        .id_salt("prepare-scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            accessibility::use_wrapping_layout(ui);
+                            ui.strong("Prepare");
+                            pipeline::show(app, ui);
+                            session_selector::show(app, ui);
+                            settings::show(app, ui);
+                            accessibility::scroll_focused_into_view_in(ui);
+                        });
+                });
             step_list::show(app, ui);
         });
 

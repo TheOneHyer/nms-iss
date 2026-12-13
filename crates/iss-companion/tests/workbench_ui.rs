@@ -9,6 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use eframe::egui;
 use iss_companion::app::{CompanionApp, CompanionConfig};
 use iss_companion::platform::{OutputStream, TestCheck, TestProcessRunner};
 use iss_companion::ui::pipeline::pipeline_view;
@@ -600,4 +601,76 @@ fn theme_text_size_and_spacing_persist_in_workbench_settings() {
 
 fn _unused_path(path: &Path) -> &Path {
     path
+}
+
+fn render_pipeline_frame(
+    ctx: &egui::Context,
+    app: &mut CompanionApp,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::Vec2::new(1200.0, 900.0),
+        )),
+        events,
+        ..egui::RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| iss_companion::ui::pipeline::show(app, ui));
+    output.textures_delta.clear();
+    output
+}
+
+fn accesskit_button(output: &egui::FullOutput, label: &str) -> egui::accesskit::NodeId {
+    let update = output
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .expect("AccessKit is enabled for headless frames");
+    update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some(label))
+        .map_or_else(|| panic!("missing AccessKit node `{label}`"), |(id, _)| *id)
+}
+
+/// Activates a node through the AccessKit action path, as an assistive tool does.
+fn accesskit_click(target: egui::accesskit::NodeId) -> egui::Event {
+    egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action: egui::accesskit::Action::Click,
+        target_node: target,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        data: None,
+    })
+}
+
+/// The Pipeline probe choice must be held between frames. The popup item is
+/// picked in one frame, and Select Pipeline Probe is activated in a later frame,
+/// so the Select action has to apply the stored choice rather than the probe the
+/// Pipeline already recorded.
+#[test]
+fn pipeline_probe_choice_is_held_until_select_is_activated() {
+    let fixture = Fixture::new(&[]);
+    let second = DEFINITION_TOML.replace("headless_probe", "second_probe");
+    fs::write(fixture.checklists.join("second_probe.toml"), second).expect("second checklist");
+    let mut app = fixture.app();
+    app.select_pipeline_probe("headless_probe")
+        .expect("select Pipeline Probe");
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let first = render_pipeline_frame(&ctx, &mut app, Vec::new());
+    let select = accesskit_button(&first, "Select Pipeline Probe");
+    ctx.data_mut(|data| {
+        data.insert_temp(
+            egui::Id::unique("pipeline-probe-choice"),
+            "second_probe".to_owned(),
+        );
+    });
+    let _ = render_pipeline_frame(&ctx, &mut app, vec![accesskit_click(select)]);
+
+    assert_eq!(
+        pipeline_view(&app).expect("Pipeline view").probe,
+        "second_probe"
+    );
 }

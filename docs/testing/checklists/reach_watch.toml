@@ -1,6 +1,6 @@
-schema = 1
+schema = 2
 name = "reach_watch"
-version = 1
+version = 2
 title = "Reach watch: accessible containers and location transitions"
 probes = ["reach_watch"]
 source = "docs/testing/probe-sessions.md#2-reach_watch"
@@ -215,7 +215,7 @@ id = "preflight-session-gates"
 order = 20
 phase = "preflight"
 title = "Run checks, dry run, and the real session gate"
-instruction = "Close NMS. From the repository root run ./dev check and ./dev test-probes; both must pass. Run ./dev probe-run -Probes reach_watch -DryRun and continue only when it ends DONE rc=0. For the real session run the same command without -DryRun, adding -AllowBuildMismatch only under the common opt-in rule. Record the verified backup, session directory, Build_Mismatch state, and exact USER STEP command printed after the runner's doctor, signature, loader, running-process, and backup gates succeed. The user, not the agent, runs the printed pyMHF command exactly as printed. NMS.rs loaders, ASI loaders, and winhttp.dll conflicts must remain absent."
+instruction = "Close NMS. In the Workbench, run the check, test-probes, and dry-run steps; each must end passed. The dry run is ./dev probe-run -Probes reach_watch -DryRun. The Workbench records those attempts for the preflight fields, and a run made in another terminal does not fill them. For the real session run the same command without -DryRun, adding -AllowBuildMismatch only under the common opt-in rule. Record the verified backup, session directory, Build_Mismatch state, and exact USER STEP command printed after the runner's doctor, signature, loader, running-process, and backup gates succeed. The user, not the agent, runs the printed pyMHF command exactly as printed. NMS.rs loaders, ASI loaders, and winhttp.dll conflicts must remain absent."
 next_action = "Record the session metadata and gate results, then let the user start the printed command."
 expected = [
   "Automated checks and the reach_watch dry run pass",
@@ -272,27 +272,36 @@ help = "True means layout observations carry layout_unverified and cannot alone 
 
 [[steps.fields]]
 id = "preflight.dev-check"
-label = "./dev check passed"
-type = "boolean"
+label = "./dev check result"
+type = "enum"
 required = true
-source = "user"
-help = "Confirm the fast checks passed before the real session."
+source = "pipeline"
+pipeline_step = "check"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded ./dev check attempt; not user-entered. The fast checks must pass before the real session."
 
 [[steps.fields]]
 id = "preflight.test-probes"
-label = "./dev test-probes passed"
-type = "boolean"
+label = "./dev test-probes result"
+type = "enum"
 required = true
-source = "user"
-help = "Confirm the Probe_Test_Suite passed before the real session."
+source = "pipeline"
+pipeline_step = "test-probes"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded ./dev test-probes attempt; not user-entered. The Probe_Test_Suite must pass before the real session."
 
 [[steps.fields]]
-id = "preflight.dry-run-done"
-label = "reach_watch dry run completed with DONE rc=0"
-type = "boolean"
+id = "preflight.dry-run"
+label = "reach_watch dry run result"
+type = "enum"
 required = true
-source = "user"
-help = "The dry run must write no session directory and must not start the game."
+source = "pipeline"
+pipeline_step = "dry-run"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded dry-run attempt; not user-entered. The dry run must write no session directory and must not start the game."
 
 [[steps.fields]]
 id = "preflight.loader-clear"
@@ -2767,8 +2776,8 @@ id = "probe-check"
 order = 940
 phase = "procedure"
 title = "Exit NMS and run probe-check separately"
-instruction = "After the final save/reload/dump/compare sequence, exit NMS through its normal quit action and wait for the pyMHF process to exit. Do not delete or edit the log. Run ./dev probe-check 'probes/output/<session-id>/session.jsonl' using the real session directory; the input is session.jsonl, not session.json. Continue only with exit status 0, then review counts by probe and kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the closing record. A skipped hook is not an observation. A truncated log, malformed record, or out-of-order sequence is not complete evidence. Attach the checker output and completed checklist to the session record. The Companion only shows/copies this command and records the user-marked result; it does not run the checker or claim a pass."
-next_action = "Exit NMS, run probe-check on session.jsonl, record the result and integrity counts, and attach the output."
+instruction = "After the final save/reload/dump/compare sequence, exit NMS through its normal quit action and wait for the pyMHF process to exit. Do not delete or edit the log. The Workbench runs probe-check on the attached probes/output/<session-id>/session.jsonl at Session_End and records a Checker_Result; the input is session.jsonl, not session.json. Continue only when the recorded checker fields show exit code 0 and probe-check valid, then review counts by probe and kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the closing record. A skipped hook is not an observation. A truncated log, malformed record, or out-of-order sequence is not complete evidence. Attach the checker output and completed checklist to the session record. The checker fields read only the latest current Checker_Result; a stale result is not evidence."
+next_action = "Exit NMS, confirm the recorded probe-check result and integrity counts, and attach the output."
 expected = [
   "NMS and pyMHF exited normally after the final comparison",
   "probe-check run on the real session.jsonl with exit status 0",
@@ -2783,63 +2792,69 @@ id = "probe-check.exit-code"
 label = "probe-check exit code"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/exit_code"
 min = 0
-help = "Continue only when the checker exits 0."
+help = "Filled from the recorded probe-check Checker_Result; not user-entered. Continue only when the checker exits 0."
 
 [[steps.fields]]
-id = "probe-check.result"
-label = "User-marked probe-check result"
-type = "enum"
+id = "probe-check.valid"
+label = "probe-check valid"
+type = "boolean"
 required = true
-source = "user"
-allowed = ["pass", "fail", "not-run", "not-applicable"]
-help = "The user marks this after running the command; the Companion does not run the checker or infer a result."
+source = "checker"
+value_pointer = "/report/valid"
+help = "Filled from the recorded probe-check report; not user-entered. True and exit code 0 together make a passed checker result."
 
 [[steps.fields]]
 id = "probe-check.errors"
 label = "Error records"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/errors"
 min = 0
-help = "Count reported by probe-check."
+help = "Filled from the recorded probe-check report; not user-entered."
 
 [[steps.fields]]
 id = "probe-check.anomalies"
 label = "Anomaly records"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/anomalies"
 min = 0
-help = "Count reported by probe-check; review what each anomaly means for coverage."
+help = "Filled from the recorded probe-check report; not user-entered. Review what each anomaly means for coverage."
 
 [[steps.fields]]
 id = "probe-check.layout-unverified"
 label = "layout_unverified records"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/layout_unverified"
 min = 0
-help = "Count reported by probe-check; these records remain limited evidence."
+help = "Filled from the recorded probe-check report; not user-entered. These records remain limited evidence."
 
 [[steps.fields]]
 id = "probe-check.skipped-hooks"
 label = "Skipped hooks"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/skipped_hooks"
 min = 0
-help = "A skipped hook is not an observation; record the reason and evidence gap."
+help = "Filled from the recorded probe-check report; not user-entered. A skipped hook is not an observation; record the reason and evidence gap."
 
 [[steps.fields]]
 id = "probe-check.dropped-records"
 label = "Dropped records"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/dropped_records"
 min = 0
-help = "Count reported by probe-check; include the effect on list/location coverage."
+help = "Filled from the recorded probe-check report; not user-entered. Include the effect on list/location coverage."
 
 [[steps.fields]]
 id = "probe-check.malformed-records"
@@ -2864,8 +2879,9 @@ id = "probe-check.output-reference"
 label = "Checker output reference"
 type = "string"
 required = true
-source = "user"
-help = "Where the checker output is attached to the session record."
+source = "checker"
+value_pointer = "/raw_stdout_ref"
+help = "Filled from the recorded Checker_Result: the run-relative reference to the complete checker stdout."
 
 [[steps.fields]]
 id = "probe-check.counts-notes"

@@ -234,31 +234,31 @@ Rules that apply to every task:
     - Verify the collapsed summary line, the two-line status bar without clipping, single-row step selection, and single-column reflow at a narrow width
     - _Requirements: 24.5_
 
-- [ ] 21. Wire the pipeline UI, auto-registration, Session_End, and automatic probe-check
-  - [ ] 21.1 Implement `ui/pipeline.rs`, `ui/screenshot_tray.rs`, `ui/settings.rs`, and the app wiring
+- [x] 21. Wire the pipeline UI, auto-registration, Session_End, and automatic probe-check
+  - [x] 21.1 Implement `ui/pipeline.rs`, `ui/screenshot_tray.rs`, `ui/settings.rs`, and the app wiring
     - Render the guided Pipeline with per-step action controls and evidence, mark Live versus Backlog records and apply `classify` to register to the current step with pending/undo/reassign and the app-local F8/F6 actions, hold focus during a session, detect Session_End, run `probe-check` automatically and on demand and record the Checker_Result, and expose theme, text-size, spacing, folder, and font settings; apply the 2-point focus indicator scrolled into view and 24-by-24 targets
     - _Requirements: 8.9, 8.10, 8.11, 9.1, 9.2, 9.4, 9.5, 10.1, 10.2, 10.3, 11.9, 13.1, 13.2, 13.3, 18.9, 18.10, 18.11_
-  - [~] 21.2 Write headless pipeline, tray, and accessibility tests
+  - [x] 21.2 Write headless pipeline, tray, and accessibility tests
     - Verify keyboard-only operation of the Pipeline, that auto-registration and new records never request focus or complete a step, app-local action focus scope, focus visibility and target size, and keyboard-only tray attachment, at 100, 150, and 200 percent text size
     - _Requirements: 13.1, 24.1, 24.2, 24.5_
 
-- [~] 22. Checkpoint - application complete
+- [x] 22. Checkpoint - application complete
   - Run `./dev check` and `./dev test-scripts`; ensure all tests pass, ask the user if questions arise.
 
-- [ ] 23. Move the delivered checklists to schema 2
-  - [~] 23.1 Convert the six Checklist_Definitions
+- [x] 23. Move the delivered checklists to schema 2
+  - [x] 23.1 Convert the six Checklist_Definitions
     - Update `docs/testing/checklists/inventory_layout.toml`, `reach_watch.toml`, `take_trace.toml`, `picker_scroll.toml`, `item_names.toml`, and `entry_points.toml` to `schema = 2` with incremented versions, replacing the user-typed check, dry-run, real-run, launch-command, and probe-check count fields with `pipeline` and `checker` fields and keeping Test_Save, game UI, Cross_Check, and review fields as `user`
     - _Requirements: 22.6_
-  - [~] 23.2 Update the delivered-definition tests
+  - [x] 23.2 Update the delivered-definition tests
     - Extend `crates/iss-companion/tests/checklist_definitions.rs` to load the six schema-2 files and a synthetic schema-2 future-probe definition and to assert the `pipeline` and `checker` field sources
     - _Requirements: 24.1, 24.5_
 
-- [ ] 24. Write the decision record and documentation
-  - [~] 24.1 Add ADR-0011 and update the procedures and steering
+- [x] 24. Write the decision record and documentation
+  - [x] 24.1 Add ADR-0011 and update the procedures and steering
     - Add `docs/design/ADR-0011-*.md` recording the superseded `probe-session-companion` requirements, the allowlist, the no-stop Game_Launch rule, `interactive_console = false`, and the focus rule, and that ADR-0003 and ADR-0010 still apply; update `docs/testing/probe-sessions.md`, `docs/testing/checklist-template.md`, `docs/testing/companion-accessibility-review.md`, `.kiro/steering/tech.md`, `structure.md`, `testing.md`, `crates/README.md`, `probes/README.md`, `docs/README.md`, and `docs/testing/checklists/README.md`
     - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5_
 
-- [~] 25. Final checkpoint - full verification
+- [x] 25. Final checkpoint - full verification
   - Run `./dev check`, `./dev test-scripts`, and `./dev deny`; ensure all tests pass, ask the user if questions arise.
 
 ## Notes

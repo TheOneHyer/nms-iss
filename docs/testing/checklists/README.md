@@ -1,9 +1,10 @@
 # Checklist definition authoring
 
-This directory contains the schema-1 `Checklist_Definition` TOML files used by the
-external Probe Session Companion. A definition is data: it describes the
-applicable Probe names, the Session_Log selectors, and the ordered manual steps.
-The Companion renders and records that data without Probe-specific code.
+This directory contains the `Checklist_Definition` TOML files used by the Probe
+Workbench (the evolved Probe Session Companion). The Workbench accepts schema 1 and
+schema 2. Each file's `schema` line says which one it uses. A definition is data:
+it describes the applicable Probe names, the Session_Log selectors, and the ordered
+steps. The Workbench renders and records that data without Probe-specific code.
 
 The authoritative procedures remain `docs/testing/probe-sessions.md`,
 `docs/testing/test-save.md`, and `docs/testing/checklist-template.md`. A
@@ -18,10 +19,10 @@ user's comparison of the game UI with a probe observation.
   include mechanism; common pre-flight and final persistence steps are
   intentionally repeated so every file is independently versioned and
   reviewable.
-- The Companion loads the configured checklist directory at startup and on
+- The Workbench loads the configured checklist directory at startup and on
   rescan. The default is `docs/testing/checklists/`; `--checklists <dir>` (or
-  `./dev companion -Checklists <dir>`) selects another directory. Adding a valid
-  file and rescanning is enough; no Companion rebuild or Probe-specific code is
+  `./dev workbench -Checklists <dir>`) selects another directory. Adding a valid
+  file and rescanning is enough; no Workbench rebuild or Probe-specific code is
   needed.
 - The file name is not the checklist identity. `name` is. Session matching uses
   `probes`: a definition is compatible when one of its Probe names is loaded in
@@ -42,6 +43,9 @@ The six delivered files are useful patterns:
 | `picker_scroll.toml` | Separate inventory-page and picker-popup selectors, mouse and controller paths |
 | `item_names.toml` | F7 snapshots, store/role selectors, fallback and custom-name evidence |
 | `entry_points.toml` | `field` grouping by one-second window and by candidate, per-candidate count/thread/timing fields |
+
+The `schema` line in each file states its schema. Check that line, not this table,
+when you need a file's current version.
 
 ## Top-level shape
 
@@ -70,7 +74,7 @@ source = "docs/testing/test-save.md#2-back-up-before-every-test-session"
 
 | Key | Required | Meaning and validation |
 |-----|----------|------------------------|
-| `schema` | yes | Integer. The only supported value is `1`. |
+| `schema` | yes | Integer. Supported values are `1` and `2`. Schema 2 adds the `pipeline` and `checker` field sources; schema 1 rejects them and names the field. |
 | `name` | yes | Non-empty stable checklist name. Part of `DefinitionId`. |
 | `version` | yes | Monotonic integer checklist version. Part of `DefinitionId`. |
 | `title` | yes | Non-empty human-readable title. |
@@ -138,7 +142,7 @@ Probe-specific identity.
 ### App-local annotation bindings
 
 A selector may expose an annotation action. The action is data, so a new
-Probe does not require a Companion branch. `action` is `marker` or
+Probe does not require a Workbench branch. `action` is `marker` or
 `probe-snapshot`; `primary = true` marks the checklist's primary
 Probe_Snapshot; `binding` is an optional function key from F1 through F24; and
 `label` is an optional accessible-name override.
@@ -150,12 +154,12 @@ primary = true
 binding = "F7"
 ```
 
-The Companion defaults a Marker action to F8 and the primary Probe_Snapshot to
+The Workbench defaults a Marker action to F8 and the primary Probe_Snapshot to
 F6. A declared binding replaces that default, so a Probe that uses F7 in game
 declares F7 without changing Probe behavior. Non-primary actions without a
 binding remain available as buttons. Every action has an equivalent
 keyboard-focusable button, and all bindings are app-local: they act only while
-the Companion has focus and are annotations only, never input sent to NMS.
+the Workbench window has focus and are annotations only, never input sent to NMS.
 
 When no selector declares `primary = true`, the first required observation of
 kind `observation` is the primary; a later declaration can make that choice
@@ -279,12 +283,56 @@ Provenance is strict:
   `metadata_pointer`, such as `/session_id`, `/game_build`, `/nmspy`,
   `/pymhf`, `/build_mismatch`, `/started_at`, or `/backup_dir`. It is source
   data, not a user-confirmed UI value. `backup_dir` is displayed only; the
-  Companion never opens it.
+  Workbench never opens it.
 - `source = "log"` derives a value from the selected Session_Log observation
   through `value_pointer`. It remains a probe observation with its
   Observation_Reference and `layout_unverified` state. Do not copy it into a
   `user` field. Use separate user and log fields when both sides of a
   comparison are needed.
+
+### Pipeline and checker sources (schema 2)
+
+Schema 2 adds two derived sources. Neither is user-entered, and each keeps its
+provenance visible in the editor.
+
+- `source = "pipeline"` takes its value from the recorded evidence of one
+  Pipeline_Step. Declare `pipeline_step` with that step's identifier and
+  `value_pointer` with an RFC 6901 pointer into the step's recorded Attempt
+  evidence. The identifiers are `probe-selection`, `preflight`, `check`,
+  `test-probes`, `dry-run`, `build-mismatch-confirm`, `real-run`,
+  `run-record-create`, `game-launch`, and `attach`.
+- `source = "checker"` takes its value from the latest current Checker_Result.
+  Declare `value_pointer` with an RFC 6901 pointer into that result. A result
+  whose Session_Log has changed since it ran is stale, and a stale value is not
+  current evidence.
+
+```toml
+[[steps.fields]]
+id = "check.outcome"
+label = "./dev check outcome"
+type = "enum"
+required = true
+source = "pipeline"
+pipeline_step = "check"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Derived from the recorded check attempt. Not user-entered."
+
+[[steps.fields]]
+id = "checker.valid"
+label = "probe-check report valid"
+type = "boolean"
+required = true
+source = "checker"
+value_pointer = "/report/valid"
+help = "Derived from the latest Checker_Result. Not user-entered."
+```
+
+Pipeline and checker values never become `user` values, and they never stand in
+for a game UI observation. The parser accepts both sources in schema 2 and
+rejects them in schema 1. The editor validates these fields, but it does not yet
+read the Pipeline_Evidence or Checker_Result values into them. A required
+pipeline or checker field therefore has no value in the editor until that link exists.
 
 ## Screenshots
 
@@ -306,9 +354,9 @@ required = false
 - `required` defaults to `false`. A required screenshot counts toward
   readiness; a failed import leaves the requirement unmet and preserves prior
   evidence.
-- The user supplies the image through explicit paste or the file picker. The
-  Companion copies it into the run's evidence directory and never modifies the
-  original.
+- The user supplies the image through explicit paste, the file picker, or an
+  attach from a watched screenshot folder. The Workbench copies it into the run's
+  evidence directory and never modifies the original.
 
 ## Cross_Checks and user-selected outcomes
 
@@ -332,7 +380,7 @@ outcomes = ["match", "mismatch", "unresolved", "not-observed"]
   required; the default is `false`.
 - `outcomes` must contain exactly the four supported choices, each once:
   `match`, `mismatch`, `unresolved`, `not-observed`.
-- The user reads the game UI and selects the outcome. The Companion never
+- The user reads the game UI and selects the outcome. The Workbench never
   infers agreement, auto-fills the UI value, or hides a discrepancy. The
   Run_Record keeps the UI value, probe value/reference, selected outcome,
   discrepancy note, and timestamp.
@@ -352,7 +400,7 @@ observation.
 
 Finish every probe action and all cleanup before the final four phases. No
 cleanup, save, item move, or extra probe action belongs after them. The
-Companion renders these phases distinctly and completion enforces their order.
+Workbench renders these phases distinctly and completion enforces their order.
 
 | Phase | Delivered `order` convention | Purpose |
 |-------|------------------------------|---------|
@@ -384,9 +432,9 @@ Compatibility behavior:
 
 - An exact name/version/schema/hash match resumes the existing Run_Record.
 - Any mismatch, including an edited file with an unchanged `version`, means the
-  old record is not silently reinterpreted. The Companion preserves it and
-  opens it read-only or in an explicitly migrated mode. Schema 1 has no
-  automatic migration.
+  old record is not silently reinterpreted. The Workbench preserves it and
+  opens it read-only or in an explicitly migrated mode. Neither schema 1 nor
+  schema 2 migrates old Run_Records automatically.
 - A new run may start against the new definition and record the superseded run
   id. The old evidence remains available for review under its original
   checklist identity.
@@ -401,14 +449,14 @@ Practical versioning rules:
    wording that changes the action, evidence policy, or ordering. Treat every
    byte edit as compatibility-affecting, because the hash changes even for a
    comment-only edit.
-3. Leave `schema = 1` until the Companion supports another schema. Schema 1
-   does not migrate old records to a different schema automatically.
+3. Use `schema = 1` unless the definition needs a schema 2 source. Then use
+   `schema = 2`. A schema change does not migrate old Run_Records automatically.
 4. If a correction must preserve an in-progress run, finish and cite that run
    against the old definition before switching to the new version.
 
 ## Malformed definitions are rejected whole
 
-Loading is all-or-nothing per file. The Companion reports the file, definition
+Loading is all-or-nothing per file. The Workbench reports the file, definition
 name when available, offending field path, and reason, and does not partially
 present that definition. Fix the file and rescan; other valid definitions stay
 usable.
@@ -427,12 +475,14 @@ Common rejection reasons include:
 - invalid field source/pointer combinations, an `enum` without `allowed`,
   `min`/`max` on a non-numeric field, non-finite or reversed bounds;
 - Cross_Checks that omit one of the four outcomes, repeat one, or name an
-  unsupported outcome.
+  unsupported outcome;
+- a `pipeline` or `checker` field source in a schema 1 definition, a `pipeline`
+  source without `pipeline_step`, or `pipeline_step` on any other source.
 
 ## Adding a future Probe without code changes
 
 1. Make sure the Probe writes ordinary Session_Log records with stable `kind`
-   values and JSON-pointer-addressable data. The Companion reads those records;
+   values and JSON-pointer-addressable data. The Workbench reads those records;
    it cannot add Probe behavior or infer a UI value.
 2. Add the authoritative procedure section to
    `docs/testing/probe-sessions.md`, including safety, pre-flight, marker

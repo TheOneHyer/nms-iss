@@ -53,30 +53,54 @@ checklist.
    its expected result separate:
 6. [ ] Confirm that no non-test slot was loaded or intentionally changed.
 
-## Optional Companion evidence
+## Probe Workbench evidence
 
-Complete this section only when the run uses the external Probe Session
-Companion. For a handwritten run, write `not used` here and leave the fields
-blank. The Companion is optional: the Run record, Pre-flight, Procedure, and
-final persistence check remain required and authoritative. The Companion only
-reads `session.json`, `session.jsonl`, and the checklist definition; it writes
-only its Run_Record and screenshot evidence under
-`probes/output/<session-id>/companion/<run-id>/`.
+Complete this section only when the run uses the Probe Workbench, started with
+`./dev workbench`. For a handwritten run, write `not used` here and leave the
+fields blank. The Workbench is optional: the Run record, Pre-flight, Procedure,
+and final persistence check remain required and authoritative. The Workbench
+reads `session.json`, `session.jsonl`, the checklist definition, the pyMHF log
+names, and any watched screenshot folder, read-only. It writes only under
+`probes/output/<session-id>/companion/<run-id>/` and its state directory
+`.iss/workbench/`.
 
-### Companion run identity
+### Workbench run identity
 
-- Companion run id:
+- Run id (the `companion/<run-id>/` folder):
 - Run_Record path (`probes/output/<session-id>/companion/<run-id>/run-record.json`):
 - Session id and Session_Directory-relative Session_Log path (`session.jsonl`):
 - Checklist name:
 - Checklist version and schema:
 - Checklist SHA-256 (lowercase hex over the exact definition file bytes):
-- Companion version:
+- Workbench version (the `iss-companion` build):
 - Session_Integrity_State (status, last update, last sequence, and any affected
   byte/line ranges):
 - Closing record end time and observation count, or `none observed`:
 - Integrity counters and gaps (malformed, out-of-order, errors, anomalies,
   layout-unverified, skipped hooks, dropped records):
+
+### Pipeline_Record and Game_Launch
+
+For a Workbench run, record the Pipeline_Record that produced this session and the
+Game_Launch it started. The Workbench copies the Pipeline_Record and its Attempt
+output into the run's `pipeline/` folder. The copied record keeps every Attempt,
+including reruns.
+
+- Pipeline_Record path (`probes/output/<session-id>/companion/<run-id>/pipeline/pipeline-record.json`) and its SHA-256:
+- Probe named by the Pipeline_Record:
+- Pre-flight acknowledgment text and time:
+- Attempts, one row each: step, attempt number, argument list, start and end
+  time, exit code, outcome, and output file references:
+- Build_Mismatch confirmation text, Game_Build, nmspy version, and time, when
+  the dry run required it:
+- Game_Launch argument list, `PATH` prefix, working directory, start time, and
+  process id:
+- Game_Launch end time and exit code, when the Workbench observed them. A nonzero
+  exit code is recorded as evidence and does not by itself fail the session:
+- pyMHF log files in the Session_Directory at Session_End (names, sizes, and
+  modification times):
+- Session_End time and cause (close record read, or pyMHF exited and the
+  Session_Log stayed idle for 5 seconds):
 
 ### Marker and Probe_Snapshot references
 
@@ -138,25 +162,33 @@ retains the prior status in history.
 - The save, reload, dump, and compare outcomes are recorded in the final
   persistence check below, in that order; record any deviation as an anomaly.
 
-### User-marked `probe-check` status
+### Checker_Results (`probe-check`)
 
-After NMS and pyMHF exit, the user runs the separate Probe_Output_Checker on the
-actual log:
+The Workbench runs the Probe_Output_Checker itself: at Session_End, when it attaches
+to a closed session that has no current result, and when the user activates Run
+probe-check. Each run adds a Checker_Result to the Run_Record. Record what the
+Workbench shows. Do not retype the summary:
 
-```bash
-./dev probe-check "probes/output/<session-id>/session.jsonl"
-```
-
-The Companion never runs `probe-check` and never generates a checker result.
-Mark only the user's result:
-
-- User-marked status (`not-run` / `passed` / `failed` / `not-applicable`):
-- Command run and exit status:
+- Trigger (`session-end`, `attach`, or `on-demand`) and time:
+- Arguments and exit code:
+- Session_Log byte length and SHA-256 at the start of the run:
+- Result. `passed` requires exit code 0 and a report with `"valid": true`. A
+  non-JSON stdout is a `checker error`. A result is `stale` when the Session_Log
+  length or SHA-256 has changed since the run:
+- Raw stdout and stderr files under the run's `pipeline/` folder:
 - Checker output and review (counts by probe and record kind, errors, anomalies,
   layout-unverified records, skipped hooks, dropped records, closing record):
 
-For Probe evidence, `not-run` or `failed` leaves a gap; follow the common finish
-in [probe-sessions.md](probe-sessions.md) before citing a Fact_Entry.
+A passed Checker_Result is structural evidence. It is not a Confidence_Tag and
+creates no Fact_Entry. For Probe evidence, a missing, failed, stale, or checker
+error result leaves a gap. Follow the common finish in
+[probe-sessions.md](probe-sessions.md) before citing a Fact_Entry.
+
+On the manual path, run the Probe_Output_Checker in a terminal and record its
+command, exit status, and output as an ordinary note. That note is not a
+Checker_Result. A Run_Record migrated from schema 1 keeps its earlier user-marked
+probe-check status as a legacy field. The migration does not convert that status
+into a Checker_Result.
 
 ## Final persistence check
 

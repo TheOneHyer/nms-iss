@@ -44,7 +44,7 @@ fn main() -> eframe::Result<()> {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("ISS Probe Session Companion")
+            .with_title("ISS Probe Workbench")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([560.0, 420.0])
             .with_clamp_size_to_monitor_size(true),

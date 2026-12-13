@@ -36,12 +36,22 @@ Run these from the repository root in WSL:
 | `./dev test` | Run the Rust workspace tests. |
 | `./dev fmt` | Apply `cargo fmt --all`. |
 | `./dev deny` | Run `cargo deny check` for advisories, licenses, bans, and sources. |
-| `./dev probe-run -Probes <names> [-AllowBuildMismatch] [-DryRun]` | Check probe-session preconditions, prepare the session directory, and print the `USER STEP` command. The agent runs it only with `-DryRun`. |
+| `./dev probe-run -Probes <names> [-AllowBuildMismatch] [-DryRun] [-ResultJson]` | Check probe-session preconditions, prepare the session directory, and print the `USER STEP` command. `-ResultJson` also writes one-line `ISS-PROBE-RUN-JSON` records for the Workbench. The agent runs it only with `-DryRun`. |
 | `./dev test-probes` | Run the Python Probe_Test_Suite in the probe virtual environment. |
 | `./dev sigscan` | Resolve the signature and NMS.rs ownership catalogs against the installed `NMS.exe` and write `.iss/sigscan.json`. |
 | `./dev re-lint` | Lint the RE notes against the conventions and question catalog; `./dev check` runs it after the other checks. |
 | `./dev probe-check <session-log>` | Validate a probe Session_Log and print its summary. |
-| `./dev companion [args]` | Run the developer-only Probe Session Companion with native Windows `cargo run -p iss-companion`; it needs neither Python nor `probes/.venv/`. `-Session`, `-OutputRoot`, `-Checklists`, and `-RepoRoot` forward as `--session`, `--output-root`, `--checklists`, and `--repo-root`. |
+| `./dev workbench [args]` | Build the developer-only Probe Workbench (`iss-companion`) into the staged target `.iss\workbench\build`, outside `target/`, and run the staged executable. It needs neither Python nor `probes/.venv/` to start. `-Session`, `-OutputRoot`, `-Checklists`, and `-RepoRoot` forward as `--session`, `--output-root`, `--checklists`, and `--repo-root`. |
+| `./dev companion [args]` | Alias of `./dev workbench`. |
 | `./dev ci` | Run `check`, release and `dist` builds, the artifact scan again, `deny`, the PowerShell script tests, and the Python probe tests. |
 
 `./dev check` is the one definition of the fast checks. The `fast-checks-after-task` hook and the `ci` task both invoke it; do not maintain a separate list of equivalent checks in hooks, CI, or documentation. The GitHub Actions workflow runs `tools/dev.ps1 ci` so local and CI verification share the same entry points.
+
+## Probe Workbench
+
+- Start the Workbench with `./dev workbench`, not from `target\`. The staged build keeps the running executable out of `target/`, so `./dev check` can run from inside the Workbench without the Windows file lock. A Workbench started from `target\` disables the check step.
+- The Workbench_State_Directory is `<repo>\.iss\workbench\`. It holds the Workbench settings, Pipeline_Records not yet attached to a run, and the staged build. `.iss/` is git-ignored.
+- The Workbench starts child processes only through `crates/iss-companion/src/platform/process_runner.rs`, and only for the allowlisted commands in `docs/design/ADR-0011-probe-workbench-allowlisted-launches.md`. Dev_Tasks run through the verified 64-bit PowerShell 7.
+- The Workbench writes Run_Record schema 2. It reads schema 1 and migrates a schema 1 record only after an explicit confirmation. A schema other than 1 or 2 opens read-only.
+- Checklist_Definition schema 2 adds the `pipeline` and `checker` field sources. Schema 1 rejects them. The authoring rules are in `docs/testing/checklists/README.md`.
+- Tool versions for the Workbench's tools stay in `tools/tools.toml`.

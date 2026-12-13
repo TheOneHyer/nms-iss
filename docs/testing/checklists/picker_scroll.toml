@@ -1,6 +1,6 @@
-schema = 1
+schema = 2
 name = "picker_scroll"
-version = 1
+version = 2
 title = "Picker and inventory-page scrolling"
 probes = ["picker_scroll"]
 source = "docs/testing/probe-sessions.md#4-picker_scroll"
@@ -146,7 +146,7 @@ order = 20
 phase = "preflight"
 title = "Identify the Test_Save and verified pre-session backup"
 instruction = """
-Follow docs/testing/test-save.md. Establish the dedicated slot, identify its marker and automatic/manual file pairs, and keep a verified known-good backup. Record the account folder and slot mapping. Before the real session, close NMS, run ./dev check and ./dev test-probes, and run ./dev probe-run -Probes picker_scroll -DryRun; add -AllowBuildMismatch only under the documented opt-in rule. The real run performs its own verified backup. Record that backup; do not read or write the saves tree from this checklist.
+Follow docs/testing/test-save.md. Establish the dedicated slot, identify its marker and automatic/manual file pairs, and keep a verified known-good backup. Record the account folder and slot mapping. Before the real session, close NMS, and in the Workbench run the check, test-probes, and dry-run steps in that order; each must end passed. The dry run is ./dev probe-run -Probes picker_scroll -DryRun, with the Build_Mismatch confirmation only under the documented opt-in rule. The Workbench records those attempts, and a run made in another terminal does not fill the check fields. The real run performs its own verified backup. Record that backup; do not read or write the saves tree from this checklist.
 """
 next_action = "Enter the Test_Save mapping, pre-flight results, and verified backup, or stop before starting."
 expected = [
@@ -203,27 +203,33 @@ id = "checks.dev-check"
 label = "./dev check result"
 type = "enum"
 required = true
-source = "user"
-allowed = ["pass", "fail"]
-help = "The fast checks must pass before the real session."
+source = "pipeline"
+pipeline_step = "check"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded ./dev check attempt; not user-entered. The fast checks must pass before the real session."
 
 [[steps.fields]]
 id = "checks.test-probes"
 label = "./dev test-probes result"
 type = "enum"
 required = true
-source = "user"
-allowed = ["pass", "fail"]
-help = "The Probe_Test_Suite must pass before the real session."
+source = "pipeline"
+pipeline_step = "test-probes"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded ./dev test-probes attempt; not user-entered. The Probe_Test_Suite must pass before the real session."
 
 [[steps.fields]]
 id = "checks.dry-run"
 label = "picker_scroll dry-run result"
 type = "enum"
 required = true
-source = "user"
-allowed = ["done-rc-0", "failed", "not-run"]
-help = "The dry run must print its plan and end DONE rc=0 without writing a session directory."
+source = "pipeline"
+pipeline_step = "dry-run"
+value_pointer = "/outcome"
+allowed = ["passed", "failed", "timed-out", "cancelled", "launch-error"]
+help = "Filled from the recorded dry-run attempt; not user-entered. The dry run must print its plan and exit 0 without writing a session directory."
 
 [[steps.fields]]
 id = "session.game-build"
@@ -2612,9 +2618,9 @@ order = 940
 phase = "procedure"
 title = "Exit NMS and run the Probe_Output_Checker"
 instruction = """
-After the final save/reload/dump/compare sequence, exit NMS through its normal quit action and wait for the pyMHF process to exit. Do not delete or edit the log. Run ./dev probe-check 'probes/output/<session-id>/session.jsonl' using the real session directory; the input is session.jsonl, not session.json. Continue only with exit status 0, then review counts by probe and kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the closing record. A skipped hook is not an observation. Attach the checker output and completed checklist to the session record. The Companion only shows/copies this command and records the user-marked result; it does not run the checker or claim a pass.
+After the final save/reload/dump/compare sequence, exit NMS through its normal quit action and wait for the pyMHF process to exit. Do not delete or edit the log. The Workbench runs probe-check on the attached probes/output/<session-id>/session.jsonl at Session_End and records a Checker_Result; the input is session.jsonl, not session.json. Continue only when the recorded checker fields show exit code 0 and probe-check valid, then review counts by probe and kind, errors, anomalies, layout-unverified records, skipped hooks, dropped records, and the closing record. A skipped hook is not an observation. Attach the checker output and completed checklist to the session record. The checker fields read only the latest current Checker_Result; a stale result is not evidence.
 """
-next_action = "Record the checker exit status and counts, attach its output, or keep the evidence incomplete."
+next_action = "Confirm the recorded checker exit status and counts, attach its output, or keep the evidence incomplete."
 expected = [
   "NMS exited normally and the session writer closed the log",
   "probe-check exits 0 on the actual session.jsonl",
@@ -2628,69 +2634,75 @@ id = "probe-check.exit-code"
 label = "probe-check exit code"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/exit_code"
 min = 0
 max = 255
-help = "The actual command exit status; 0 is required to continue."
+help = "Filled from the recorded probe-check Checker_Result; not user-entered. Exit code 0 is required to continue."
 
 [[steps.fields]]
-id = "probe-check.result"
-label = "User-marked probe-check result"
-type = "enum"
+id = "probe-check.valid"
+label = "probe-check valid"
+type = "boolean"
 required = true
-source = "user"
-allowed = ["pass", "fail", "not-run", "not-applicable"]
-help = "This is a user-recorded result; the Companion does not run or certify the checker."
+source = "checker"
+value_pointer = "/report/valid"
+help = "Filled from the recorded probe-check report; not user-entered. True and exit code 0 together make a passed checker result."
 
 [[steps.fields]]
 id = "probe-check.errors"
 label = "Error records"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/errors"
 min = 0
 unit = "records"
-help = "Error count from the checker summary."
+help = "Filled from the recorded probe-check report summary; not user-entered."
 
 [[steps.fields]]
 id = "probe-check.anomalies"
 label = "Anomaly records"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/anomalies"
 min = 0
 unit = "records"
-help = "Anomaly count; review popup read failures and other anomalies before citing evidence."
+help = "Filled from the recorded probe-check report; not user-entered. Review popup read failures and other anomalies before citing evidence."
 
 [[steps.fields]]
 id = "probe-check.layout-unverified"
 label = "layout_unverified records"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/layout_unverified"
 min = 0
 unit = "records"
-help = "Records read through unverified layouts during a Build_Mismatch."
+help = "Filled from the recorded probe-check report; not user-entered. Records read through unverified layouts during a Build_Mismatch."
 
 [[steps.fields]]
 id = "probe-check.skipped-hooks"
 label = "Skipped hooks"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/skipped_hooks"
 min = 0
 unit = "hooks"
-help = "Skipped hooks are not observations; record their reasons and the affected input path."
+help = "Filled from the recorded probe-check report; not user-entered. Skipped hooks are not observations; record their reasons and the affected input path."
 
 [[steps.fields]]
 id = "probe-check.dropped-records"
 label = "Dropped records"
 type = "integer"
 required = true
-source = "user"
+source = "checker"
+value_pointer = "/report/dropped_records"
 min = 0
 unit = "records"
-help = "Dropped-record count from the checker summary."
+help = "Filled from the recorded probe-check report; not user-entered."
 
 [[steps.fields]]
 id = "probe-check.closing-record"
@@ -2706,8 +2718,9 @@ id = "probe-check.output-reference"
 label = "Checker output reference"
 type = "string"
 required = true
-source = "user"
-help = "Where the checker output and completed checklist are attached to the session record."
+source = "checker"
+value_pointer = "/raw_stdout_ref"
+help = "Filled from the recorded Checker_Result: the run-relative reference to the complete checker stdout."
 
 [[steps.fields]]
 id = "probe-check.counts-notes"

@@ -1,10 +1,14 @@
 # Manual second-monitor keyboard and accessibility review
 
-This is the manual supplement to the Companion's automated accessibility checks.
-It exercises the real desktop window with a keyboard, a second monitor when
-available, and synthetic session data only. It covers Requirements 16.1, 16.2,
-16.3, 16.4, 16.5, 16.8, 16.9, and 17.10, including the Alt+Tab annotation and
-screenshot workflows needed to review them.
+This is the manual supplement to the automated accessibility checks for the
+Probe Workbench (`iss-companion`). It exercises the real desktop window with a
+keyboard, a second monitor when available, and synthetic session data only. It
+covers `probe-session-companion` Requirements 16.1, 16.2, 16.3, 16.4, 16.5, 16.8,
+16.9, and 17.10, including the Alt+Tab annotation and screenshot workflows needed
+to review them. Section 10 covers the Workbench surfaces of `probe-workbench`
+Requirements 16 to 19 and 23.5: themes, high contrast, contrast spot checks, text
+size, reflow, wide spacing, target size, the Log_Viewer, the Screenshot_Tray, and
+keyboard-only operation of the pipeline.
 
 **This review supplements automated tests. It does not replace them, the
 backed-up [Test_Save procedure](test-save.md), the authoritative
@@ -21,16 +25,18 @@ not as a pass.
 
 ## Safety and scope
 
-- Do not launch NMS, pyMHF, a Probe, or `probe-run`. This review needs neither
-  the game nor real saves.
-- Do not use `probes/.venv`, Python, NMS.py, or `nmspy`. The Companion is a Rust
-  developer tool.
-- Do not point the Companion at the real `probes/output/`, a real session, or a
+- Do not launch NMS, pyMHF, Steam, a Probe, or a real `probe-run`. This review
+  needs neither the game nor real saves. Do not activate `Start Game_Launch`, the
+  real `probe-run` step, or the dry-run `probe-run` step in the Workbench.
+- Do not use `probes/.venv`, Python, NMS.py, or `nmspy`. The Workbench is a Rust
+  developer tool. Its pipeline check in section 10 runs only against the empty
+  fixture repository root described there.
+- Do not point the Workbench at the real `probes/output/`, a real session, or a
   real `backup_dir`. Every `-OutputRoot`, `-Checklists`, `-RepoRoot`,
   `session.json`, `session.jsonl`, screenshot, and Run_Record used below is
   synthetic and beneath a new temporary directory.
 - The fixture deliberately names a `backup_dir` that must not exist. It is only
-  metadata: the Companion must display it without opening or creating it.
+  metadata: the Workbench must display it without opening or creating it.
 - Use only the synthetic images described below. Do not copy a real game image,
   save data, personal information, or another application's content into the
   review evidence.
@@ -112,7 +118,17 @@ shown for a status, or the rectangle observed after restart.
 | C2 | Keyboard clipboard paste | Paste occurs only on explicit activation and saves as clipboard evidence | | | |
 | C3 | Nonvisual screenshot review | Prompt, association, caption, preview name, and save status are understandable without image perception | | | |
 | C4 | Failed import recovery | Failure is textual, previous evidence remains, and retry is keyboard-operable | | | |
-| T1 | Fixture integrity | Session files and originals are unchanged; only the synthetic Companion output area is written | | | |
+| T1 | Fixture integrity | Session files and originals are unchanged; only the synthetic output area and the fixture's `.iss\workbench\` state are written | | | |
+| TH1 | Themes | Light, Dark, and System each keep body text, headings, borders, and focus readable, and no status is shown by color alone | | | |
+| HC1 | High contrast | Windows high-contrast mode uses system colors, and every status keeps its text label | | | |
+| CS1 | Contrast spot checks | Sampled body text meets 4.5:1, and large text, borders, badges, and focus meet 3:1 | | | |
+| TX1 | Text size | 100, 150, and 200 percent keep status text and required actions reachable without clipping | | | |
+| RF1 | Reflow | Below 720 logical points the window shows one column with Prepare, Steps, Current step, and Log tabs, and only the selected tab takes focus | | | |
+| SP1 | Wide spacing | The Wide text spacing option keeps wrapped text, status text, and controls usable | | | |
+| TG1 | Target size | Every interactive control is at least 24 by 24 points, with a visible 2-point focus outline | | | |
+| LV1 | Log_Viewer | Placement, splitter, record height, filters, search, pause, copy, and escapes behave as section 10 describes | | | |
+| ST1 | Screenshot_Tray | Candidates appear without taking focus, and Attach and Dismiss work from the keyboard | | | |
+| PL1 | Keyboard-only pipeline | The pipeline is operable by keyboard alone, stops at the first failing step, and advances only on explicit clicks | | | |
 
 ## 1. Prepare the synthetic fixture
 
@@ -385,17 +401,23 @@ Do not copy anything else between this step and the clipboard-paste check.
 
 ## 2. Start without a real output root
 
-From the repository root in PowerShell 7, start the Companion with all three
-roots redirected to the fixture. Do not omit these arguments and fall back to
-the real repository output, checklist, or `.iss` paths.
+From the repository root in PowerShell 7, start the Workbench with the output,
+checklist, and repository roots redirected to the fixture. Do not omit these
+arguments and fall back to the real repository output, checklist, or `.iss` paths.
+`companion` is an alias of `workbench` and accepts the same arguments.
 
 ```powershell
-.\tools\dev.ps1 companion `
+.\tools\dev.ps1 workbench `
     -Session $SessionId `
     -OutputRoot $OutputRoot `
     -Checklists $ChecklistRoot `
     -RepoRoot $RepoRoot
 ```
+
+The Workbench state for this run goes under `$RepoRoot\.iss\workbench\`. The
+`workbench` task also builds the staged executable into the real repository's
+`.iss\workbench\build` folder, which is git-ignored build output. That folder is
+not Probe output and is not part of the fixture.
 
 Use only the keyboard from this point until the review is complete:
 
@@ -470,9 +492,10 @@ With the synthetic run open, inspect at least:
 - `Screenshot step`, `Screenshot prompt`, `Screenshot observation reference`,
   `Screenshot caption`, `Paste screenshot from clipboard`, and `Choose
   screenshot image file`;
-- `Pause live log`, `Copy probe-check command`, step/run completion controls,
-  and save status. The copy action is only an instruction: the Companion does
-  not run `probe-check`;
+- `Pause live log`, the `Run probe-check` control, the probe-check status text,
+  step/run completion controls, and save status. The Workbench runs `probe-check`
+  itself, so its status text must describe the Checker_Result. Record any
+  wording that says the Workbench does not run `probe-check`;
 - the screenshot preview's accessible name after a caption is saved. Image
   perception is not required to understand the prompt, association, or save
   status.
@@ -570,7 +593,7 @@ Preferred physical-display method:
    the second display through the normal Windows display UI. Do not unplug
    hardware or change display drivers.
 3. Relaunch with the same fixture. The saved monitor is now unavailable, so
-   the Companion must appear fully visible and centered on the primary usable
+   the Workbench must appear fully visible and centered on the primary usable
    work area, not at off-screen coordinates or only as a taskbar entry.
 4. Restore the original monitor layout with Win+P (`Extend`) and confirm that
    the display arrangement is back to its recorded state.
@@ -620,7 +643,7 @@ First prove that the keys are not global:
    with the synthetic run on the observation step.
 2. Record hashes of the synthetic Session_Log and current Run_Record. Focus
    Notepad and press F8, F6, and F7 once each. Do not press a Companion button.
-3. The Companion must not come to the foreground, show an annotation dialog,
+3. The Workbench must not come to the foreground, show an annotation dialog,
    consume a queued action, save a label, or change either file. The keys must
    not be registered as global hotkeys or sent back to Notepad.
 4. Alt+Tab to the Companion. No annotation dialog may appear merely because a
@@ -644,12 +667,14 @@ Then exercise focused, confirmed annotations:
 5. Check that the UI displays the binding and focus scope and says that the
    actions are annotations only. No input is sent to NMS, Notepad, or another
    process.
-6. Compare the Session_Log hash after all annotation actions. The Companion
+6. Compare the Session_Log hash after all annotation actions. The Workbench
    must not write a Marker or Probe_Snapshot to `session.jsonl`.
 
 Record H1 through H3 with the key, focused application, dialog/reference shown,
 and hashes. Any action while Notepad has focus is a failure of the app-local
-boundary.
+boundary. An annotation key only proposes a registration, which is saved after
+refresh and confirmation. It starts no process and runs no pipeline step or
+`probe-check`.
 
 ## 9. Keyboard-only screenshot import, paste, caption, and association
 
@@ -715,7 +740,167 @@ caption, save status, and the exact failure text. The screenshot requirement is
 reviewed through text and keyboard operation, not by judging the synthetic
 image's appearance.
 
-## 10. Final integrity and safety check
+## 10. Probe Workbench surfaces
+
+Run this section in the Workbench started by section 2, or in a second instance
+with the same fixture arguments. Close the first instance before starting a
+second one, because a second instance opens nothing for writing while the first
+holds the state directory (probe-workbench Requirement 3.5). Use only the
+synthetic fixture. Do not activate `Start Game_Launch`, the real `probe-run`
+step, a dry-run `probe-run` step, or any other control that starts NMS, pyMHF, or
+a real session.
+
+### Themes and high contrast (TH1, HC1)
+
+1. In the settings view, select `Light`, then `Dark`, then `System`, using the
+   keyboard. Each choice repaints the whole window at once, including the status
+   bar, the step list, the current step, and the Log_Viewer.
+2. In each theme, confirm that body text, headings, step titles, control borders,
+   and the focus outline stand out from their background. Confirm that each status
+   (for example `Not started`, `Done with gaps`, or `Blocked`) appears as text next
+   to its badge, not as color alone.
+3. For HC1, switch Windows to a high-contrast theme from the keyboard (Settings,
+   Accessibility, Contrast themes). Under Windows high contrast, the window uses
+   the system colors whatever Workbench theme is selected. Record whether it
+   followed the change without a restart. Afterward, restore the original Windows
+   contrast setting and record that you did.
+
+### Contrast spot checks (CS1)
+
+1. Choose three sampled areas: body text on the window background, a heading, and
+   a status label on its panel. Read their colors with a color picker that is
+   already installed. If none is installed, record CS1 as `BLOCKED` and do not
+   install one.
+2. For each pair, compute the WCAG 2.2 contrast ratio. Take each color's relative
+   luminance as `0.2126 R + 0.7152 G + 0.0722 B` over linearized sRGB channels.
+   The ratio is `(L1 + 0.05) / (L2 + 0.05)`, where L1 is the lighter color. Body
+   text needs at least 4.5:1. Large text, borders, badges, and the focus outline
+   need at least 3:1.
+3. Record each pair, its ratio, and whether it passed. The palette constants are in
+   `crates/iss-logic/src/workbench_theme.rs` (`Palette::light()` and
+   `Palette::dark()`). The automated tests check those constants. This spot check
+   confirms the rendered pixels.
+
+### Text size, reflow, and wide spacing (TX1, RF1, SP1)
+
+1. Text size: use `Increase text size` and `Decrease text size` to set 100, 150,
+   and 200 percent. Each step changes the size by 10 percent. At each size, the
+   status bar shows the session, Probe, log state, save state, and Pipeline stage
+   in at most two wrapped lines without clipping. Step rows, action buttons, and
+   Log_Viewer controls stay reachable by scrolling.
+2. Reflow: resize the window below 720 logical points wide. The three columns
+   become a tab bar with `Prepare`, `Steps`, `Current step`, and `Log`. Tab
+   through the window and confirm that no control on an unselected tab takes
+   focus. Restore the window size afterward.
+3. Wide spacing: select `Wide` under `Text spacing`, then `Normal`. Wide spacing
+   adds space between lines and widgets. Confirm that no text overlaps or clips and
+   that every status remains readable.
+
+### Target size and focus (TG1)
+
+1. Measure at least one button, one radio button, one combo box, and one step row.
+   Measure in physical pixels from a screenshot, then divide by the Windows display
+   scale. Each interactive target must be at least 24 by 24 points.
+2. At 100, 150, and 200 percent, Tab across the window. Each focused control shows
+   a 2-point outline that stays visible on light and dark surroundings. A focused
+   control that is off-screen scrolls into view.
+
+### Log_Viewer (LV1)
+
+1. Placement: with the settings this fixture started with, select `Right` and
+   check the Log_Viewer's width in a window at least 1200 logical points wide. It
+   should be at least 40 percent of the window width and span the full height below
+   the status bar, unless the fixture had changed that setting. Select `Bottom` and
+   confirm that the Log_Viewer moves to the bottom. Then select `Right` again.
+2. Splitter: Tab to the control named `Log viewer splitter, <placement> dock,
+   <percent> percent. Drag or use arrow keys to resize.` On a right dock, the Left
+   and Right arrow keys resize it. On a bottom dock, the Up and Down arrow keys do.
+   Each key press moves 5 percent. Restart the Workbench and confirm that the
+   placement and size were kept.
+3. Record height: the record list must have at least 70 percent of the Log_Viewer
+   height. The controls and the integrity summary use the rest.
+4. Filters and search: use `Record kind filter`, `Probe filter`, and
+   `Marker interval filter`. Then type in `Search records`, which searches the
+   summary and the raw JSON. Each filter narrows the rows, and clearing it restores
+   them.
+5. Pause and follow: activate `Pause live log`. While it is paused, a new record
+   must not move the reading position. Activate `Resume live log` to follow again.
+6. Copy: select a record and activate `Copy selected record JSON`. Apply a filter
+   and activate `Copy filtered records as JSON Lines`. Paste into a text editor that
+   is already open, check that each line is one JSON object, and close the editor
+   without saving. Record the clipboard change under section 12.
+7. Escapes: a character that no loaded font can draw must show as `[U+XXXX]` with
+   its hexadecimal code point. If the synthetic fixture contains no such character,
+   record this item as `N/A` with that reason. Do not place one in a Session_Log to
+   test it.
+8. Checker text: the probe-check text and its `Copy probe-check command` control
+   describe the Workbench's own checker. The text must not say that the Workbench
+   does not run `probe-check`. Record the exact wording you see.
+
+### Screenshot_Tray (ST1)
+
+1. Create a folder inside `$ReviewRoot`, for example `$ReviewRoot\watched`. In
+   settings, under `Screenshot source folders`, enter its full path in the custom
+   folder field and activate `Add custom screenshot folder`. Confirm that it is
+   listed as enabled. Create the folder before adding it, because files that already
+   exist when watching starts are not candidates.
+2. Copy `$FileImage` into the watched folder under a new name, such as
+   `synthetic-watched.png`. A candidate appears under the `Screenshot tray` heading
+   within a few seconds. It shows a preview named `Screenshot preview: <file name>`,
+   the file name, the source folder, and the capture time. The Workbench must not
+   take focus or bring its window forward when the candidate appears.
+3. Keyboard attachment: when exactly one step, one screenshot prompt, and one
+   observation are preselected, Tab to `Attach screenshot candidate` and press
+   Enter. The image then appears under `Screenshot evidence` with its save status.
+   Hash the watched file before and after, and confirm that it did not change. If
+   the Attach control stays disabled, record the reason. Choose the step, prompt,
+   and observation with the keyboard, then activate Attach.
+4. Ambiguous case: copy a second image. When more than one step, prompt, or
+   observation fits, the tray shows `Choose one suggested step, screenshot prompt,
+   and observation:` and `Attach screenshot candidate` stays disabled until you
+   choose.
+5. Dismiss: Tab to `Dismiss screenshot candidate` and press Enter. The candidate
+   leaves the tray, and nothing is added to the Run_Record.
+6. Open folder: `Open screenshot folder` opens Windows Explorer on that folder only
+   after you activate it. Close Explorer afterward. The Workbench must not reopen
+   or refocus Explorer on its own.
+
+### Keyboard-only pipeline (PL1)
+
+Use only the keyboard, and only the fixture. The fixture repository root is empty,
+so the `check` Dev_Task cannot reach the real `tools\dev.ps1`. Its failure is part
+of the test. Do not activate any other pipeline control.
+
+1. Tab through the pipeline controls in the Prepare area, in this order: Probe
+   selection, Acknowledge pre-flight checks, Run ./dev check, Run ./dev
+   test-probes, Run dry-run probe-run, Confirm and run real probe-run, and Start
+   Game_Launch. Each control must be enabled or disabled as its state says, and a
+   disabled control must not respond to the keyboard. The steps after Run ./dev
+   check must be disabled.
+2. Probe selection: choose the synthetic probe `a11y_review` if the Workbench
+   offers it. If it does not, record PL1 as `BLOCKED`. Do not choose a real Probe
+   name in this fixture.
+3. Activate `Acknowledge pre-flight checks` from the keyboard after confirming each
+   statement it shows. The confirmation text and time must appear.
+4. Activate `Run ./dev check` from the keyboard. Expected: the attempt ends with an
+   outcome other than `passed`, the reason and the last 40 output lines appear, and
+   `Run ./dev test-probes`, `Run dry-run probe-run`, `Confirm and run real
+   probe-run`, and `Start Game_Launch` stay disabled.
+5. Leave the window alone for 60 seconds, then click a neutral area and confirm the
+   same state. No step may start or complete because time passed, the focus moved,
+   or the Session_Log changed.
+6. Activate `Run ./dev check` once more. The Workbench appends a second attempt and
+   keeps the first one visible in the attempt history.
+7. Close the Workbench and start it again with the same fixture arguments. The
+   unfinished Pipeline_Record and its attempts must come back. No step may run at
+   startup.
+
+Record TH1 through PL1 in the result table with what you observed. For CS1, record
+each sampled pair and its ratio. For TG1, record each measured size. For ST1, record
+the file names and hashes. For PL1, record the attempt outcome and the disabled
+controls you saw.
+
+## 11. Final integrity and safety check
 
 After closing the Companion, return to the setup PowerShell window and run:
 
@@ -738,24 +923,29 @@ Confirm:
 
 - both session-file hashes and both original-image hashes are unchanged;
 - `Test-Path $BackupDir` is `False`;
-- Companion writes are only the Run_Record, its atomic temporary replacement,
-  and screenshot evidence beneath
-  `$SessionDir\companion\<run-id>\`;
+- Workbench writes are only the Run_Record, its atomic temporary replacement, the
+  `pipeline\` and `screenshots\` folders beneath
+  `$SessionDir\companion\<run-id>\`, and the state directory
+  `$RepoRoot\.iss\workbench\`;
+- the only write outside the fixture is the staged build output under the
+  repository's `.iss\workbench\build` folder, which is build output and not Probe
+  evidence;
 - no real Probe output, saves, backup, or game path was touched;
 - any failed import left prior screenshot evidence intact;
 - the review record identifies the synthetic run and the resulting evidence
   without calling it real Probe evidence.
 
-This integrity check supports T1. It does not replace the separate
-`probe-check` performed on an actual Session_Log after a real user-run
-Probe_Session.
+This integrity check supports T1. It does not replace the Probe_Output_Checker
+run that the Workbench records for an actual Session_Log.
 
-## 11. Close out and clean up
+## 12. Close out and clean up
 
 1. Complete the result table, including actual observations and issue links.
    Distinguish an unavailable Narrator/UIA tool or second monitor from a pass.
-2. Restore the original Windows scale and monitor layout. Confirm the
-   Companion did not leave another application activated or alter its input.
+2. Restore the original Windows scale, contrast setting, and monitor layout.
+   Confirm the Workbench did not leave another application activated or alter its
+   input. Close every Workbench instance, and confirm that a Game_Launch was never
+   started during the review.
 3. Restore any clipboard content the reviewer preserved before the synthetic
    paste. The fixture cannot restore arbitrary clipboard formats automatically.
 4. Keep the fixture until failures are triaged. When it is no longer needed,
@@ -781,6 +971,7 @@ Probe_Session.
 
 - All required keyboard, focus, non-color, 200%, placement/fallback,
   annotation-scope, screenshot, and integrity rows have a recorded result.
+- Every Workbench row in section 10 (TH1 through PL1) has a recorded result.
 - Every `FAIL` or `BLOCKED` has an actual observation, impact, and issue or
   follow-up owner.
 - The review names the automated checks it supplements and does not claim

@@ -79,10 +79,6 @@ pub fn scroll_focused_into_view_in(ui: &egui::Ui) {
 /// Scrolls the currently focused control into view after the frame's widgets
 /// have been laid out. This is the keyboard-focus path; it never requests
 /// focus itself.
-
-/// Scrolls the currently focused control into view after the frame's widgets
-/// have been laid out. This is the keyboard-focus path; it never requests
-/// focus itself.
 pub fn scroll_focused_into_view(ctx: &egui::Context) {
     let focused = ctx.memory(egui::Memory::focused);
     if let Some(response) = focused.and_then(|id| ctx.read_response(id))

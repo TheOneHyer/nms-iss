@@ -7270,7 +7270,9 @@ impl eframe::App for CompanionApp {
         }
         self.poll_background_work();
         let focused = ui.input(|input| input.focused);
-        let text_input_active = ui.ctx().egui_wants_keyboard_input();
+        // `egui_wants_keyboard_input` is true for any focused widget, including
+        // buttons. Only text entry may suppress App_Local_Hotkeys (Requirement 13.1).
+        let text_input_active = ui.ctx().text_edit_focused();
         self.set_window_input_state(focused, text_input_active);
         if focused {
             let events = ui.input(|input| input.events.clone());

@@ -280,9 +280,6 @@ fn show_fonts(app: &mut CompanionApp, ui: &mut egui::Ui) {
     for font in app.font_set().iter() {
         theme::label(ui, format!("{}: {}", font.role, font.display_name()));
     }
-    if let Some(error) = app.screenshot_settings_error() {
-        ui.colored_label(theme::error_color(ui.ctx()), error);
-    }
 }
 
 fn apply_choices(app: &mut CompanionApp, choices: &SettingsChoices) {

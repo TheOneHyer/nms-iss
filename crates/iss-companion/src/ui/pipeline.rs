@@ -200,7 +200,6 @@ pub fn show(app: &mut CompanionApp, ui: &mut egui::Ui) {
     for step in &view.steps {
         ui.separator();
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!("[{}]", step_state_label(step)));
             ui.strong(format!(
                 "{}. {} [{}]",
                 step.step.index() + 1,
@@ -266,10 +265,19 @@ fn show_probe_selection(app: &mut CompanionApp, ui: &mut egui::Ui, view: Option<
         ui.label("No valid Checklist_Definition Probe is available.");
         return;
     }
-    let mut selected = view.map_or_else(String::new, |view| view.probe.clone());
-    if selected.is_empty() {
-        selected.clone_from(&probes[0]);
-    }
+    // The choice must survive frames: the Select button is rendered in a later
+    // frame than the popup item the user clicked, so it reads the stored value.
+    let choice_id = egui::Id::unique("pipeline-probe-choice");
+    let pipeline_probe = view.map_or_else(String::new, |view| view.probe.clone());
+    let default_probe = if probes.contains(&pipeline_probe) {
+        pipeline_probe
+    } else {
+        probes[0].clone()
+    };
+    let mut selected = ui
+        .data(|data| data.get_temp::<String>(choice_id))
+        .filter(|probe| probes.contains(probe))
+        .unwrap_or(default_probe);
     let response = egui::ComboBox::from_id_salt("pipeline-probe")
         .selected_text(selected.clone())
         .show_ui(ui, |ui| {
@@ -283,6 +291,7 @@ fn show_probe_selection(app: &mut CompanionApp, ui: &mut egui::Ui, view: Option<
         egui::Role::ComboBox,
         "Pipeline Probe",
     );
+    ui.data_mut(|data| data.insert_temp(choice_id, selected.clone()));
     if accessibility::button_enabled(ui, true, "Select Pipeline Probe").clicked()
         && let Err(error) = app.select_pipeline_probe(&selected)
     {
